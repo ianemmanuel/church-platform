@@ -66,6 +66,12 @@ const clerkSecretKey = optionalString.refine(
   { message: "must be a Clerk secret key (sk_test_… or sk_live_…)" },
 );
 
+/** Svix/Standard Webhooks signing secret, e.g. whsec_… */
+const webhookSecret = optionalString.refine(
+  (value) => value === undefined || /^whsec_[A-Za-z0-9+/=]+$/.test(value),
+  { message: "must be a Clerk webhook signing secret (whsec_…)" },
+);
+
 /** PEM public key. .env files may store newlines as literal `\n`. */
 const clerkJwtKey = optionalString
   .transform((value) => value?.replace(/\\n/g, "\n"))
@@ -134,9 +140,7 @@ const envSchema = z
     // Express client-IP resolution (see trustProxy above).
     TRUST_PROXY: trustProxy,
 
-    // Rate limiting. "postgres" shares counters across API instances (the
-    // only option allowed in production); "memory" is per process.
-    RATE_LIMIT_STORE: z.enum(["postgres", "memory"]).default("postgres"),
+    // Rate limiting (express-rate-limit, in-memory counters per process).
     RATE_LIMIT_GLOBAL_PER_MINUTE: limit(600),
     RATE_LIMIT_PUBLIC_PER_MINUTE: limit(300),
     RATE_LIMIT_ADMIN_PER_MINUTE: limit(120),
@@ -144,6 +148,16 @@ const envSchema = z
     RATE_LIMIT_ADMIN_AUTH_FAILURES_PER_15_MINUTES: limit(10),
     RATE_LIMIT_PUBLIC_IDENTITY_PER_MINUTE: limit(60),
     RATE_LIMIT_ADMIN_IDENTITY_PER_MINUTE: limit(30),
+    RATE_LIMIT_WEBHOOK_PER_MINUTE: limit(300),
+
+    // Clerk webhook signing secrets, one per Clerk application (Dashboard →
+    // Webhooks → endpoint → Signing Secret). Optional: while unset, that
+    // webhook route rejects every delivery with 503 (fail closed).
+    CLERK_PUBLIC_WEBHOOK_SIGNING_SECRET: webhookSecret,
+    CLERK_ADMIN_WEBHOOK_SIGNING_SECRET: webhookSecret,
+    // Clerk's SDK falls back to this single shared variable; refused so the
+    // two applications can never share a secret by accident.
+    CLERK_WEBHOOK_SIGNING_SECRET: optionalString,
 
     // Public Clerk instance (apps/web).
     CLERK_PUBLIC_ISSUER: clerkIssuer,
@@ -158,6 +172,9 @@ const envSchema = z
     CLERK_ADMIN_AUTHORIZED_PARTIES: originList,
   })
   .superRefine((env, ctx) => {
+    const same = (a: string | undefined, b: string | undefined) =>
+      a !== undefined && a === b;
+
     // Fail closed: each identity domain must be fully configured. Missing
     // configuration never disables authentication.
     for (const prefix of ["CLERK_PUBLIC", "CLERK_ADMIN"] as const) {
@@ -187,12 +204,24 @@ const envSchema = z
       }
     }
 
-    if (env.NODE_ENV === "production" && env.RATE_LIMIT_STORE !== "postgres") {
+    if (env.CLERK_WEBHOOK_SIGNING_SECRET !== undefined) {
       ctx.addIssue({
         code: "custom",
-        path: ["RATE_LIMIT_STORE"],
+        path: ["CLERK_WEBHOOK_SIGNING_SECRET"],
         message:
-          "must be postgres in production (limits must be shared across instances)",
+          "must not be set; use CLERK_PUBLIC_WEBHOOK_SIGNING_SECRET and CLERK_ADMIN_WEBHOOK_SIGNING_SECRET",
+      });
+    }
+    if (
+      same(
+        env.CLERK_PUBLIC_WEBHOOK_SIGNING_SECRET,
+        env.CLERK_ADMIN_WEBHOOK_SIGNING_SECRET,
+      )
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["CLERK_ADMIN_WEBHOOK_SIGNING_SECRET"],
+        message: "must differ from CLERK_PUBLIC_WEBHOOK_SIGNING_SECRET",
       });
     }
     // Privileged limits are never looser than public ones.
@@ -217,8 +246,6 @@ const envSchema = z
     }
 
     // The two domains must be backed by two different Clerk instances.
-    const same = (a: string | undefined, b: string | undefined) =>
-      a !== undefined && a === b;
     if (same(env.CLERK_PUBLIC_ISSUER, env.CLERK_ADMIN_ISSUER)) {
       ctx.addIssue({
         code: "custom",

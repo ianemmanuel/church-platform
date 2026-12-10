@@ -6,7 +6,7 @@
 //   - Primary keys are UUIDv7 stored as native `uuid`.
 //   - Timestamps use `timestamptz`.
 //
-// Domain models (identities, roles, sermons, ...) are intentionally absent:
+// Domain models (roles, sermons, ...) are intentionally absent:
 // they will be designed in later phases.
 
 generator client {
@@ -33,17 +33,87 @@ model ConnectivityProbe {
   @@map("connectivity_probes")
 }
 
-/// Shared fixed-window counters for API rate limiting, so every API instance
-/// enforces the same limits. Infrastructure only: no user data. `key` is a
-/// SHA-256 hex digest of "<limiter>:<client key>" (IP addresses and identity
-/// subjects are never stored in clear). A natural key is used instead of the
-/// UUIDv7 convention because every access is an upsert by key.
-/// Expired rows are deleted periodically by the API.
-model RateLimitBucket {
-  key     String   @id @db.Char(64)
-  hits    Int
-  resetAt DateTime @map("reset_at") @db.Timestamptz(6)
+/// Which Clerk application (identity domain) an identity belongs to.
+enum IdentityDomain {
+  PUBLIC
+  ADMIN
 
-  @@index([resetAt])
-  @@map("rate_limit_buckets")
+  @@map("identity_domain")
+}
+
+enum ExternalIdentityStatus {
+  ACTIVE
+  BANNED
+  DELETED
+
+  @@map("external_identity_status")
+}
+
+/// Outcome of a successfully processed (committed) webhook event.
+enum WebhookEventOutcome {
+  /// The event changed the identity projection.
+  APPLIED
+  /// Older than the stored state (out-of-order or repeated content).
+  IGNORED_STALE
+  /// The identity is already deleted; late events never resurrect it.
+  IGNORED_DELETED
+
+  @@map("webhook_event_outcome")
+}
+
+/// Projection of one user account in ONE Clerk application, maintained only
+/// from signature-verified Clerk webhooks. Identified by (issuer, subject),
+/// never by the Clerk user ID alone; accounts in the public and privileged
+/// applications are never merged (not even by matching email).
+///
+/// This is NOT an internal user: it carries no roles or permissions
+/// (Phase 3). Rows are never hard-deleted: a deleted Clerk user keeps its row
+/// as a tombstone (deletedAt set, profile fields cleared) so references and
+/// history stay valid and late events cannot recreate it.
+model ExternalIdentity {
+  id                String                 @id @default(uuid(7)) @db.Uuid
+  domain            IdentityDomain
+  /// Clerk application issuer (Frontend API URL), the JWT `iss`.
+  issuer            String
+  /// Clerk user ID, the JWT `sub`. Unique only together with `issuer`.
+  subject           String
+  primaryEmail      String?                @map("primary_email")
+  firstName         String?                @map("first_name")
+  lastName          String?                @map("last_name")
+  /// Derived from `banned` and `deletedAt`; written by the same code path.
+  status            ExternalIdentityStatus @default(ACTIVE)
+  banned            Boolean                @default(false)
+  deletedAt         DateTime?              @map("deleted_at") @db.Timestamptz(6)
+  /// Clerk's `created_at` / `updated_at` for the user (null for tombstones
+  /// created by a deletion that arrived first).
+  providerCreatedAt DateTime?              @map("provider_created_at") @db.Timestamptz(6)
+  providerUpdatedAt DateTime?              @map("provider_updated_at") @db.Timestamptz(6)
+  /// Timestamp of the newest Clerk event applied to this row.
+  lastEventAt       DateTime               @map("last_event_at") @db.Timestamptz(6)
+  createdAt         DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([issuer, subject])
+  @@index([domain])
+  @@map("external_identities")
+}
+
+/// Ledger of successfully processed Clerk webhook deliveries, for
+/// idempotency: a row is written in the same transaction as the identity
+/// change, keyed by the Svix message ID. Payloads are not stored.
+model ClerkWebhookEvent {
+  id          String              @id @default(uuid(7)) @db.Uuid
+  domain      IdentityDomain
+  /// `svix-id`: stable across Clerk's retries of the same event.
+  svixId      String              @map("svix_id")
+  eventType   String              @map("event_type")
+  /// Clerk user ID the event concerned.
+  subject     String
+  outcome     WebhookEventOutcome
+  /// Clerk's event timestamp.
+  occurredAt  DateTime            @map("occurred_at") @db.Timestamptz(6)
+  processedAt DateTime            @default(now()) @map("processed_at") @db.Timestamptz(6)
+
+  @@unique([domain, svixId])
+  @@map("clerk_webhook_events")
 }

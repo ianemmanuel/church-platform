@@ -124,6 +124,9 @@ importers:
       pino-pretty:
         specifier: 13.2.0
         version: 13.2.0
+      standardwebhooks:
+        specifier: 1.4.2
+        version: 1.4.2
       tsx:
         specifier: 4.23.15
         version: 4.23.15

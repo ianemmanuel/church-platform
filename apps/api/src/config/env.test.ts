@@ -130,9 +130,8 @@ describe("environment validation", () => {
 });
 
 describe("rate-limit and proxy configuration", () => {
-  it("defaults: shared Postgres store, forwarded headers not trusted, admin stricter than public", () => {
+  it("defaults: forwarded headers not trusted, admin stricter than public", () => {
     const env = loadEnv(complete);
-    assert.equal(env.RATE_LIMIT_STORE, "postgres");
     assert.equal(env.TRUST_PROXY, false);
     assert.ok(
       env.RATE_LIMIT_ADMIN_PER_MINUTE < env.RATE_LIMIT_PUBLIC_PER_MINUTE,
@@ -158,25 +157,6 @@ describe("rate-limit and proxy configuration", () => {
     );
   });
 
-  it("requires the shared store in production", () => {
-    assert.match(
-      errorOf({
-        ...complete,
-        NODE_ENV: "production",
-        RATE_LIMIT_STORE: "memory",
-      }),
-      /RATE_LIMIT_STORE/,
-    );
-    assert.equal(
-      loadEnv({
-        ...complete,
-        NODE_ENV: "development",
-        RATE_LIMIT_STORE: "memory",
-      }).RATE_LIMIT_STORE,
-      "memory",
-    );
-  });
-
   it("refuses privileged limits looser than public ones", () => {
     assert.match(
       errorOf({
@@ -189,6 +169,51 @@ describe("rate-limit and proxy configuration", () => {
     assert.match(
       errorOf({ ...complete, RATE_LIMIT_GLOBAL_PER_MINUTE: "0" }),
       /RATE_LIMIT_GLOBAL_PER_MINUTE/,
+    );
+  });
+});
+
+describe("webhook signing secrets", () => {
+  const PUBLIC_WHSEC = "whsec_cHVibGljU2VjcmV0Rm9yVGVzdHNPbmx5";
+  const ADMIN_WHSEC = "whsec_YWRtaW5TZWNyZXRGb3JUZXN0c09ubHk=";
+
+  it("are optional (endpoints then reject deliveries) and accepted when well-formed", () => {
+    const unset = loadEnv(complete);
+    assert.equal(unset.CLERK_PUBLIC_WEBHOOK_SIGNING_SECRET, undefined);
+    const blank = loadEnv({
+      ...complete,
+      CLERK_ADMIN_WEBHOOK_SIGNING_SECRET: "",
+    });
+    assert.equal(blank.CLERK_ADMIN_WEBHOOK_SIGNING_SECRET, undefined);
+    const set = loadEnv({
+      ...complete,
+      CLERK_PUBLIC_WEBHOOK_SIGNING_SECRET: PUBLIC_WHSEC,
+      CLERK_ADMIN_WEBHOOK_SIGNING_SECRET: ADMIN_WHSEC,
+    });
+    assert.equal(set.CLERK_ADMIN_WEBHOOK_SIGNING_SECRET, ADMIN_WHSEC);
+  });
+
+  it("must differ between the two applications and have the whsec_ format", () => {
+    assert.match(
+      errorOf({
+        ...complete,
+        CLERK_PUBLIC_WEBHOOK_SIGNING_SECRET: PUBLIC_WHSEC,
+        CLERK_ADMIN_WEBHOOK_SIGNING_SECRET: PUBLIC_WHSEC,
+      }),
+      /CLERK_ADMIN_WEBHOOK_SIGNING_SECRET/,
+    );
+    const message = errorOf({
+      ...complete,
+      CLERK_PUBLIC_WEBHOOK_SIGNING_SECRET: "sk_test_doNotLeakThisValue",
+    });
+    assert.match(message, /CLERK_PUBLIC_WEBHOOK_SIGNING_SECRET/);
+    assert.doesNotMatch(message, /doNotLeak/);
+  });
+
+  it("refuses Clerk's single shared CLERK_WEBHOOK_SIGNING_SECRET fallback", () => {
+    assert.match(
+      errorOf({ ...complete, CLERK_WEBHOOK_SIGNING_SECRET: PUBLIC_WHSEC }),
+      /CLERK_WEBHOOK_SIGNING_SECRET/,
     );
   });
 });

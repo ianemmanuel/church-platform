@@ -27,6 +27,7 @@ export function createLogger(
       paths: [
         "req.headers.authorization",
         "req.headers.cookie",
+        'req.headers["svix-signature"]',
         "headers.authorization",
         "headers.cookie",
         'res.headers["set-cookie"]',

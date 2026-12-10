@@ -13,16 +13,17 @@ vision.
 
 ## Phase status
 
-| Phase                                        | Status                                  |
-| -------------------------------------------- | --------------------------------------- |
-| 1. Monorepo and infrastructure foundation    | COMPLETE                                |
-| 2. Dual Clerk authentication + rate limiting | IMPLEMENTED: AWAITING REAL-CLERK CHECKS |
-| 3. Internal identities and authorization     | NOT STARTED                             |
-| 4. Product foundation and sermon module      | NOT STARTED                             |
-| 5+. Community modules, contributor workflow  | NOT STARTED                             |
+| Phase                                       | Status                                  |
+| ------------------------------------------- | --------------------------------------- |
+| 1. Monorepo and infrastructure foundation   | COMPLETE                                |
+| 2. Dual Clerk auth, rate limits, webhooks   | IMPLEMENTED: AWAITING REAL-CLERK CHECKS |
+| 3. Internal identities and authorization    | NOT STARTED                             |
+| 4. Product foundation and sermon module     | NOT STARTED                             |
+| 5+. Community modules, contributor workflow | NOT STARTED                             |
 
 Phase 2 is not complete until every item of the manual checklist
-(`docs/authentication.md` §6) passes with the real Clerk applications.
+(`docs/authentication.md` §7, including webhook checks W1–W10) passes with the
+real Clerk applications and real webhook deliveries from both.
 
 ## Git
 
@@ -33,6 +34,8 @@ Phase 2 is not complete until every item of the manual checklist
 - `2e6ad17` docs: add project guidance and development tracking
 - `ed5223a` feat(auth): integrate dual Clerk authentication
 - `fdb4d32` feat(security): harden authentication and add API rate limiting
+- `c763872` docs: record hardening commit in PROGRESS
+- Phase 2 finalization commit: see the session handoff below.
 - `apps/admin/.env.example` has two blank lines added by the owner. That change is
   uncommitted and deliberately left alone; no keys are in it.
 
@@ -73,14 +76,39 @@ Phase 2 is not complete until every item of the manual checklist
 **Rate limiting** (`express-rate-limit` 8.7.5, pinned because 8.7.6 is too new for the
 release-age gate)
 
+- The owner decided to use the built-in **memory store**. The custom Postgres store,
+  its table and its tests were removed; migration `20261210162215` drops
+  `rate_limit_buckets`, and the earlier creating migration stays in history.
+- Counters are per process, reset on restart and not shared. That is acceptable for
+  the single API instance; a shared express-rate-limit store is needed before
+  scaling out.
 - Layers: global per IP, then route family per IP (admin is stricter), then failed
   auth per IP (counts 401s only), then per verified identity.
-- Shared counters live in a Postgres table (`rate_limit_buckets`, migration
-  `20261210151815`), keyed by hashes.
-- Redis was not added: Postgres is already the only stateful dependency.
-- If the shared store fails, public routes fall back to per-process counters and
-  admin routes fail closed with 503.
-- In production, the in-memory store is refused.
+- Each webhook route has its own per-IP limit (300/min) and is excluded from the
+  global limit.
+- Headers: draft-8 `RateLimit`/`RateLimit-Policy`, no legacy headers; 429s use the
+  standard error envelope.
+
+**Clerk webhooks and identity sync**
+
+- Two routes, `/v1/webhooks/clerk/public` and `/v1/webhooks/clerk/admin`. The route
+  fixes the application, its secret and its issuer.
+- Verified with `verifyWebhook` from `@clerk/backend/webhooks` over the
+  `express.raw` body (256 KB cap), mounted before `express.json`.
+- Separate `whsec_` secrets, which must differ. Clerk's single
+  `CLERK_WEBHOOK_SIGNING_SECRET` is refused. A missing secret means 503 on that
+  route; the app still starts.
+- `external_identities`: unique (issuer, subject), domain PUBLIC/ADMIN, primary
+  email and names, status ACTIVE/BANNED/DELETED, `banned`, `deleted_at` and
+  provider and event timestamps. No email linking and no roles.
+- `clerk_webhook_events`: unique (domain, svix_id) ledger with type, subject,
+  outcome and times. No payloads are stored.
+- Each delivery is one transaction: advisory lock per identity, then the ledger
+  check, then an ordered apply (`updated_at`, then event timestamp), then the
+  ledger insert. A P2002 race resolves to duplicate.
+- Deletion is a permanent tombstone with PII cleared. Bans come from
+  `user.updated`. Failures roll back and return 503 so Clerk retries.
+- Other event types get `200 ignored`.
 
 **Client IP**
 
@@ -119,25 +147,24 @@ Reviewed and found sound:
 - visitors see only a bare `500` when config is invalid
 - the secret key is absent from `.next` output, checked with a canary build
 
-## Verification (Phase 2 hardening, 2026-12-10)
+## Verification (Phase 2 finalization, 2026-12-10)
 
-| Check                                                                                                                                | Result                      |
-| ------------------------------------------------------------------------------------------------------------------------------------ | --------------------------- |
-| `turbo run lint check-types build test --force` (clean `.next`)                                                                      | 19/19 tasks pass            |
-| `pnpm test` (API), including 3 suites run in parallel                                                                                | 72/72 pass                  |
-| ↳ token verification and HTTP auth (local keys, real `verifyToken`)                                                                  | pass                        |
-| ↳ signing-key store: cache, single-flight, cooldown, rotation, isolation, outages, 3072-bit                                          | pass                        |
-| ↳ rate limits: 429 envelope and headers, admin stricter, failed auth, per identity, XFF spoofing, trusted proxy, store failure       | pass                        |
-| ↳ Postgres store against **real local Postgres**: shared across instances, atomic, windows, hashing, cleanup, two live API instances | pass                        |
-| ↳ env validation (Clerk, rate limits, `TRUST_PROXY`, production store)                                                               | pass                        |
-| `pnpm check-boundaries`, `pnpm format:check`, `prisma migrate status` (2 migrations, up to date)                                     | pass                        |
-| Live API with Postgres store: 10 bad admin tokens → 401, then 429; XFF ignored; headers present                                      | pass                        |
-| Canary build: secret key in 0 `.next` files; publishable key only in the client bundle                                               | pass                        |
-| Blank keys or empty authorized parties → apps serve a bare 500, details only in the server log                                       | pass                        |
-| **Real Clerk flows (manual checklist)**                                                                                              | **NOT RUN: no credentials** |
+| Check                                                                                                                                                                                                                                                                                                        | Result                      |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------- |
+| `turbo run lint check-types build test --force`                                                                                                                                                                                                                                                              | 19/19 tasks pass            |
+| `pnpm test` (API)                                                                                                                                                                                                                                                                                            | 95/95 pass, 0 skipped       |
+| ↳ token verification, HTTP auth, signing-key store (local keys, real `verifyToken`)                                                                                                                                                                                                                          | pass                        |
+| ↳ rate limits: 429 envelope and headers, admin stricter, failed auth, per identity, XFF ignored, trusted proxy, webhook exclusion and own limit, per-process counters                                                                                                                                        | pass                        |
+| ↳ webhook verification (real `verifyWebhook`, locally signed): public/admin valid, cross-secret both ways, missing headers, forged, tampered, replayed, missing secret, malformed, unsupported, oversized, non-JSON, no PII or secrets in logs                                                               | pass                        |
+| ↳ identity sync against **real local Postgres**: create (both domains), update, ban/unban, delete tombstone, duplicate, 12 concurrent duplicates, out of order, late update after delete, invalid signature → no write, mid-transaction rollback then retry, DB down → 503, same email/subject kept separate | pass                        |
+| ↳ env validation (Clerk, limits, `TRUST_PROXY`, webhook secrets)                                                                                                                                                                                                                                             | pass                        |
+| `pnpm check-boundaries`, `pnpm format:check`, `prisma validate`, `prisma migrate status` (4, up to date)                                                                                                                                                                                                     | pass                        |
+| Live API (port 4100, fake issuers, one generated secret): signed delivery → 200 processed, resend → duplicate, unconfigured admin route → 503, secret absent from log                                                                                                                                        | pass                        |
+| **Real Clerk sign-in flows (checklist #1–#12)**                                                                                                                                                                                                                                                              | **NOT RUN: no credentials** |
+| **Real webhook deliveries from Clerk (checklist W1–W10)**                                                                                                                                                                                                                                                    | **NOT RUN: no credentials** |
 
-An earlier pipeline run had 2 test failures that did not reproduce. The Postgres
-store tests were then given wider timing margins, and all later runs pass.
+All webhook tests use locally generated secrets and locally signed payloads. No
+delivery from Clerk has been received yet.
 
 ## Outstanding issues
 
@@ -149,6 +176,10 @@ store tests were then given wider timing margins, and all later runs pass.
   repeated server-side 401s would trip that server's failed-auth budget.
 - **Privileged lockout:** after 10 failures in 15 min, an IP is blocked even for
   valid admin tokens. This is intentional.
+- **In-memory rate limits** are per process; running more than one API instance
+  multiplies every limit. Add a shared store first.
+- **Eventual consistency:** a signed-in user may have no `external_identities`
+  row yet. Phase 3 must tolerate that.
 - **No step-up checks yet:** `fva` is recorded but not enforced.
 - **No CI.** The machine runs Node 22.15; consider Node 24 LTS.
   `ConnectivityProbe` is still scaffold-only.
@@ -160,7 +191,11 @@ store tests were then given wider timing margins, and all later runs pass.
    Invite-only.
 2. The owner fills in the credentials (map in `docs/authentication.md` §3). Local env
    files exist with blank Clerk values.
-3. Run the manual checklist (`docs/authentication.md` §6) and record the results here.
+3. The owner registers both webhook endpoints via ngrok and fills in
+   `CLERK_PUBLIC_WEBHOOK_SIGNING_SECRET` and `CLERK_ADMIN_WEBHOOK_SIGNING_SECRET`
+   (`docs/authentication.md` §5).
+4. Run the manual checklist (`docs/authentication.md` §7, #1–#12 and W1–W10) and
+   record the results here.
 
 ## Next actions
 
@@ -170,10 +205,11 @@ store tests were then given wider timing margins, and all later runs pass.
 
 ## Session handoff
 
-- **Latest implementation commit:** `fdb4d32` feat(security): harden
-  authentication and add API rate limiting.
+- **Latest implementation commit:** the Phase 2 finalization commit
+  (`feat(webhooks): …`), recorded in the Git section above.
 - **Local state:** `apps/web/.env.local`, `apps/admin/.env.local` and the `CLERK_*`
-  entries in `apps/api/.env` exist with blank values. The owner fills them;
-  never populate or overwrite them.
-- **Dev requirements:** `pnpm dev` requires Postgres and `pnpm db:deploy` (rate-limit
-  table), because the store defaults to `postgres`.
+  entries in `apps/api/.env` (including both webhook secrets) are blank. The owner
+  fills them; never populate or overwrite them.
+- **Dev requirements:** `pnpm docker:up` and `pnpm db:deploy` (4 migrations,
+  including the identity tables) before `pnpm dev`. Webhook endpoints answer 503
+  until their secrets are set.

@@ -1,4 +1,4 @@
-# Authentication, rate limiting and real-Clerk verification
+# Authentication, rate limiting, Clerk webhooks and real-Clerk verification
 
 Companion to the README. It covers how authentication works, where every
 credential goes, what is enforced by Clerk versus by this code, and the manual
@@ -6,7 +6,7 @@ checklist that must pass before Phase 2 is complete.
 
 **Phase 2 status:** implemented and covered by automated tests that use
 locally generated keys. **Not yet verified against the real Clerk
-applications.** That needs the checklist in section 6.
+applications.** That needs the checklist in section 7.
 
 ## 1. Architecture
 
@@ -78,55 +78,55 @@ a single PEM key, so Clerk's SDK never fetches anything:
 
 ## 2. Rate limiting
 
-Implemented with `express-rate-limit` 8.7.5, in `apps/api/src/http/rate-limit/`.
-Limits apply in this order on a protected route:
+Plain `express-rate-limit` 8.7.5 middleware with its built-in memory store,
+configured in `apps/api/src/http/rate-limit/limiters.ts` and mounted in
+`app.ts`. On a protected route the limits apply in this order:
 
-| Layer                | Applies to                  | Keyed by         | Default     | If store fails  |
-| -------------------- | --------------------------- | ---------------- | ----------- | --------------- |
-| global               | everything except `/health` | client IP        | 600 / min   | memory fallback |
-| public routes        | `/v1/public/*`              | client IP        | 300 / min   | memory fallback |
-| admin routes         | `/v1/admin/*`               | client IP        | 120 / min   | **503**         |
-| public auth failures | `/v1/public/*`, counts 401s | client IP        | 30 / 15 min | memory fallback |
-| admin auth failures  | `/v1/admin/*`, counts 401s  | client IP        | 10 / 15 min | **503**         |
-| public identity      | after verification          | issuer + subject | 60 / min    | memory fallback |
-| admin identity       | after verification          | issuer + subject | 30 / min    | **503**         |
+| Layer                | Applies to                               | Keyed by         | Default     |
+| -------------------- | ---------------------------------------- | ---------------- | ----------- |
+| global               | everything except `/health` and webhooks | client IP        | 600 / min   |
+| public routes        | `/v1/public/*`                           | client IP        | 300 / min   |
+| admin routes         | `/v1/admin/*`                            | client IP        | 120 / min   |
+| public auth failures | `/v1/public/*`, counts 401s              | client IP        | 30 / 15 min |
+| admin auth failures  | `/v1/admin/*`, counts 401s               | client IP        | 10 / 15 min |
+| public identity      | after verification                       | issuer + subject | 60 / min    |
+| admin identity       | after verification                       | issuer + subject | 30 / min    |
+| each webhook route   | `/v1/webhooks/clerk/{public,admin}`      | client IP        | 300 / min   |
 
-- **What a limited client gets:** a `429 RATE_LIMITED` response in the
-  standard error envelope, with `RateLimit`/`RateLimit-Policy` (IETF draft-8)
-  and `Retry-After` headers. 429 responses also carry CORS headers, so
-  browsers can read them.
+- **What a limited client gets:** `429 RATE_LIMITED` in the standard error
+  envelope, with `RateLimit`/`RateLimit-Policy` (IETF draft-8) and
+  `Retry-After` headers (`legacyHeaders: false`). 429 responses also carry
+  CORS headers, so browsers can read them.
 - **Failed-auth limits.** These count only `401` responses. Once exceeded,
   the IP is blocked for the rest of the window, even when it presents a valid
   token.
-- **Per-identity limits** come after verification. They stop one user (or one
-  administrator) from using up another's quota, even when both reach the API
-  from the same IP.
+- **Per-identity limits** run after verification only. They stop one user (or
+  one administrator) from using up another's quota, even when both reach the
+  API from the same IP (e.g. the Next.js server).
+- **Webhooks** are excluded from the global limit and have their own per-route
+  limit, so browsing traffic can never exhaust a budget Clerk's deliveries and
+  retries depend on. They remain limited, size-capped and signature-checked.
 - **Configuration:** all limits are configurable (`RATE_LIMIT_*`), and
   validation refuses admin limits looser than public ones.
 - **Clerk's own limits stay in place.** Sign-in and sign-up happen at Clerk,
-  and Clerk keeps its own brute-force protection. These limits protect the API.
+  which keeps its own brute-force protection; these limits protect the API.
 
-### Storage
+### Storage: in-memory, per process
 
-- **`RATE_LIMIT_STORE=postgres`** (default; **required in production**):
-  - Counters are stored in the `rate_limit_buckets` table and shared by every
-    API instance.
-  - Each counted request is one atomic upsert.
-  - Keys are SHA-256 hashes, so IPs and subjects are never stored in clear.
-  - Expired rows are deleted every 5 minutes.
-  - Store calls time out after 1 s.
-- **`RATE_LIMIT_STORE=memory`**: per-process counters, for development only.
-- **Why Postgres and not Redis.** Postgres is already the only stateful
-  dependency. At this platform's scale, one indexed upsert per request is
-  cheap, and adding Redis would mean new infrastructure with nothing else to
-  use it. Revisit if request volume makes the upsert load noticeable; the
-  store interface makes swapping in Redis a local change.
-- **If the store is down:**
-  - Public routes keep limiting with per-process counters (degraded, still
-    limited).
-  - Privileged routes **fail closed with `503`**, so they are never
-    unthrottled.
-  - Failures are logged at most every 30 s per limiter.
+- **Counters live in the API process's memory** (express-rate-limit's
+  `MemoryStore`, one per limiter). They **reset when the API restarts** and
+  are **not shared between API instances**. With N instances, each limit is
+  effectively N× as generous.
+- **Why this is acceptable now:** one API instance is deployed. The memory
+  store cannot fail independently of the process, so there is no store-outage
+  mode to handle.
+- **Before scaling horizontally**, configure a shared store supported by
+  express-rate-limit (e.g. Redis via `rate-limit-redis`). The PostgreSQL
+  option (`@acpr/rate-limit-postgresql` 1.4.1) was evaluated and rejected:
+  - last released in March 2024, and it pins old `pg`;
+  - it runs un-awaited runtime DDL outside Prisma;
+  - it opens one connection pool per limiter;
+  - it stores raw IPs.
 
 ### Client IP and proxies
 
@@ -168,6 +168,8 @@ application. **The two applications have different values for everything.**
 | Secret key `sk_…`                                                    | **Privileged** app | `apps/admin/.env.local` → `CLERK_SECRET_KEY` **and** `apps/api/.env` → `CLERK_ADMIN_SECRET_KEY`                                 |
 | Frontend API URL (issuer)                                            | **Privileged** app | `apps/api/.env` → `CLERK_ADMIN_ISSUER`                                                                                          |
 | _Optional_ JWT public key (PEM, `-----BEGIN PUBLIC KEY-----`)        | each app           | `CLERK_PUBLIC_JWT_KEY` / `CLERK_ADMIN_JWT_KEY`. Recommended: leave blank (see section 1)                                        |
+| Webhook **Signing Secret** `whsec_…` (secret; _Webhooks_ → endpoint) | **Public** app     | `apps/api/.env` → `CLERK_PUBLIC_WEBHOOK_SIGNING_SECRET` (section 5)                                                             |
+| Webhook **Signing Secret** `whsec_…`                                 | **Privileged** app | `apps/api/.env` → `CLERK_ADMIN_WEBHOOK_SIGNING_SECRET` (section 5)                                                              |
 | App origins (not from Clerk)                                         | you                | `CLERK_AUTHORIZED_PARTIES` in each `.env.local`; `CLERK_PUBLIC_/ADMIN_AUTHORIZED_PARTIES` and `CORS_ALLOWED_ORIGINS` in the API |
 
 Don't mix these up:
@@ -180,8 +182,8 @@ Don't mix these up:
   safe):
   `node -e "const k=process.argv[1];console.log('https://'+Buffer.from(k.slice(k.indexOf('_',3)+1),'base64').toString().replace(/\$$/,''))" pk_test_...`
 - **The API checks the configuration.** It refuses to start if the two
-  issuers are equal, the two secret keys are equal, or the authorized-party
-  lists overlap.
+  issuers are equal, the two secret keys are equal, the two webhook signing
+  secrets are equal, or the authorized-party lists overlap.
 - **Rebuild after changing a publishable key.** `NEXT_PUBLIC_*` values are
   inlined by `next build`, so a production build must be redone after
   changing one. `next dev` picks changes up on restart.
@@ -222,10 +224,147 @@ what actually prevents account creation. Checklist item 5c verifies it.
 - the platform-owner bootstrap
 - pastor invitations
 
-## 5. Production considerations
+## 5. Clerk webhooks and identity synchronisation
 
-- Set `NODE_ENV=production`. The API then requires the Postgres rate-limit
-  store. Run `pnpm db:deploy` before starting.
+Both Clerk applications deliver user lifecycle events to the API, each to its
+own endpoint:
+
+| Clerk application | Endpoint                         | Signing secret variable               |
+| ----------------- | -------------------------------- | ------------------------------------- |
+| Public            | `POST /v1/webhooks/clerk/public` | `CLERK_PUBLIC_WEBHOOK_SIGNING_SECRET` |
+| Privileged        | `POST /v1/webhooks/clerk/admin`  | `CLERK_ADMIN_WEBHOOK_SIGNING_SECRET`  |
+
+### Verification
+
+- **The route decides the application.** The endpoint path alone selects the
+  Clerk application, its signing secret and its issuer. Nothing in the body,
+  headers or payload selects it.
+- **Signature check:** Clerk's official `verifyWebhook` from
+  `@clerk/backend/webhooks` (Svix / Standard Webhooks) verifies the **raw**
+  bytes. Webhook routes use
+  `express.raw({ type: "application/json", limit: "256kb" })` and are mounted
+  before `express.json`; other routes are unaffected.
+- **Replay protection:** deliveries timestamped more than 5 minutes away are
+  rejected.
+- **No session tokens:** the Svix signature is the only authentication for
+  these routes. Clerk's single shared `CLERK_WEBHOOK_SIGNING_SECRET` fallback
+  is refused at startup, and the two secrets must differ.
+- **Unset secret:** the API still starts (with a warning), but that endpoint
+  rejects every delivery with `503 WEBHOOK_NOT_CONFIGURED`. Unsigned events
+  are never accepted.
+
+| Response | When                                                                                               |
+| -------- | -------------------------------------------------------------------------------------------------- |
+| `200`    | `{status:"processed",outcome}`, `{status:"duplicate"}`, or `{status:"ignored"}` (unsupported type) |
+| `400`    | Missing or invalid signature, stale timestamp, non-JSON body, unexpected payload shape             |
+| `413`    | Body over 256 KB (`PAYLOAD_TOO_LARGE`)                                                             |
+| `429`    | Webhook rate limit                                                                                 |
+| `503`    | Secret not configured, or processing failed (Clerk retries)                                        |
+
+### Events
+
+Handled: `user.created`, `user.updated`, `user.deleted`. Other types are
+acknowledged with `200 ignored`, so that Clerk does not retry them.
+
+- **Bans:** Clerk has no ban event. Banning and unbanning arrive as
+  `user.updated` with `banned: true|false`, which sets `banned` and `status`
+  (`BANNED`/`ACTIVE`). Banned is not deleted.
+- **Locked accounts** (Clerk's temporary lockout after failed sign-ins) are a
+  different restriction and are not stored.
+- **Deletions:** `user.deleted` carries only `{ id, deleted }`.
+
+### Database (`packages/db`)
+
+- **`external_identities`:**
+  - columns: `id` (UUIDv7), `domain` (`PUBLIC`/`ADMIN`), `issuer`, `subject`,
+    `primary_email`, `first_name`, `last_name`, `status`, `banned`,
+    `deleted_at`, `provider_created_at`, `provider_updated_at`,
+    `last_event_at`, timestamps
+  - **unique (issuer, subject)**
+  - never matched or merged by email: a public account and an admin account
+    are always separate rows
+  - not an internal user record: no roles or permissions (Phase 3)
+- **`clerk_webhook_events`:** the idempotency ledger.
+  - **unique (domain, svix_id)**
+  - stores the event type, subject, outcome, event time and processing time
+  - payloads are **not** stored
+
+### Processing rules
+
+Each delivery runs in **one transaction**:
+
+1. A per-identity advisory lock serialises concurrent deliveries for the same
+   (issuer, subject).
+2. If the `svix-id` is already in the ledger, the event is acknowledged as
+   `duplicate` and nothing is re-applied.
+3. The event is applied:
+   - **Already deleted:** if the identity has `deleted_at` set, the event is
+     ignored (`IGNORED_DELETED`). Deletion is final and Clerk never reuses
+     user IDs, so late create/update events cannot resurrect it.
+   - **`user.deleted`:** sets `status=DELETED` and `deleted_at` (event time)
+     and clears the email and names. The row is kept for attribution and
+     history. If the user was never seen, a tombstone row is created.
+   - **`user.created` / `user.updated`:** applied only if newer than the
+     stored state, ordered by Clerk's `updated_at` and then by the event
+     timestamp. Otherwise `IGNORED_STALE`.
+4. The ledger row is written in the same transaction.
+
+**Failures:** any error rolls back both the identity change and the ledger
+row, and the API returns `503 WEBHOOK_PROCESSING_FAILED` so Clerk retries. An
+event is never acknowledged without its effect committed.
+
+**Eventual consistency:** webhooks arrive asynchronously, at least once and
+in any order. A user can be signed in before their row exists, so nothing may
+assume a row is present at sign-in. Phase 3 must handle that, for example by
+looking the identity up by (issuer, subject) and tolerating its absence.
+
+**Logs** contain the domain, `svix-id`, event type, Clerk user ID and outcome.
+They never contain emails, names, payloads, signatures (`svix-signature` is
+redacted) or secrets.
+
+### Local delivery with ngrok
+
+Both applications send to the **same API**, so one tunnel is enough:
+
+1. Start the API (`pnpm dev` or `pnpm dev:api`; port 4000). Make sure
+   migrations are applied (`pnpm db:deploy`).
+2. Run `ngrok http 4000` and note the forwarding URL, e.g.
+   `https://<your-subdomain>.ngrok-free.app`. The URL is not a secret and
+   plays no part in authentication.
+3. **Public** Clerk application dashboard → _Webhooks_ → _Add Endpoint_:
+   - URL: `https://<forwarding-host>/v1/webhooks/clerk/public`
+   - subscribe to `user.created`, `user.updated`, `user.deleted`
+   - create the endpoint
+4. **Privileged** Clerk application dashboard → _Webhooks_ → _Add Endpoint_:
+   - URL: `https://<forwarding-host>/v1/webhooks/clerk/admin`
+   - subscribe to the same three events
+5. On each endpoint's page, copy its **Signing Secret** (`whsec_…`) into
+   `apps/api/.env`:
+   - public → `CLERK_PUBLIC_WEBHOOK_SIGNING_SECRET`
+   - privileged → `CLERK_ADMIN_WEBHOOK_SIGNING_SECRET`
+
+   Never paste the same secret into both, and never paste secrets into chats
+   or tickets. Restart the API afterwards (watch mode doesn't reload `.env`).
+
+6. Use _Testing → Send example_ on each endpoint, and check _Message Attempts_
+   there for the HTTP status.
+
+When the ngrok URL changes (free plans change it on every restart), edit both
+endpoint URLs in the dashboards. The signing secrets stay the same. Clerk
+retries failed deliveries with backoff for several days, and _Message
+Attempts → Resend_ replays one immediately.
+
+**Client IP behind ngrok:** the agent connects from localhost, so with the
+default `TRUST_PROXY=false` all tunnelled requests share the loopback IP. That
+is harmless for local development.
+
+## 6. Production considerations
+
+- Run `pnpm db:deploy` before starting the API (identity tables).
+- Rate-limit counters are per process: run one API instance, or add a shared
+  express-rate-limit store before scaling out.
+- Register production webhook endpoints in the production Clerk instances,
+  each with its own signing secret.
 - Set `TRUST_PROXY` to match the real proxy topology (section 2).
 - Use production Clerk instances (`pk_live_`/`sk_live_`), production origins
   in all `*AUTHORIZED_PARTIES` and `CORS_ALLOWED_ORIGINS`, and an HTTPS
@@ -234,7 +373,7 @@ what actually prevents account creation. Checklist item 5c verifies it.
 - Never put the privileged application's keys in the web app's environment,
   or the reverse.
 
-## 6. Manual verification checklist (requires real credentials)
+## 7. Manual verification checklist (requires real credentials)
 
 Prerequisites:
 
@@ -289,6 +428,29 @@ harmless:
 BOGUS=$(node -e "const [h,p,s]=process.argv[1].split('.');const H=JSON.parse(Buffer.from(h,'base64url'));H.kid='ins_bogus_'+Date.now();console.log(Buffer.from(JSON.stringify(H)).toString('base64url')+'.'+p+'.'+s)" "$WEB_TOKEN")
 for i in $(seq 20); do curl -s -o /dev/null -w "%{http_code} " -H "Authorization: Bearer $BOGUS" http://localhost:4000/v1/public/identity; done
 ```
+
+### Webhook checks (real deliveries from Clerk)
+
+Prerequisites: the ngrok tunnel and both dashboard endpoints from section 5,
+both signing secrets in `apps/api/.env`, and the API restarted. To inspect
+the projection, run `pnpm --filter @repo/db exec prisma studio` (or query
+`external_identities` / `clerk_webhook_events` with psql).
+
+| #   | Check                        | Steps                                                                                                                   | Expected                                                                                                 |
+| --- | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| W1  | Startup                      | Restart the API                                                                                                         | No `Webhook signing secret not set` warning                                                              |
+| W2  | Public test event            | Public dashboard → endpoint → _Testing_ → send `user.created` example                                                   | Message Attempts shows `200`; API log `Webhook processed` with `webhook: clerk-public`                   |
+| W3  | Admin test event             | Same on the privileged endpoint                                                                                         | `200`; log `webhook: clerk-privileged`; row with `domain = ADMIN`                                        |
+| W4  | Public sign-up syncs         | Do #1a                                                                                                                  | A `PUBLIC` row with the public issuer, the new `user_…` subject and the email                            |
+| W5  | Admin invitation syncs       | Do #5a                                                                                                                  | An `ADMIN` row, separate from W4 even if you used the same email                                         |
+| W6  | Profile update               | Change the first name (user button → Manage account)                                                                    | `first_name` and `provider_updated_at` change; outcome `APPLIED`                                         |
+| W7  | Ban and unban                | Dashboard → user → _Ban user_, then _Unban user_                                                                        | `status` BANNED then ACTIVE, `banned` true then false; `deleted_at` stays empty                          |
+| W8  | Delete                       | Dashboard → user → _Delete user_                                                                                        | Row kept, `status = DELETED`, `deleted_at` set, email and names empty                                    |
+| W9  | Duplicate                    | _Message Attempts_ → _Resend_ an already-successful event                                                               | `200 {"status":"duplicate"}`; no new `clerk_webhook_events` row; identity unchanged                      |
+| W10 | Wrong application's endpoint | Temporarily point the **public** endpoint's URL at `…/v1/webhooks/clerk/admin`, send a test event; then restore the URL | `400 INVALID_WEBHOOK_SIGNATURE` in Message Attempts; no row changes; log `signature-verification-failed` |
+
+Also check the API log for the whole session. It must contain no emails,
+names, payloads, `svix-signature` values or secrets.
 
 Record the results in `PROGRESS.md`. Phase 2 is complete only when every item
 passes.

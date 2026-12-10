@@ -9,20 +9,19 @@ import { Writable } from "node:stream";
 import { afterEach, describe, it } from "node:test";
 import type { DatabaseClient } from "@repo/db";
 import type { ApiErrorResponse } from "@repo/types";
-import type { Store } from "express-rate-limit";
 import { createApp } from "../../app.js";
 import { createClerkSessionVerifier } from "../../auth/clerk-verifier.js";
 import { createLogger } from "../../infrastructure/logger.js";
-import { generousRateLimits } from "../../test-support/app-fixtures.js";
+import {
+  generousRateLimits,
+  unconfiguredWebhooks,
+  unusedIdentitySync,
+} from "../../test-support/app-fixtures.js";
 import {
   createFakeClerkInstance,
   mintToken,
 } from "../../test-support/clerk-fixtures.js";
-import {
-  memoryStoreFactory,
-  type RateLimitSettings,
-  type RateLimitStoreFactory,
-} from "./limiters.js";
+import type { RateLimitSettings } from "./limiters.js";
 
 const WEB = "http://localhost:3000";
 const ADMIN = "http://localhost:3001";
@@ -48,7 +47,6 @@ afterEach(async () => {
 async function startApp(options: {
   limits?: Partial<RateLimitSettings>;
   trustProxy?: false | number | string[];
-  store?: RateLimitStoreFactory;
 }): Promise<string> {
   const app = createApp({
     logger: createLogger({ NODE_ENV: "test", LOG_LEVEL: "silent" }, silent),
@@ -56,7 +54,8 @@ async function startApp(options: {
     corsAllowedOrigins: [WEB, ADMIN],
     trustProxy: options.trustProxy ?? false,
     rateLimits: { ...generousRateLimits, ...options.limits },
-    rateLimitStore: options.store ?? memoryStoreFactory,
+    identitySync: unusedIdentitySync,
+    webhooks: unconfiguredWebhooks,
     publicVerifier: createClerkSessionVerifier({
       domain: "public",
       issuer: publicInstance.issuer,
@@ -278,36 +277,55 @@ describe("client IP resolution", () => {
   });
 });
 
-describe("shared store failure policy", () => {
-  const brokenStore: RateLimitStoreFactory = (name): Store => ({
-    prefix: name,
-    localKeys: false,
-    increment: () => Promise.reject(new Error("store down")),
-    decrement: () => Promise.reject(new Error("store down")),
-    resetKey: () => Promise.reject(new Error("store down")),
+describe("webhook routes", () => {
+  it("are not counted by the global limit, so browsing cannot block Clerk deliveries", async () => {
+    const base = await startApp({ limits: { globalPerMinute: 2 } });
+    await statuses(3, () => call(`${base}/v1/unknown`)); // exhaust global
+    const results = await statuses(5, () =>
+      fetch(`${base}/v1/webhooks/clerk/public`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      }),
+    );
+    // Unconfigured endpoints answer 503: rejected, but never rate limited.
+    assert.ok(results.every((status) => status === 503));
   });
 
-  it("public traffic keeps working and stays limited by per-process counters", async () => {
-    const base = await startApp({
-      store: brokenStore,
-      limits: { publicPerMinute: 3 },
-    });
+  it("have their own explicit per-route limit", async () => {
+    const base = await startApp({ limits: { webhookPerMinute: 3 } });
+    const post = (path: string) =>
+      fetch(`${base}${path}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      });
     assert.deepEqual(
-      await statuses(4, () =>
-        call(`${base}/v1/public/identity`, { token: publicUser("user_p") }),
-      ),
-      [200, 200, 200, 429],
+      await statuses(4, () => post("/v1/webhooks/clerk/admin")),
+      [503, 503, 503, 429],
+    );
+    assert.deepEqual(
+      await statuses(1, () => post("/v1/webhooks/clerk/public")),
+      [503],
+      "each endpoint has its own counter",
     );
   });
+});
 
-  it("privileged traffic fails closed with 503 and is never served unthrottled", async () => {
-    const base = await startApp({ store: brokenStore });
-    const response = await call(`${base}/v1/admin/identity`, {
-      token: adminUser("user_a"),
-    });
-    assert.equal(response.status, 503);
-    const body = (await response.json()) as ApiErrorResponse;
-    assert.equal(body.error.code, "SERVICE_UNAVAILABLE");
-    assert.doesNotMatch(body.error.message, /store|rate|postgres/i);
+describe("in-memory counters", () => {
+  it("are per app instance (not shared): a new process starts from zero", async () => {
+    const first = await startApp({ limits: { globalPerMinute: 1 } });
+    assert.deepEqual(
+      await statuses(2, () => call(`${first}/v1/unknown`)),
+      [404, 429],
+    );
+    const current = server;
+    server = undefined;
+    await new Promise<void>((resolve) => current?.close(() => resolve()));
+    const second = await startApp({ limits: { globalPerMinute: 1 } });
+    assert.deepEqual(
+      await statuses(1, () => call(`${second}/v1/unknown`)),
+      [404],
+    );
   });
 });

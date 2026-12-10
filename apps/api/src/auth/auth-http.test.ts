@@ -12,8 +12,11 @@ import type { DatabaseClient } from "@repo/db";
 import type { ApiErrorResponse, IdentityResponse } from "@repo/types";
 import { createApp } from "../app.js";
 import { createLogger } from "../infrastructure/logger.js";
-import { generousRateLimits } from "../test-support/app-fixtures.js";
-import { memoryStoreFactory } from "../http/rate-limit/limiters.js";
+import {
+  generousRateLimits,
+  unconfiguredWebhooks,
+  unusedIdentitySync,
+} from "../test-support/app-fixtures.js";
 import {
   createFakeClerkInstance,
   mintToken,
@@ -75,7 +78,8 @@ before(async () => {
     db: unusedDb,
     trustProxy: false,
     rateLimits: generousRateLimits,
-    rateLimitStore: memoryStoreFactory,
+    identitySync: unusedIdentitySync,
+    webhooks: unconfiguredWebhooks,
     corsAllowedOrigins: [WEB, ADMIN],
     publicVerifier: createClerkSessionVerifier({
       domain: "public",
@@ -100,7 +104,8 @@ before(async () => {
     db: unusedDb,
     trustProxy: false,
     rateLimits: generousRateLimits,
-    rateLimitStore: memoryStoreFactory,
+    identitySync: unusedIdentitySync,
+    webhooks: unconfiguredWebhooks,
     corsAllowedOrigins: [],
     publicVerifier: createClerkSessionVerifier({
       domain: "public",

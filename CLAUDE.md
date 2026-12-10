@@ -73,10 +73,25 @@ person may hold one account in each, and the two are never linked automatically
 - Secrets never reach client bundles (only `NEXT_PUBLIC_*` values do), logs or
   responses. Authorization headers and cookies are redacted from logs.
 - Sensitive privileged operations must become auditable (Phase 3).
-- Rate limits are layered (IP, failed auth, verified identity). Privileged
-  limits are never looser than public ones and fail closed if the shared
-  store is down. Forwarded headers are ignored unless `TRUST_PROXY` matches
-  the real proxy topology; never set it to `true`.
+- Rate limits are plain `express-rate-limit` middleware, layered (IP, failed
+  auth, verified identity), with its built-in memory store: counters are per
+  process, reset on restart and are not shared, which is acceptable only while
+  one API instance runs. Do not build custom stores or counters; add a shared
+  express-rate-limit store before scaling out. Privileged limits are never
+  looser than public ones. Forwarded headers are ignored unless `TRUST_PROXY`
+  matches the real proxy topology; never set it to `true`.
+- Clerk webhooks: one route per Clerk application
+  (`/v1/webhooks/clerk/public`, `/v1/webhooks/clerk/admin`), each with its own
+  signing secret. The route alone selects the application. Verify only with
+  Clerk's `verifyWebhook` over the raw body, never by hand, and trust nothing
+  in the payload before verification. A missing secret means that endpoint
+  rejects everything (503).
+- Identity sync: `external_identities` is keyed by (issuer, subject) and never
+  linked by email. Each delivery is one transaction (advisory lock, svix-id
+  ledger with a unique constraint, ordered apply). Deletion is a permanent
+  tombstone, and banned is not deleted. Failures roll back and return a
+  retryable 5xx. Never store raw payloads. Webhooks are eventually consistent:
+  never assume a row exists at sign-in.
 - No public path may create privileged accounts or grant privileged roles.
 
 ## Development principles
@@ -102,7 +117,7 @@ person may hold one account in each, and the two are never linked automatically
   condition; production uses compiled `dist/`.
 - Auth design, credential map and the manual real-Clerk checklist:
   `docs/authentication.md`. Keep it accurate when auth or limits change.
-- `pnpm test` loads `apps/api/.env`; the rate-limit store tests use the local
+- `pnpm test` loads `apps/api/.env`; the identity-sync tests use the local
   Postgres (`pnpm docker:up`, `pnpm db:deploy`) and skip without it.
 - pnpm enforces a minimum release age for new versions. Do not weaken it by adding
   `minimumReleaseAgeExclude` entries; pin an older version instead.

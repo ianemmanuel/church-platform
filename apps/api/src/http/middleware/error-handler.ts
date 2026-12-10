@@ -59,11 +59,16 @@ export const errorHandler: ErrorRequestHandler = (error, req, res, next) => {
   } else if (isExposableHttpError(error)) {
     status = error.status;
     body = {
-      error: { code: "BAD_REQUEST", message: error.message, requestId },
+      error: {
+        code: status === 413 ? "PAYLOAD_TOO_LARGE" : "BAD_REQUEST",
+        message: error.message,
+        requestId,
+      },
     };
   }
 
-  if (status >= 500) {
+  // AppErrors are deliberate responses, already logged where they arose.
+  if (status >= 500 && !(error instanceof AppError)) {
     req.log.error({ err: error }, "Unhandled error while processing request");
   }
 

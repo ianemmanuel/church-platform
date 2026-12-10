@@ -3,14 +3,7 @@ import { createApp } from "./app.js";
 import { createClerkSessionVerifier } from "./auth/clerk-verifier.js";
 import { loadEnv } from "./config/env.js";
 import { createLogger } from "./infrastructure/logger.js";
-import {
-  memoryStoreFactory,
-  type RateLimitStoreFactory,
-} from "./http/rate-limit/limiters.js";
-import {
-  deleteExpiredRateLimitBuckets,
-  PostgresRateLimitStore,
-} from "./http/rate-limit/postgres-store.js";
+import { createClerkIdentitySync } from "./identity-sync/clerk-identity-sync.js";
 
 function requireValue(value: string | undefined): string {
   if (value === undefined) {
@@ -85,27 +78,24 @@ async function main(): Promise<void> {
     onKeyRefresh,
   });
 
-  const rateLimitStore: RateLimitStoreFactory =
-    env.RATE_LIMIT_STORE === "postgres"
-      ? (name) => new PostgresRateLimitStore(db, name)
-      : memoryStoreFactory;
-  if (env.RATE_LIMIT_STORE === "memory") {
-    logger.warn(
-      "Rate limits use per-process memory (not shared across instances)",
-    );
-  }
-
-  // Expired counters are removed periodically (any instance may do it).
-  const bucketCleanup = setInterval(() => {
-    if (env.RATE_LIMIT_STORE !== "postgres") return;
-    deleteExpiredRateLimitBuckets(db).catch((error: unknown) => {
+  // Webhook endpoints stay rejected (503) until their secrets are set.
+  for (const [name, secret] of [
+    [
+      "CLERK_PUBLIC_WEBHOOK_SIGNING_SECRET",
+      env.CLERK_PUBLIC_WEBHOOK_SIGNING_SECRET,
+    ],
+    [
+      "CLERK_ADMIN_WEBHOOK_SIGNING_SECRET",
+      env.CLERK_ADMIN_WEBHOOK_SIGNING_SECRET,
+    ],
+  ] as const) {
+    if (secret === undefined) {
       logger.warn(
-        { err: error },
-        "Could not delete expired rate-limit buckets",
+        { variable: name },
+        "Webhook signing secret not set; that webhook endpoint rejects all deliveries",
       );
-    });
-  }, 5 * 60_000);
-  bucketCleanup.unref();
+    }
+  }
 
   const app = createApp({
     logger,
@@ -114,7 +104,17 @@ async function main(): Promise<void> {
     privilegedVerifier,
     corsAllowedOrigins: env.CORS_ALLOWED_ORIGINS,
     trustProxy: env.TRUST_PROXY,
-    rateLimitStore,
+    identitySync: createClerkIdentitySync(db),
+    webhooks: {
+      public: {
+        issuer: requireValue(env.CLERK_PUBLIC_ISSUER),
+        signingSecret: env.CLERK_PUBLIC_WEBHOOK_SIGNING_SECRET,
+      },
+      privileged: {
+        issuer: requireValue(env.CLERK_ADMIN_ISSUER),
+        signingSecret: env.CLERK_ADMIN_WEBHOOK_SIGNING_SECRET,
+      },
+    },
     rateLimits: {
       globalPerMinute: env.RATE_LIMIT_GLOBAL_PER_MINUTE,
       publicPerMinute: env.RATE_LIMIT_PUBLIC_PER_MINUTE,
@@ -125,6 +125,7 @@ async function main(): Promise<void> {
         env.RATE_LIMIT_ADMIN_AUTH_FAILURES_PER_15_MINUTES,
       publicIdentityPerMinute: env.RATE_LIMIT_PUBLIC_IDENTITY_PER_MINUTE,
       adminIdentityPerMinute: env.RATE_LIMIT_ADMIN_IDENTITY_PER_MINUTE,
+      webhookPerMinute: env.RATE_LIMIT_WEBHOOK_PER_MINUTE,
     },
   });
   const server = app.listen(env.PORT, env.HOST, () => {
@@ -144,7 +145,6 @@ async function main(): Promise<void> {
   const shutdown = async (reason: string, exitCode: number): Promise<void> => {
     if (shuttingDown) return;
     shuttingDown = true;
-    clearInterval(bucketCleanup);
     logger.info({ reason }, "Shutting down");
 
     const forceExit = setTimeout(() => {

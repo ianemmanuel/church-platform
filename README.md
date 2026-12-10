@@ -6,9 +6,10 @@ deployed Next.js frontends and one central Express API, all in a Turborepo
 monorepo. Product vision and architecture: [`docs/ChurchPlatform.pdf`](docs/ChurchPlatform.pdf).
 
 **Current status:** Phase 1 (infrastructure) is complete. Phase 2 (dual Clerk
-authentication, API rate limiting) is implemented and passes its automated
-tests, but is **awaiting verification against the real Clerk applications**
-([checklist](docs/authentication.md#6-manual-verification-checklist-requires-real-credentials)).
+authentication, API rate limiting, Clerk webhook identity sync) is implemented
+and passes its automated tests, but is **awaiting verification against the
+real Clerk applications and real webhook deliveries**
+([checklist](docs/authentication.md#7-manual-verification-checklist-requires-real-credentials)).
 Signing in proves _who_ someone is; there is no authorization (roles,
 permissions) and no product feature yet.
 See [`PROGRESS.md`](PROGRESS.md) for details.
@@ -18,7 +19,7 @@ See [`PROGRESS.md`](PROGRESS.md) for details.
 | Document                                             | Purpose                                                          |
 | ---------------------------------------------------- | ---------------------------------------------------------------- |
 | [`docs/ChurchPlatform.pdf`](docs/ChurchPlatform.pdf) | Product vision, architecture, roadmap                            |
-| [`docs/authentication.md`](docs/authentication.md)   | Auth design, credentials map, rate limits, manual checklist      |
+| [`docs/authentication.md`](docs/authentication.md)   | Auth, webhooks, credentials map, rate limits, manual checklist   |
 | [`PROGRESS.md`](PROGRESS.md)                         | Current phase, decisions, verification results, open issues      |
 | [`CLAUDE.md`](CLAUDE.md)                             | Architecture and security rules for contributors and AI sessions |
 
@@ -123,6 +124,14 @@ Data lives in the named volume `church-platform-postgres-data`.
 | `GET /v1/public/identity` | Session token of the **public** instance only | `IdentityResponse` (`@repo/types`), `401` otherwise |
 | `GET /v1/admin/identity`  | Session token of the **privileged** instance  | `IdentityResponse`, `401` otherwise                 |
 
+| Endpoint                         | Authenticated by                                           | Purpose                                           |
+| -------------------------------- | ---------------------------------------------------------- | ------------------------------------------------- |
+| `POST /v1/webhooks/clerk/public` | Svix signature, `CLERK_PUBLIC_WEBHOOK_SIGNING_SECRET` only | Public application's user events → identity table |
+| `POST /v1/webhooks/clerk/admin`  | Svix signature, `CLERK_ADMIN_WEBHOOK_SIGNING_SECRET` only  | Privileged application's user events              |
+
+Webhooks: see [Clerk webhooks](docs/authentication.md#5-clerk-webhooks-and-identity-synchronisation)
+(verification, events, idempotency, ngrok setup).
+
 Tokens are accepted only as `Authorization: Bearer <token>`. `503
 AUTHENTICATION_UNAVAILABLE` means the API could not fetch Clerk's signing keys.
 `429 RATE_LIMITED` (with `RateLimit`, `RateLimit-Policy` and `Retry-After`
@@ -152,16 +161,16 @@ API authentication and rate-limit variables (`apps/api/.env`); `<X>` is
 `PUBLIC` or `ADMIN`. Which Clerk application supplies each value:
 [credentials map](docs/authentication.md#3-credentials-which-clerk-application-supplies-what).
 
-| Variable                       | Purpose                                                                            |
-| ------------------------------ | ---------------------------------------------------------------------------------- |
-| `CORS_ALLOWED_ORIGINS`         | Exact browser origins allowed to call the API (comma-separated, no `*`)            |
-| `CLERK_<X>_ISSUER`             | That application's Frontend API URL; token `iss` must match exactly (required)     |
-| `CLERK_<X>_SECRET_KEY`         | That application's secret key; used only to fetch its signing keys (JWKS)          |
-| `CLERK_<X>_JWT_KEY`            | Optional pinned PEM key (no network; rotation needs a config change). Prefer blank |
-| `CLERK_<X>_AUTHORIZED_PARTIES` | Origins of the frontend on that application; token `azp` must be one of them       |
-| `TRUST_PROXY`                  | `false` (default: ignore forwarded headers), hop count, or proxy IPs/CIDRs         |
-| `RATE_LIMIT_STORE`             | `postgres` (default, shared, required in production) or `memory` (dev only)        |
-| `RATE_LIMIT_*`                 | Limits per layer; see [rate limiting](#rate-limiting)                              |
+| Variable                           | Purpose                                                                             |
+| ---------------------------------- | ----------------------------------------------------------------------------------- |
+| `CORS_ALLOWED_ORIGINS`             | Exact browser origins allowed to call the API (comma-separated, no `*`)             |
+| `CLERK_<X>_ISSUER`                 | That application's Frontend API URL; token `iss` must match exactly (required)      |
+| `CLERK_<X>_SECRET_KEY`             | That application's secret key; used only to fetch its signing keys (JWKS)           |
+| `CLERK_<X>_JWT_KEY`                | Optional pinned PEM key (no network; rotation needs a config change). Prefer blank  |
+| `CLERK_<X>_AUTHORIZED_PARTIES`     | Origins of the frontend on that application; token `azp` must be one of them        |
+| `TRUST_PROXY`                      | `false` (default: ignore forwarded headers), hop count, or proxy IPs/CIDRs          |
+| `CLERK_<X>_WEBHOOK_SIGNING_SECRET` | That application's webhook endpoint secret (`whsec_…`). Blank: endpoint answers 503 |
+| `RATE_LIMIT_*`                     | Limits per layer; see [rate limiting](#rate-limiting)                               |
 
 Next.js variables (`apps/web/.env.local` for the **public** application,
 `apps/admin/.env.local` for the **privileged** one):
@@ -221,12 +230,15 @@ Full design and rationale: [`docs/authentication.md`](docs/authentication.md).
    Leave `CLERK_*_JWT_KEY` blank unless you need networkless verification.
 4. Keep the authorized parties matched to the real origins
    (`http://localhost:3000` web, `http://localhost:3001` admin locally).
-5. `pnpm db:deploy` (creates the rate-limit table), then `pnpm dev`, then run
-   the [manual verification checklist](docs/authentication.md#6-manual-verification-checklist-requires-real-credentials).
+5. `pnpm db:deploy` (creates the identity tables), then `pnpm dev`, then
+   set up the webhook endpoints
+   ([ngrok and dashboard steps](docs/authentication.md#local-delivery-with-ngrok)), then run
+   the [manual verification checklist](docs/authentication.md#7-manual-verification-checklist-requires-real-credentials).
 
 ## Rate limiting
 
-Layered, in the API (`apps/api/src/http/rate-limit/`):
+Layered `express-rate-limit` middleware in the API
+(`apps/api/src/http/rate-limit/limiters.ts`):
 
 - **Per IP:** a global baseline (600/min) on everything but `/health`; route
   families `/v1/public` (300/min) and the stricter `/v1/admin` (120/min).
@@ -235,10 +247,13 @@ Layered, in the API (`apps/api/src/http/rate-limit/`):
 - **Per verified identity (`issuer + subject`):** public 60/min, admin
   30/min, so one user or administrator cannot use up another's quota, even
   behind the same Next.js server IP.
-- **Counters live in PostgreSQL** (`rate_limit_buckets`, hashed keys) and are
-  shared by every API instance. `memory` is for development only. If the
-  store fails, public routes fall back to per-process limits and **admin
-  routes fail closed (`503`)**.
+- **Webhooks:** each endpoint has its own per-IP limit (300/min) and is
+  excluded from the global limit, so browsing traffic cannot block Clerk's
+  deliveries.
+- **Built on `express-rate-limit` with its in-memory store.** Counters are
+  per API process, **reset on restart and are not shared between
+  instances**. That is fine for the single API instance we run. Add a shared
+  store before scaling out.
 - **Forwarded headers are ignored** unless `TRUST_PROXY` describes the real
   proxy topology. Server-side Next.js calls arrive from the frontend server's
   IP; see [client IP and proxies](docs/authentication.md#client-ip-and-proxies).
@@ -249,10 +264,12 @@ Layered, in the API (`apps/api/src/http/rate-limit/`):
 
 - **Auth tests** use locally generated RSA keys (2048 and 3072-bit) and a
   local stand-in for Clerk's JWKS endpoint, with Clerk's real `verifyToken`.
-- **Rate-limit store tests** run against the real local PostgreSQL. They are
-  skipped if `DATABASE_URL` is unset.
-- **No test contacts Clerk.** Real-Clerk behaviour is covered only by the
-  manual checklist.
+- **Webhook tests** sign deliveries locally with generated `whsec_` secrets
+  and run Clerk's real `verifyWebhook`.
+- **Identity-sync tests** run against the real local PostgreSQL (skipped if
+  `DATABASE_URL` is unset).
+- **No test contacts Clerk or receives real deliveries.** Real-Clerk
+  behaviour is covered only by the manual checklist.
 
 ## Conventions
 
@@ -268,7 +285,8 @@ Layered, in the API (`apps/api/src/http/rate-limit/`):
 
 1. Infrastructure foundation (done)
 2. Authentication: two Clerk instances, verified independently by the API, plus
-   rate limiting (implemented; awaiting real-Clerk verification)
+   rate limiting, webhook identity sync (implemented; awaiting real-Clerk
+   verification)
 3. Internal identities, roles/permissions, platform-owner bootstrap, audit log
 4. Product foundation: layouts, design system, sermons
 5. Community modules: comments, announcements, reading plans, bookmarks

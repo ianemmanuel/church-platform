@@ -14,9 +14,10 @@ import { createHealthRouter } from "./http/routes/health.js";
 import {
   createRateLimiters,
   type RateLimitSettings,
-  type RateLimitStoreFactory,
 } from "./http/rate-limit/limiters.js";
+import { createClerkWebhookRouter } from "./http/routes/clerk-webhooks.js";
 import { createIdentityRouter } from "./http/routes/identity.js";
+import type { ClerkIdentitySync } from "./identity-sync/clerk-identity-sync.js";
 
 export interface AppDependencies {
   logger: Logger;
@@ -32,10 +33,26 @@ export interface AppDependencies {
    * peer and forwarded headers are ignored.
    */
   trustProxy: false | number | string[];
+  /** express-rate-limit policies (in-memory counters, per process). */
   rateLimits: RateLimitSettings;
-  /** Counter store per limiter: Postgres in production, memory in tests. */
-  rateLimitStore: RateLimitStoreFactory;
+  /** Per-application Clerk webhook configuration. */
+  webhooks: {
+    public: ClerkWebhookEndpointConfig;
+    privileged: ClerkWebhookEndpointConfig;
+  };
+  /** Applies verified Clerk user events to the identity projection. */
+  identitySync: ClerkIdentitySync;
 }
+
+export interface ClerkWebhookEndpointConfig {
+  /** Issuer of that Clerk application (same as its token verifier's). */
+  issuer: string;
+  /** Unset: the endpoint rejects all deliveries (503) until configured. */
+  signingSecret: string | undefined;
+}
+
+/** Clerk user payloads are a few KB; this leaves ample headroom. */
+const WEBHOOK_BODY_LIMIT = "256kb";
 
 /**
  * Builds the Express application. Pure construction: no listening, no
@@ -50,13 +67,14 @@ export function createApp({
   corsAllowedOrigins,
   trustProxy,
   rateLimits,
-  rateLimitStore,
+  webhooks,
+  identitySync,
 }: AppDependencies): Express {
   const app = express();
 
   app.disable("x-powered-by");
   app.set("trust proxy", trustProxy);
-  const limiters = createRateLimiters(rateLimits, rateLimitStore, logger);
+  const limiters = createRateLimiters(rateLimits);
 
   app.use(
     pinoHttp({
@@ -100,14 +118,40 @@ export function createApp({
   // Health probes come from orchestrators and are cheap; never rate limited.
   app.use("/health", createHealthRouter({ db }));
 
+  // Clerk webhooks: one route per Clerk application; the route alone decides
+  // which application (and signing secret) applies. Mounted BEFORE the global
+  // limiter (own per-route limit, so browsing traffic cannot block Clerk's
+  // deliveries or retries) and BEFORE express.json (the signature covers the
+  // exact raw bytes). No session token: the Svix signature authenticates.
+  const webhookRoute = (
+    limiter: typeof limiters.publicWebhook,
+    domain: "public" | "privileged",
+  ) => [
+    limiter,
+    express.raw({ type: "application/json", limit: WEBHOOK_BODY_LIMIT }),
+    createClerkWebhookRouter({
+      domain,
+      issuer: webhooks[domain].issuer,
+      signingSecret: webhooks[domain].signingSecret,
+      sync: identitySync,
+    }),
+  ];
+  app.use(
+    "/v1/webhooks/clerk/public",
+    ...webhookRoute(limiters.publicWebhook, "public"),
+  );
+  app.use(
+    "/v1/webhooks/clerk/admin",
+    ...webhookRoute(limiters.adminWebhook, "privileged"),
+  );
+
   // Baseline per-IP limit for everything else, before any body parsing.
   app.use(limiters.global);
   app.use(express.json({ limit: "100kb" }));
 
   // Each identity domain is mounted with the verifier of exactly one Clerk
   // instance. The URL prefix (server-defined) selects the trusted instance.
-  // Privileged routes get stricter limits and fail closed if the shared
-  // limit store is down.
+  // Privileged routes get stricter limits.
   app.use(
     "/v1/public",
     limiters.publicRoutes,
