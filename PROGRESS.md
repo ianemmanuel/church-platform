@@ -39,7 +39,8 @@ real Clerk applications and real webhook deliveries from both.
 - `d443cea` feat(webhooks): sync Clerk identities via webhooks and simplify rate
   limiting
 - `6837f89` feat(admin): add CLI to invite the first root administrator
-- Phase 3A commit: see the session handoff below.
+- `f988022` feat(identity): add internal users, Pastor office and backend-owned
+  invitations
 - `apps/admin/.env.example` has two blank lines added by the owner. That change is
   uncommitted and deliberately left alone; no keys are in it.
 
@@ -271,8 +272,7 @@ delivery from Clerk has been received yet.
 
 ## Session handoff
 
-- **Latest implementation commit:** the Phase 3A commit, recorded in the Git
-  section.
+- **Latest implementation commit:** `f988022` (Phase 3A).
 - **Local state:** the owner's real Clerk values are in the local env files; never
   print, populate or overwrite them. `ADMIN_APP_ORIGIN` is unset locally, so it
   defaults to `http://localhost:3001`.
