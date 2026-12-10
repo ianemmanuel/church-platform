@@ -41,7 +41,8 @@ real Clerk applications and real webhook deliveries from both.
 - `6837f89` feat(admin): add CLI to invite the first root administrator
 - `f988022` feat(identity): add internal users, Pastor office and backend-owned
   invitations
-- Phase 3B commit: see the session handoff below.
+- `f603510` feat(authz): add roles, permission pools, authorization and
+  SUPER_ADMIN bootstrap
 - `apps/admin/.env.example` has two blank lines added by the owner. That change is
   uncommitted and deliberately left alone; no keys are in it.
 
@@ -315,8 +316,7 @@ delivery from Clerk has been received yet.
 
 ## Session handoff
 
-- **Latest implementation commit:** the Phase 3B commit, recorded in the Git
-  section.
+- **Latest implementation commit:** `f603510` (Phase 3B).
 - **Local state:** the owner's real Clerk values are in the local env files; never
   print, populate or overwrite them. `ADMIN_APP_ORIGIN` is unset locally, so it
   defaults to `http://localhost:3001`. No SUPER_ADMIN has been granted yet; the
