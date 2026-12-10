@@ -1,3 +1,4 @@
+import { ClerkProvider } from "@clerk/nextjs";
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import "./globals.css";
@@ -19,7 +20,10 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
-      <body className="min-h-dvh bg-muted/40">{children}</body>
+      <body className="min-h-dvh bg-muted/40">
+        {/* Privileged Clerk instance, configured from apps/admin/.env.local only. */}
+        <ClerkProvider>{children}</ClerkProvider>
+      </body>
     </html>
   );
 }

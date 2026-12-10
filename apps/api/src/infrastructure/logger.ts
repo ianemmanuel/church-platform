@@ -1,4 +1,9 @@
-import { pino, type Logger } from "pino";
+import {
+  pino,
+  type DestinationStream,
+  type Logger,
+  type LoggerOptions,
+} from "pino";
 import type { Env } from "../config/env.js";
 
 export type { Logger };
@@ -10,19 +15,25 @@ export type { Logger };
  * Credentials must never reach the logs, so auth headers and cookies are
  * redacted ahead of Phase 2 (token-bearing requests).
  */
-export function createLogger(env: Pick<Env, "NODE_ENV" | "LOG_LEVEL">): Logger {
-  return pino({
+export function createLogger(
+  env: Pick<Env, "NODE_ENV" | "LOG_LEVEL">,
+  /** Optional output stream (tests). Defaults to stdout. */
+  destination?: DestinationStream,
+): Logger {
+  const options: LoggerOptions = {
     level: env.LOG_LEVEL,
     base: { service: "api" },
     redact: {
       paths: [
         "req.headers.authorization",
         "req.headers.cookie",
+        "headers.authorization",
+        "headers.cookie",
         'res.headers["set-cookie"]',
       ],
       censor: "[redacted]",
     },
-    ...(env.NODE_ENV === "development"
+    ...(env.NODE_ENV === "development" && destination === undefined
       ? {
           transport: {
             target: "pino-pretty",
@@ -30,5 +41,6 @@ export function createLogger(env: Pick<Env, "NODE_ENV" | "LOG_LEVEL">): Logger {
           },
         }
       : {}),
-  });
+  };
+  return destination === undefined ? pino(options) : pino(options, destination);
 }

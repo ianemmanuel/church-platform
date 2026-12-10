@@ -4,3 +4,4 @@ export type {
   LivenessResponse,
   ReadinessResponse,
 } from "./api.js";
+export type { IdentityDomain, IdentityResponse } from "./auth.js";

@@ -10,6 +10,7 @@
     "start:api": "pnpm --filter api start",
     "lint": "turbo run lint",
     "check-types": "turbo run check-types",
+    "test": "turbo run test",
     "check-boundaries": "turbo boundaries",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

@@ -1,7 +1,15 @@
 import { createDatabaseClient, pingDatabase } from "@repo/db";
 import { createApp } from "./app.js";
+import { createClerkSessionVerifier } from "./auth/clerk-verifier.js";
 import { loadEnv } from "./config/env.js";
 import { createLogger } from "./infrastructure/logger.js";
+
+function requireValue(value: string | undefined): string {
+  if (value === undefined) {
+    throw new Error("Required configuration value is missing");
+  }
+  return value;
+}
 
 /**
  * Process entry point: wires infrastructure, starts the HTTP server and
@@ -30,7 +38,30 @@ async function main(): Promise<void> {
     );
   }
 
-  const app = createApp({ logger, db });
+  // One verifier per Clerk instance; each trusts only its own instance.
+  // loadEnv() has already guaranteed both are fully configured.
+  const publicVerifier = createClerkSessionVerifier({
+    domain: "public",
+    issuer: requireValue(env.CLERK_PUBLIC_ISSUER),
+    secretKey: env.CLERK_PUBLIC_SECRET_KEY,
+    jwtKey: env.CLERK_PUBLIC_JWT_KEY,
+    authorizedParties: env.CLERK_PUBLIC_AUTHORIZED_PARTIES,
+  });
+  const privilegedVerifier = createClerkSessionVerifier({
+    domain: "privileged",
+    issuer: requireValue(env.CLERK_ADMIN_ISSUER),
+    secretKey: env.CLERK_ADMIN_SECRET_KEY,
+    jwtKey: env.CLERK_ADMIN_JWT_KEY,
+    authorizedParties: env.CLERK_ADMIN_AUTHORIZED_PARTIES,
+  });
+
+  const app = createApp({
+    logger,
+    db,
+    publicVerifier,
+    privilegedVerifier,
+    corsAllowedOrigins: env.CORS_ALLOWED_ORIGINS,
+  });
   const server = app.listen(env.PORT, env.HOST, () => {
     logger.info(
       { host: env.HOST, port: env.PORT, nodeEnv: env.NODE_ENV },

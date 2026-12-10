@@ -2,7 +2,7 @@ import { BookOpen } from "lucide-react";
 
 export default function HomePage() {
   return (
-    <main className="mx-auto flex min-h-dvh max-w-2xl flex-col justify-center gap-6 px-6 py-16">
+    <main className="mx-auto flex min-h-[calc(100dvh-4rem)] max-w-2xl flex-col justify-center gap-6 px-6 py-16">
       <BookOpen aria-hidden className="size-10 text-muted-foreground" />
       <div className="space-y-3">
         <p className="text-sm font-medium tracking-wide text-muted-foreground uppercase">

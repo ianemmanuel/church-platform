@@ -7,9 +7,11 @@
     "./eslint/base": "./eslint/base.js",
     "./eslint/node": "./eslint/node.js",
     "./eslint/next": "./eslint/next.js",
-    "./eslint/react-library": "./eslint/react-library.js"
+    "./eslint/react-library": "./eslint/react-library.js",
+    "./eslint/clerk": "./eslint/clerk.js"
   },
   "dependencies": {
+    "@clerk/eslint-plugin": "0.2.0",
     "@eslint/js": "10.0.1",
     "@next/eslint-plugin-next": "16.5.1",
     "eslint-config-prettier": "10.1.8",

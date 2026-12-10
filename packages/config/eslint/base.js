@@ -29,6 +29,28 @@ export const baseConfig = defineConfig(
         "error",
         { fixStyle: "inline-type-imports" },
       ],
+      "@typescript-eslint/no-floating-promises": [
+        "error",
+        {
+          // node:test's describe/it/hooks return promises the runner tracks.
+          allowForKnownSafeCalls: [
+            {
+              from: "package",
+              package: "node:test",
+              name: [
+                "describe",
+                "it",
+                "test",
+                "suite",
+                "before",
+                "after",
+                "beforeEach",
+                "afterEach",
+              ],
+            },
+          ],
+        },
+      ],
       "@typescript-eslint/no-unused-vars": [
         "error",
         { argsIgnorePattern: "^_", varsIgnorePattern: "^_" },

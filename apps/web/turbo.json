@@ -1,5 +1,10 @@
 {
   "$schema": "https://turborepo.dev/schema.json",
   "extends": ["//"],
-  "tags": ["frontend"]
+  "tags": ["frontend"],
+  "tasks": {
+    "build": {
+      "env": ["CLERK_SECRET_KEY", "CLERK_AUTHORIZED_PARTIES"]
+    }
+  }
 }
