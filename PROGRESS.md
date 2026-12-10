@@ -35,7 +35,8 @@ real Clerk applications and real webhook deliveries from both.
 - `ed5223a` feat(auth): integrate dual Clerk authentication
 - `fdb4d32` feat(security): harden authentication and add API rate limiting
 - `c763872` docs: record hardening commit in PROGRESS
-- Phase 2 finalization commit: see the session handoff below.
+- `d443cea` feat(webhooks): sync Clerk identities via webhooks and simplify rate
+  limiting
 - `apps/admin/.env.example` has two blank lines added by the owner. That change is
   uncommitted and deliberately left alone; no keys are in it.
 
@@ -205,8 +206,7 @@ delivery from Clerk has been received yet.
 
 ## Session handoff
 
-- **Latest implementation commit:** the Phase 2 finalization commit
-  (`feat(webhooks): …`), recorded in the Git section above.
+- **Latest implementation commit:** `d443cea` (Phase 2 finalization).
 - **Local state:** `apps/web/.env.local`, `apps/admin/.env.local` and the `CLERK_*`
   entries in `apps/api/.env` (including both webhook secrets) are blank. The owner
   fills them; never populate or overwrite them.
