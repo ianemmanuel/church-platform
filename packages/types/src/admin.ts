@@ -1,0 +1,133 @@
+/**
+ * Administration contracts (privileged API, `/v1/admin/...`).
+ *
+ * These describe what the API reports. They never carry authority: the API
+ * recomputes every caller's roles and permissions from its own database on
+ * each request, and ignores any role or permission a client sends.
+ */
+
+/** The three roles. Each role is also the name of a permission pool. */
+export type RoleName = "SUPER_ADMIN" | "PASTOR" | "CONTRIBUTOR";
+export type PermissionPool = RoleName;
+
+/** Every registered permission (the catalogue lives in the API). */
+export type PermissionKey =
+  // CONTRIBUTOR pool
+  | "content.submit"
+  | "content.edit_own"
+  | "content.edit_assigned"
+  // PASTOR pool
+  | "content.review"
+  | "content.publish"
+  | "contributors.view"
+  | "contributors.invite"
+  | "contributors.manage"
+  // SUPER_ADMIN pool
+  | "pastor.appoint"
+  | "users.view"
+  | "users.manage"
+  | "permissions.manage";
+
+export interface PermissionDefinition {
+  key: PermissionKey;
+  pool: PermissionPool;
+  description: string;
+}
+
+/** `GET /v1/admin/permissions` */
+export interface PermissionCatalogueResponse {
+  permissions: PermissionDefinition[];
+}
+
+/**
+ * Account state as the API sees it. Anything but ACTIVE means no
+ * permissions. NOT_SYNCED: signed in, but the webhook has not delivered the
+ * account yet.
+ */
+export type AccountStatus =
+  "ACTIVE" | "SUSPENDED" | "DEACTIVATED" | "BANNED" | "DELETED" | "NOT_SYNCED";
+
+export type ContributorStatus = "ACTIVE" | "SUSPENDED" | "REMOVED";
+
+/** `GET /v1/admin/me`: the caller's effective authority. */
+export interface MeResponse {
+  userId: string | null;
+  name: string | null;
+  accountStatus: AccountStatus;
+  /** Effective roles (empty unless the account is ACTIVE). */
+  roles: RoleName[];
+  /** Effective permissions, computed by the API for this request. */
+  permissions: PermissionKey[];
+  /** The caller's current Contributor membership, if any. */
+  contributorStatus: ContributorStatus | null;
+}
+
+export interface InvitationSummary {
+  id: string;
+  purpose: "PASTOR" | "CONTRIBUTOR";
+  email: string;
+  status: "SENDING" | "PENDING" | "ACCEPTED" | "EXPIRED" | "REVOKED" | "FAILED";
+  createdAt: string;
+  expiresAt: string | null;
+}
+
+export interface UserReference {
+  id: string;
+  name: string | null;
+  email: string | null;
+}
+
+export interface AppointmentSummary {
+  id: string;
+  status: "PENDING" | "ACTIVE" | "ENDED" | "CANCELLED";
+  user: UserReference | null;
+  activatedAt: string | null;
+  endedAt: string | null;
+  endReason: string | null;
+  permissions: PermissionKey[];
+}
+
+/** `GET /v1/admin/pastor` (pastor.appoint) */
+export interface PastorOverviewResponse {
+  active: AppointmentSummary | null;
+  pendingInvitation: InvitationSummary | null;
+  history: AppointmentSummary[];
+  /** Active privileged accounts that could be appointed directly. */
+  candidates: UserReference[];
+}
+
+export interface ContributorSummary {
+  membershipId: string;
+  user: UserReference;
+  status: ContributorStatus;
+  accountStatus: AccountStatus;
+  permissions: PermissionKey[];
+}
+
+/** `GET /v1/admin/contributors` (contributors.view) */
+export interface ContributorsResponse {
+  contributors: ContributorSummary[];
+  pendingInvitations: InvitationSummary[];
+}
+
+export interface PrivilegedUserSummary extends UserReference {
+  accountStatus: AccountStatus;
+  roles: RoleName[];
+  contributorStatus: ContributorStatus | null;
+}
+
+/** `GET /v1/admin/users` (users.view) */
+export interface UsersResponse {
+  users: PrivilegedUserSummary[];
+}
+
+/** Result of creating an invitation. */
+export interface InvitationCreatedResponse {
+  invitationId: string;
+  status:
+    | "pending"
+    | "account-exists"
+    | "rejected"
+    | "clerk-unavailable"
+    | "unconfirmed";
+}

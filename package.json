@@ -9,6 +9,7 @@
     "build": "turbo run build",
     "start:api": "pnpm --filter api start",
     "admin:invite-root": "pnpm --filter api run invite-root-admin",
+    "admin:grant-super-admin": "pnpm --filter api run grant-super-admin",
     "admin:reconcile-invitations": "pnpm --filter api run reconcile-invitations",
     "lint": "turbo run lint",
     "check-types": "turbo run check-types",

@@ -6,8 +6,13 @@
 //   - Primary keys are UUIDv7 stored as native `uuid`.
 //   - Timestamps use `timestamptz`.
 //
-// Roles, permissions and content models are intentionally absent: they are
-// designed in later phases (roles/permissions: Phase 3B).
+// Roles: SUPER_ADMIN (super_admin_grants, terminal command only), PASTOR (the
+// ACTIVE pastor_appointments row) and CONTRIBUTOR (contributor_memberships).
+// Individual permissions (permission_assignments) belong to a Pastor
+// appointment or a Contributor membership; the permission catalogue and its
+// pools live in apps/api/src/authorization/permissions.ts, and CHECK
+// constraints (migration SQL) keep every assignment inside its pool.
+// Content models are designed in Phase 4.
 
 generator client {
   provider               = "prisma-client"
@@ -126,7 +131,10 @@ model ClerkWebhookEvent {
 
 enum UserStatus {
   ACTIVE
-  /// Kept for history and content attribution; never deleted.
+  /// Suspended by a platform administrator: no permissions while suspended.
+  SUSPENDED
+  /// The Clerk account was deleted. Kept for history and content
+  /// attribution; never deleted, never reactivated.
   DEACTIVATED
 
   @@map("user_status")
@@ -137,22 +145,24 @@ enum UserStatus {
 /// together with its external identity; a public member and a privileged
 /// account are always two different users.
 model User {
-  id                  String              @id @default(uuid(7)) @db.Uuid
+  id                  String                  @id @default(uuid(7)) @db.Uuid
   /// Copied from the identity: users never move between domains.
   domain              IdentityDomain
   /// Synchronised from Clerk. Kept after the Clerk account is deleted so
   /// historical content stays attributed.
-  firstName           String?             @map("first_name")
-  lastName            String?             @map("last_name")
+  firstName           String?                 @map("first_name")
+  lastName            String?                 @map("last_name")
   /// Application-owned; never written from Clerk.
-  displayName         String?             @map("display_name")
-  status              UserStatus          @default(ACTIVE)
-  deactivatedAt       DateTime?           @map("deactivated_at") @db.Timestamptz(6)
-  createdAt           DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt           DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+  displayName         String?                 @map("display_name")
+  status              UserStatus              @default(ACTIVE)
+  deactivatedAt       DateTime?               @map("deactivated_at") @db.Timestamptz(6)
+  createdAt           DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
   externalIdentity    ExternalIdentity?
   pastorAppointments  PastorAppointment[]
   acceptedInvitations Invitation[]
+  superAdminGrant     SuperAdminGrant?
+  contributorships    ContributorMembership[]
 
   @@index([domain])
   @@map("users")
@@ -220,6 +230,7 @@ model Invitation {
   createdAt         DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt         DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(6)
   appointment       PastorAppointment?
+  contributorship   ContributorMembership?
 
   @@index([status])
   @@map("invitations")
@@ -275,6 +286,9 @@ model PastorAppointment {
   replacesAppointmentId String?                     @map("replaces_appointment_id") @db.Uuid
   replacesAppointment   PastorAppointment?          @relation("PastorSuccession", fields: [replacesAppointmentId], references: [id], onDelete: Restrict)
   replacedBy            PastorAppointment[]         @relation("PastorSuccession")
+  /// Individually assigned permissions, valid only while this appointment is
+  /// ACTIVE (a re-appointment starts with none).
+  permissions           PermissionAssignment[]
   activatedAt           DateTime?                   @map("activated_at") @db.Timestamptz(6)
   endedAt               DateTime?                   @map("ended_at") @db.Timestamptz(6)
   endReason             PastorAppointmentEndReason? @map("end_reason")
@@ -284,4 +298,72 @@ model PastorAppointment {
   @@index([userId])
   @@index([status])
   @@map("pastor_appointments")
+}
+
+/// SUPER_ADMIN role. Granted ONLY by the terminal command
+/// (`pnpm admin:grant-super-admin`), keyed by privileged (issuer, subject);
+/// never by an HTTP route, an invitation or Clerk metadata. Carries no
+/// permission list: SUPER_ADMIN always has every registered permission.
+model SuperAdminGrant {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  userId        String   @unique @map("user_id") @db.Uuid
+  user          User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  /// TRUE for the first (bootstrap) grant, NULL for later explicit
+  /// "additional" grants. UNIQUE: at most one bootstrap grant ever.
+  bootstrapSlot Boolean? @unique @map("bootstrap_slot")
+  grantedAt     DateTime @default(now()) @map("granted_at") @db.Timestamptz(6)
+
+  @@map("super_admin_grants")
+}
+
+enum ContributorStatus {
+  ACTIVE
+  /// No permissions while suspended; the Pastor can reactivate.
+  SUSPENDED
+  /// Final for this membership (kept as history); a returning Contributor
+  /// gets a new membership.
+  REMOVED
+
+  @@map("contributor_status")
+}
+
+/// CONTRIBUTOR role for one privileged user. Created when a Contributor
+/// invitation is accepted (or by a platform administrator for an existing
+/// account). Rows are never deleted.
+model ContributorMembership {
+  id            String                 @id @default(uuid(7)) @db.Uuid
+  userId        String                 @map("user_id") @db.Uuid
+  user          User                   @relation(fields: [userId], references: [id], onDelete: Restrict)
+  status        ContributorStatus      @default(ACTIVE)
+  /// Equals user_id while ACTIVE or SUSPENDED, NULL once REMOVED (CHECK).
+  /// UNIQUE: at most one current membership per user.
+  currentUserId String?                @unique @map("current_user_id") @db.Uuid
+  invitationId  String?                @unique @map("invitation_id") @db.Uuid
+  invitation    Invitation?            @relation(fields: [invitationId], references: [id], onDelete: Restrict)
+  removedAt     DateTime?              @map("removed_at") @db.Timestamptz(6)
+  createdAt     DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
+  permissions   PermissionAssignment[]
+
+  @@index([userId])
+  @@map("contributor_memberships")
+}
+
+/// One individually assigned permission, attached to exactly one role grant:
+/// the Pastor appointment (PASTOR or CONTRIBUTOR pool) or a Contributor
+/// membership (CONTRIBUTOR pool only). CHECK constraints in the migration
+/// enforce both the single target and the pool, independent of the code.
+model PermissionAssignment {
+  id                      String                 @id @default(uuid(7)) @db.Uuid
+  /// Catalogue key, e.g. "content.submit".
+  permission              String
+  pastorAppointmentId     String?                @map("pastor_appointment_id") @db.Uuid
+  pastorAppointment       PastorAppointment?     @relation(fields: [pastorAppointmentId], references: [id], onDelete: Restrict)
+  contributorMembershipId String?                @map("contributor_membership_id") @db.Uuid
+  contributorMembership   ContributorMembership? @relation(fields: [contributorMembershipId], references: [id], onDelete: Restrict)
+  createdAt               DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([pastorAppointmentId, permission])
+  @@unique([contributorMembershipId, permission])
+  @@map("permission_assignments")
 }

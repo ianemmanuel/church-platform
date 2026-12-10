@@ -1,0 +1,240 @@
+import type { DatabaseClient } from "@repo/db";
+import type { MeResponse, PermissionCatalogueResponse } from "@repo/types";
+import {
+  Router,
+  type NextFunction,
+  type Request,
+  type Response,
+} from "express";
+import { z } from "zod";
+import {
+  AdministrationError,
+  type AdministrationService,
+} from "../../authorization/administration.js";
+import {
+  forbidden,
+  getPrincipal,
+  loadPrincipal,
+  requirePermission,
+} from "../../authorization/middleware.js";
+import { AuthorizationError } from "../../authorization/principal.js";
+import { AppError, NotFoundError } from "../errors.js";
+
+/**
+ * Privileged administration API, mounted under `/v1/admin` AFTER privileged
+ * authentication. Each route: load the caller's principal from the database,
+ * check the route's permission, validate the body strictly (unknown fields
+ * such as a "role" or "purpose" are rejected), then call the administration
+ * service, which checks the permission again.
+ */
+export interface AdministrationRouterDeps {
+  db: DatabaseClient;
+  administration: AdministrationService;
+}
+
+const emailBody = z.strictObject({ email: z.string().max(320) });
+const pastorInviteBody = z.strictObject({
+  email: z.string().max(320),
+  replaceActive: z.boolean().default(false),
+});
+const appointBody = z.strictObject({
+  userId: z.uuid(),
+  replaceActive: z.boolean().default(false),
+});
+const permissionsBody = z.strictObject({
+  permissions: z.array(z.string().max(64)).max(32),
+});
+const userStatusBody = z.strictObject({
+  status: z.enum(["ACTIVE", "SUSPENDED"]),
+});
+const contributorStatusBody = z.strictObject({
+  status: z.enum(["ACTIVE", "SUSPENDED", "REMOVED"]),
+});
+const id = z.uuid();
+
+function parse<T>(schema: z.ZodType<T>, value: unknown): T {
+  const result = schema.safeParse(value);
+  if (!result.success) {
+    throw new AppError(400, "INVALID_REQUEST", "The request is not valid.");
+  }
+  return result.data;
+}
+
+/** Path IDs that are not UUIDs cannot exist. */
+function param(req: Request, name: string): string {
+  const result = id.safeParse(req.params[name]);
+  if (!result.success) throw new NotFoundError();
+  return result.data;
+}
+
+type Handler = (req: Request, res: Response) => Promise<unknown>;
+
+/** Runs a handler, translating service refusals into API errors. */
+const handle =
+  (handler: Handler) => (req: Request, res: Response, next: NextFunction) => {
+    handler(req, res).then(
+      (body) => {
+        res.set("Cache-Control", "no-store").json(body ?? { ok: true });
+      },
+      (error: unknown) => {
+        if (error instanceof AuthorizationError) {
+          req.log.warn(
+            {
+              permission: error.permission,
+              userId: req.principal?.userId ?? null,
+            },
+            "Permission denied by service",
+          );
+          next(forbidden());
+        } else if (error instanceof AdministrationError) {
+          next(new AppError(error.status, error.code, error.message));
+        } else {
+          next(error);
+        }
+      },
+    );
+  };
+
+export function createAdministrationRouter({
+  db,
+  administration: admin,
+}: AdministrationRouterDeps): Router {
+  const router = Router();
+  router.use(loadPrincipal(db));
+
+  // ---- Any privileged account -------------------------------------------
+  router.get(
+    "/me",
+    handle((req) => {
+      const p = getPrincipal(req);
+      const body: MeResponse = {
+        userId: p.userId,
+        name: p.name,
+        accountStatus: p.accountStatus,
+        roles: [...p.roles],
+        permissions: [...p.permissions].sort(),
+        contributorStatus: p.contributorStatus,
+      };
+      return Promise.resolve(body);
+    }),
+  );
+  router.get(
+    "/permissions",
+    handle(() => {
+      const body: PermissionCatalogueResponse = {
+        permissions: [...admin.permissionCatalogue()],
+      };
+      return Promise.resolve(body);
+    }),
+  );
+
+  // ---- Pastor office (SUPER_ADMIN) ----------------------------------------
+  router.get(
+    "/pastor",
+    requirePermission("pastor.appoint"),
+    handle((req) => admin.pastorOverview(getPrincipal(req))),
+  );
+  router.post(
+    "/pastor/invitations",
+    requirePermission("pastor.appoint"),
+    handle((req) =>
+      admin.invitePastor(getPrincipal(req), parse(pastorInviteBody, req.body)),
+    ),
+  );
+  router.post(
+    "/pastor/appointments",
+    requirePermission("pastor.appoint"),
+    handle((req) =>
+      admin.appointExistingPastor(
+        getPrincipal(req),
+        parse(appointBody, req.body),
+      ),
+    ),
+  );
+  router.post(
+    "/pastor/end",
+    requirePermission("pastor.appoint"),
+    handle((req) => admin.endPastorAppointment(getPrincipal(req))),
+  );
+  router.put(
+    "/pastor/permissions",
+    requirePermission("permissions.manage"),
+    handle((req) =>
+      admin.setPastorPermissions(
+        getPrincipal(req),
+        parse(permissionsBody, req.body).permissions,
+      ),
+    ),
+  );
+
+  // ---- Privileged accounts (SUPER_ADMIN) ----------------------------------
+  router.get(
+    "/users",
+    requirePermission("users.view"),
+    handle((req) => admin.listUsers(getPrincipal(req))),
+  );
+  router.post(
+    "/users/:userId/status",
+    requirePermission("users.manage"),
+    handle(async (req) => {
+      await admin.setUserStatus(
+        getPrincipal(req),
+        param(req, "userId"),
+        parse(userStatusBody, req.body).status,
+      );
+    }),
+  );
+  router.post(
+    "/users/:userId/contributor",
+    requirePermission("users.manage"),
+    handle((req) =>
+      admin.addExistingContributor(getPrincipal(req), param(req, "userId")),
+    ),
+  );
+
+  // ---- Contributors (Pastor, subject to permissions; SUPER_ADMIN) ---------
+  router.get(
+    "/contributors",
+    requirePermission("contributors.view"),
+    handle((req) => admin.listContributors(getPrincipal(req))),
+  );
+  router.post(
+    "/contributors/invitations",
+    requirePermission("contributors.invite"),
+    handle((req) =>
+      admin.inviteContributor(getPrincipal(req), parse(emailBody, req.body)),
+    ),
+  );
+  router.post(
+    "/contributors/:membershipId/status",
+    requirePermission("contributors.manage"),
+    handle(async (req) => {
+      await admin.setContributorStatus(
+        getPrincipal(req),
+        param(req, "membershipId"),
+        parse(contributorStatusBody, req.body).status,
+      );
+    }),
+  );
+  router.put(
+    "/contributors/:membershipId/permissions",
+    requirePermission("contributors.manage"),
+    handle((req) =>
+      admin.setContributorPermissions(
+        getPrincipal(req),
+        param(req, "membershipId"),
+        parse(permissionsBody, req.body).permissions,
+      ),
+    ),
+  );
+
+  // ---- Invitations (permission depends on the invitation's purpose) -------
+  router.post(
+    "/invitations/:invitationId/revoke",
+    handle((req) =>
+      admin.revokeInvitation(getPrincipal(req), param(req, "invitationId")),
+    ),
+  );
+
+  return router;
+}

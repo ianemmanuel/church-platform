@@ -108,11 +108,36 @@ person may hold one account in each, and the two are never linked automatically
   that exact invitation as accepted, a consistent identity and a still-PENDING
   row all agree. Anything uncertain is settled by
   `pnpm admin:reconcile-invitations`. Never log invitation links or tickets.
-- Until Phase 3B adds permission middleware, no HTTP route may create, revoke
-  or list invitations or appointments, and there are no temporary
-  authorization shortcuts. SUPER_ADMIN is granted only by a terminal command,
-  keyed by privileged (issuer, subject).
-- Lock order: identity → invitation → pastor office.
+- Authorization (`docs/authorization.md`): three roles (SUPER_ADMIN,
+  PASTOR, CONTRIBUTOR), each a permission pool. Check PERMISSIONS, never
+  role names. Every privileged route runs `loadPrincipal` and
+  `requirePermission`, and every administration service method asserts the
+  permission again. HTTP code never imports the raw appointment, invitation
+  or membership modules (lint).
+- Effective permissions are computed from the database on every request,
+  with no cache:
+  - an inactive account (suspended, banned, deleted, not synced) has none;
+  - SUPER_ADMIN has all;
+  - PASTOR has the assignments of the ACTIVE appointment, PASTOR and
+    CONTRIBUTOR pools;
+  - CONTRIBUTOR has the assignments of the ACTIVE membership, CONTRIBUTOR
+    pool only.
+
+  Never read roles or permissions from Clerk metadata, token claims or the
+  client.
+
+- Assignments: never to oneself; only within the grant's pools; a manager
+  newly grants only permissions they hold. PostgreSQL CHECK constraints
+  mirror the pools; keep them in step with `permissions.ts` (a test
+  compares them).
+- SUPER_ADMIN is granted only by `pnpm admin:grant-super-admin` (privileged
+  issuer + Clerk user ID, confirmation, bootstrap once; `--additional` is
+  explicit). Never add an HTTP route, UI action or invitation path to it.
+  Invitations confer only their backend-fixed role, with no permissions.
+- Auditing is deferred: do not add audit tables, events or middleware
+  until it is designed.
+- Lock order: identity → invitation → pastor office → roles(user) →
+  super-admin.
 - No public path may create privileged accounts or grant privileged roles.
 
 ## Development principles

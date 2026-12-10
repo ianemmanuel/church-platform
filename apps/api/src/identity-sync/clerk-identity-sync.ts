@@ -113,7 +113,11 @@ async function applyEvent(
     } else {
       await tx.externalIdentity.update({ where: key, data: tombstone });
       await tx.user.updateMany({
-        where: { id: stored.userId, status: UserStatus.ACTIVE },
+        // Suspended accounts are deactivated too; deactivation is final.
+        where: {
+          id: stored.userId,
+          status: { not: UserStatus.DEACTIVATED },
+        },
         data: {
           status: UserStatus.DEACTIVATED,
           deactivatedAt: event.occurredAt,

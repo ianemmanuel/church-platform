@@ -6,6 +6,7 @@ export {
 } from "./client.js";
 export { Prisma } from "./generated/prisma/client.js";
 export {
+  ContributorStatus,
   ExternalIdentityStatus,
   IdentityDomain,
   InvitationFailureReason,

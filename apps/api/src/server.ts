@@ -9,6 +9,7 @@ import {
 } from "./clerk/privileged-clerk-api.js";
 import { createClerkIdentitySync } from "./identity-sync/clerk-identity-sync.js";
 import { createInvitationService } from "./invitations/invitations.js";
+import { createAdministrationService } from "./authorization/administration.js";
 
 function requireValue(value: string | undefined): string {
   if (value === undefined) {
@@ -123,8 +124,9 @@ async function main(): Promise<void> {
     corsAllowedOrigins: env.CORS_ALLOWED_ORIGINS,
     trustProxy: env.TRUST_PROXY,
     identitySync: createClerkIdentitySync(db),
-    // Invitation services have no HTTP routes yet (Phase 3B adds permission
-    // checks); only the webhook path uses them to confirm acceptances.
+    // Every administration route checks permissions (database, per request).
+    administration: createAdministrationService({ db, invitations }),
+    // The webhook path confirms invitation acceptances.
     ...(invitations === undefined
       ? {}
       : {

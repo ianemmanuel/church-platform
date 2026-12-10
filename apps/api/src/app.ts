@@ -18,6 +18,11 @@ import {
 import { createClerkWebhookRouter } from "./http/routes/clerk-webhooks.js";
 import { createIdentityRouter } from "./http/routes/identity.js";
 import type { ClerkIdentitySync } from "./identity-sync/clerk-identity-sync.js";
+import {
+  createAdministrationService,
+  type AdministrationService,
+} from "./authorization/administration.js";
+import { createAdministrationRouter } from "./http/routes/administration.js";
 
 export interface AppDependencies {
   logger: Logger;
@@ -47,6 +52,11 @@ export interface AppDependencies {
    * (asks the privileged Clerk application). Undefined: reconciliation only.
    */
   confirmInvitation?: (invitationId: string) => Promise<unknown>;
+  /**
+   * Authorized administration operations behind /v1/admin. Default: built
+   * from `db` without invitations (invitation routes answer 503).
+   */
+  administration?: AdministrationService;
 }
 
 export interface ClerkWebhookEndpointConfig {
@@ -75,6 +85,7 @@ export function createApp({
   webhooks,
   identitySync,
   confirmInvitation,
+  administration = createAdministrationService({ db, invitations: undefined }),
 }: AppDependencies): Express {
   const app = express();
 
@@ -173,10 +184,17 @@ export function createApp({
   app.use(
     "/v1/admin",
     limiters.adminRoutes,
-    createIdentityRouter(privilegedVerifier, "privileged", {
-      beforeAuthentication: [limiters.adminAuthFailures],
-      afterAuthentication: [limiters.adminIdentity],
-    }),
+    createIdentityRouter(
+      privilegedVerifier,
+      "privileged",
+      {
+        beforeAuthentication: [limiters.adminAuthFailures],
+        afterAuthentication: [limiters.adminIdentity],
+      },
+      // Permission-checked administration (roles and permissions from the
+      // database, per request).
+      createAdministrationRouter({ db, administration }),
+    ),
   );
 
   app.use(notFoundHandler);

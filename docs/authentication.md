@@ -217,12 +217,10 @@ application):
 Clerk's sign-up API with the publishable key, so the dashboard setting is
 what actually prevents account creation. Checklist item 5c verifies it.
 
-**Not enforced yet (Phase 3):**
-
-- what an authenticated privileged account may do
-- internal user records
-- roles and permissions (SUPER_ADMIN, PASTOR, CONTRIBUTOR: Phase 3B)
-- HTTP routes for invitations and Pastor appointments (Phase 3B)
+**Enforced by the API since Phase 3B:** what an authenticated privileged
+account may do. Roles, permission pools and every administration route are
+described in [`docs/authorization.md`](authorization.md). Signing in to the
+admin app grants nothing by itself.
 
 ### Inviting the first (root) administrator
 
@@ -288,21 +286,24 @@ through Clerk's hosted Account Portal instead.)
 To revoke or resend, use the privileged dashboard → _Users → Invitations_.
 Clerk refuses a second invitation to the same address.
 
-**What it does not do:** grant authority. There is no role system yet, nothing
-is written to Clerk metadata (metadata is never a source of permissions), and
-nothing is linked by email.
+**What it does not do:** grant authority. Nothing is written to Clerk
+metadata (metadata is never a source of permissions), and nothing is linked
+by email. Once the invitee has signed up and the webhook has synchronised
+the account, grant SUPER_ADMIN with `pnpm admin:grant-super-admin`.
 
 ### SUPER_ADMIN and staff invitations
 
-- **SUPER_ADMIN** (Phase 3B): a terminal command grants it to an existing
-  privileged account, selected by its issuer and Clerk user ID. It is never
-  granted from the UI, by email or through Clerk metadata.
-- **Pastor and Contributor invitations:** the backend foundation exists
-  (section 6). Phase 3B adds the permission middleware and the
-  authenticated, permission-checked routes:
-  - SUPER_ADMIN appoints or replaces the Pastor;
-  - the Pastor invites Contributors.
-- **Admin UI actions** follow in Phase 3B.
+- **SUPER_ADMIN:** `pnpm admin:grant-super-admin <user_…>` grants it to an
+  existing, synchronised privileged account, selected by the privileged
+  issuer and its Clerk user ID. It is never granted from the UI, an HTTP
+  route, an invitation, an email or Clerk metadata. Usage:
+  [`docs/authorization.md` §6](authorization.md#6-workflows).
+- **Pastor and Contributor invitations:**
+  - a SUPER_ADMIN (`pastor.appoint`) invites or appoints the Pastor;
+  - the Pastor (`contributors.invite`) or a SUPER_ADMIN invites
+    Contributors.
+
+  Both are done from the admin app or the permission-checked API.
 
 ## 5. Clerk webhooks and identity synchronisation
 
@@ -364,7 +365,7 @@ acknowledged with `200 ignored`, so that Clerk does not retry them.
   - never matched or merged by email: a public account and an admin account
     are always separate rows
   - each row points to exactly one internal user (`user_id`, section 6);
-    roles and permissions come in Phase 3B
+    roles and permissions are in `docs/authorization.md`
 - **`clerk_webhook_events`:** the idempotency ledger.
   - **unique (domain, svix_id)**
   - stores the event type, subject, outcome, event time and processing time
@@ -396,8 +397,8 @@ event is never acknowledged without its effect committed.
 
 **Eventual consistency:** webhooks arrive asynchronously, at least once and
 in any order. A user can be signed in before their row exists, so nothing may
-assume a row is present at sign-in. Phase 3B authorization must look the
-identity up by (issuer, subject) and treat a missing row as "no authority".
+assume a row is present at sign-in. Authorization looks the identity up by
+(issuer, subject) and treats a missing row as "no authority" (`NOT_SYNCED`).
 
 **Logs** contain the domain, `svix-id`, event type, Clerk user ID and outcome.
 They never contain emails, names, payloads, signatures (`svix-signature` is
@@ -441,11 +442,10 @@ is harmless for local development.
 
 ## 6. Internal identities, the Pastor office and invitations (Phase 3A)
 
-None of this is reachable over HTTP yet. The services exist, but no route
-creates, lists or revokes invitations or appointments. Phase 3B adds the
-roles, permission middleware and the routes that use them. Until then, every
-`/v1/admin/...` path for these operations answers `401` without a token and
-`404` with one, and tests assert this.
+These are internal building blocks. Since Phase 3B, HTTP reaches them only
+through the permission-checked administration service. Every route answers
+`401` without a privileged token and `403` without the permission. See
+[`docs/authorization.md`](authorization.md).
 
 ### Identity model
 
@@ -474,8 +474,9 @@ Clerk user (sub) ───┘        (webhook projection)                     (i
     content stays attributed.
   - A Pastor whose account is deleted has their appointment ended
     (`IDENTITY_DELETED`).
-- **Bans** stay on the identity (`status = BANNED`). Phase 3B authorization
-  must require an active user _and_ an active identity.
+- **Bans** stay on the identity (`status = BANNED`). Authorization requires
+  an active user _and_ an active identity. A platform administrator can
+  also suspend a user in the app (`users.status = SUSPENDED`).
 - **No per-request Clerk calls.** Profiles come only from webhooks, plus
   `pnpm admin:reconcile-invitations` for invitations.
 
@@ -605,7 +606,8 @@ Then, in one transaction:
 Duplicate deliveries hit the Svix ledger. Repeated claims by the same
 identity are no-ops.
 
-**Lock order:** identity → invitation → pastor office. Logs record invitation
+**Lock order:** identity → invitation → pastor office → roles(user) →
+super-admin. Logs record invitation
 IDs and outcomes, never emails, links or tickets.
 
 ### Acceptance page and redirect
@@ -749,14 +751,18 @@ the projection, run `pnpm --filter @repo/db exec prisma studio` (or query
 | W9  | Duplicate                    | _Message Attempts_ → _Resend_ an already-successful event                                                               | `200 {"status":"duplicate"}`; no new `clerk_webhook_events` row; identity unchanged                      |
 | W10 | Wrong application's endpoint | Temporarily point the **public** endpoint's URL at `…/v1/webhooks/clerk/admin`, send a test event; then restore the URL | `400 INVALID_WEBHOOK_SIGNATURE` in Message Attempts; no row changes; log `signature-verification-failed` |
 
-### Invitation checks (Phase 3A; requires a temporary script, since no route exists before 3B)
+### Invitation and authorization checks (Phases 3A and 3B)
 
-| #   | Check                      | Expected                                                                                                      |
-| --- | -------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| I1  | Accept page without ticket | `http://localhost:3001/accept-invitation` shows "No invitation found"; no sign-up form                        |
-| I2  | Pastor invitation email    | Link leads to `http://localhost:3001/accept-invitation?__clerk_ticket=…`; `<SignUp/>` completes; lands on `/` |
-| I3  | Correlation                | After sign-up: invitation ACCEPTED, appointment ACTIVE for the new ADMIN user                                 |
-| I4  | Revoked link               | Revoked invitation's link is rejected by Clerk; nothing changes in the database                               |
+| #   | Check                      | Expected                                                                                                                                         |
+| --- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| I1  | Accept page without ticket | `http://localhost:3001/accept-invitation` shows "No invitation found"; no sign-up form                                                           |
+| I2  | Pastor invitation email    | Link leads to `http://localhost:3001/accept-invitation?__clerk_ticket=…`; `<SignUp/>` completes; lands on `/`                                    |
+| I3  | Correlation                | After sign-up: invitation ACCEPTED, appointment ACTIVE for the new ADMIN user                                                                    |
+| I4  | Revoked link               | Revoked invitation's link is rejected by Clerk; nothing changes in the database                                                                  |
+| A1  | SUPER_ADMIN bootstrap      | `pnpm admin:grant-super-admin <your admin user_…>`, confirm; the admin app's Overview lists every permission                                     |
+| A2  | Pastor flow                | Pastor page → invite a second test address → accept (I2) → Overview of that account shows PASTOR, no permissions; assign some on the Pastor page |
+| A3  | Contributor flow           | As that Pastor (with `contributors.*`): invite, accept, assign `content.submit`; the Contributor's Overview shows it                             |
+| A4  | Denials                    | As the Contributor, open `/pastor`, `/users`, `/contributors`: each shows "Not authorized"                                                       |
 
 Also check the API log for the whole session. It must contain no emails,
 names, payloads, `svix-signature` values or secrets.

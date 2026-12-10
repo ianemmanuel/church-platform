@@ -227,6 +227,8 @@ describe(
     beforeEach(async () => {
       clerk = createFakePrivilegedClerk();
       service = newService(clerk);
+      await db.permissionAssignment.deleteMany();
+      await db.contributorMembership.deleteMany();
       await db.pastorAppointment.deleteMany();
       await db.invitation.deleteMany();
       logLines.length = 0;
@@ -661,6 +663,18 @@ describe(
           row.acceptedUserId,
           (await identity(ADMIN_ISSUER, subject)).userId,
         );
+        const membership = await db.contributorMembership.findUniqueOrThrow({
+          where: { invitationId: r.invitationId },
+        });
+        assert.deepEqual(
+          [membership.status, membership.userId],
+          ["ACTIVE", row.acceptedUserId],
+        );
+        assert.equal(
+          await db.permissionAssignment.count(),
+          0,
+          "acceptance grants the role, never permissions",
+        );
         assert.equal(await db.pastorAppointment.count(), 0);
       });
     });
@@ -815,44 +829,47 @@ describe(
         }
       });
 
-      it("no HTTP route can create, list or revoke invitations or appointments", async () => {
-        const adminToken = mintToken(adminInstance, ADMIN_ORIGIN);
-        const paths = [
-          "/v1/admin/invitations",
-          "/v1/admin/invitations/x/revoke",
-          "/v1/admin/pastor-appointments",
-          "/v1/admin/pastor",
-          "/v1/public/invitations",
+      it("invitation and appointment routes need authentication AND permission (Phase 3B)", async () => {
+        // A verified privileged account with no role (no SUPER_ADMIN grant,
+        // appointment or membership) can reach none of them.
+        const noRole = () => ({
+          Authorization: `Bearer ${mintToken(adminInstance, ADMIN_ORIGIN)}`,
+          "Content-Type": "application/json",
+        });
+        const routes: [string, string, number][] = [
+          ["GET", "/v1/admin/pastor", 403],
+          ["POST", "/v1/admin/pastor/invitations", 403],
+          ["POST", "/v1/admin/pastor/appointments", 403],
+          ["POST", "/v1/admin/pastor/end", 403],
+          ["GET", "/v1/admin/contributors", 403],
+          ["POST", "/v1/admin/contributors/invitations", 403],
+          ["POST", `/v1/admin/invitations/${randomUUID()}/revoke`, 403],
+          ["POST", "/v1/admin/invitations", 404],
         ];
-        for (const path of paths) {
-          for (const method of ["GET", "POST", "DELETE"]) {
-            const anonymous = await fetch(`${base}${path}`, { method });
-            assert.ok(
-              [401, 404].includes(anonymous.status),
-              `${method} ${path} → ${anonymous.status}`,
-            );
-            if (path.startsWith("/v1/admin")) {
-              assert.equal(
-                anonymous.status,
-                401,
-                "unauthenticated admin requests stop at authentication",
-              );
-              const authed = await fetch(`${base}${path}`, {
-                method,
-                headers: {
-                  Authorization: `Bearer ${mintToken(adminInstance, ADMIN_ORIGIN)}`,
-                },
-              });
-              assert.equal(
-                authed.status,
-                404,
-                `${method} ${path} must not exist yet (Phase 3B)`,
-              );
-            }
-          }
+        for (const [method, path, expected] of routes) {
+          const body =
+            method === "GET"
+              ? undefined
+              : JSON.stringify({ email: "x@example.com" });
+          const anonymous = await fetch(`${base}${path}`, {
+            method,
+            ...(body === undefined ? {} : { body }),
+          });
+          assert.equal(anonymous.status, 401, `anonymous ${method} ${path}`);
+          const authed = await fetch(`${base}${path}`, {
+            method,
+            headers: noRole(),
+            ...(body === undefined ? {} : { body }),
+          });
+          assert.equal(authed.status, expected, `${method} ${path}`);
         }
-        assert.ok(adminToken.length > 0);
+        // The public domain has no invitation routes at all.
+        const publicRoute = await fetch(`${base}/v1/public/invitations`, {
+          method: "POST",
+        });
+        assert.equal(publicRoute.status, 401);
         assert.equal(await db.invitation.count(), 0);
+        assert.equal(clerk.created.length, 0);
       });
     });
   },

@@ -12,7 +12,8 @@
     "lint": "eslint . --max-warnings 0",
     "test": "tsx --env-file-if-exists=.env --test --test-reporter=spec \"src/**/*.test.ts\"",
     "invite-root-admin": "tsx --conditions=@repo/source --env-file-if-exists=.env src/cli/invite-root-admin.ts",
-    "reconcile-invitations": "tsx --conditions=@repo/source --env-file-if-exists=.env src/cli/reconcile-invitations.ts"
+    "reconcile-invitations": "tsx --conditions=@repo/source --env-file-if-exists=.env src/cli/reconcile-invitations.ts",
+    "grant-super-admin": "tsx --conditions=@repo/source --env-file-if-exists=.env src/cli/grant-super-admin.ts"
   },
   "dependencies": {
     "@clerk/backend": "3.37.0",

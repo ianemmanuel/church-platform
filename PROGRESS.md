@@ -13,14 +13,14 @@ vision.
 
 ## Phase status
 
-| Phase                                       | Status                                  |
-| ------------------------------------------- | --------------------------------------- |
-| 1. Monorepo and infrastructure foundation   | COMPLETE                                |
-| 2. Dual Clerk auth, rate limits, webhooks   | IMPLEMENTED: AWAITING REAL-CLERK CHECKS |
-| 3A. Identity, Pastor office, invitations    | IMPLEMENTED (services; no routes yet)   |
-| 3B. Roles, permissions, SUPER_ADMIN, routes | NOT STARTED                             |
-| 4. Product foundation and sermon module     | NOT STARTED                             |
-| 5+. Community modules, contributor workflow | NOT STARTED                             |
+| Phase                                       | Status                                      |
+| ------------------------------------------- | ------------------------------------------- |
+| 1. Monorepo and infrastructure foundation   | COMPLETE                                    |
+| 2. Dual Clerk auth, rate limits, webhooks   | IMPLEMENTED: AWAITING REAL-CLERK CHECKS     |
+| 3A. Identity, Pastor office, invitations    | COMPLETE (automated); real-Clerk I1–I4 open |
+| 3B. Roles, permissions, SUPER_ADMIN, routes | COMPLETE (automated); real-Clerk A1–A4 open |
+| 4. Product foundation and sermon module     | NOT STARTED                                 |
+| 5+. Community modules, contributor workflow | NOT STARTED                                 |
 
 Phase 2 is not complete until every item of the manual checklist
 (`docs/authentication.md` §8, including webhook checks W1–W10) passes with the
@@ -41,6 +41,7 @@ real Clerk applications and real webhook deliveries from both.
 - `6837f89` feat(admin): add CLI to invite the first root administrator
 - `f988022` feat(identity): add internal users, Pastor office and backend-owned
   invitations
+- Phase 3B commit: see the session handoff below.
 - `apps/admin/.env.example` has two blank lines added by the owner. That change is
   uncommitted and deliberately left alone; no keys are in it.
 
@@ -168,6 +169,38 @@ release-age gate)
 - Tests touching the global Pastor office run in a throwaway schema with all
   migrations applied.
 
+**Phase 3B: roles, permissions, authorization** (details in `docs/authorization.md`)
+
+- **Reconciled with Phase 3A before building:**
+  - Contributor acceptance now creates a membership (it granted nothing
+    before).
+  - `UserStatus.SUSPENDED` was added; Clerk deletion now also deactivates
+    suspended users.
+  - A SUPER_ADMIN can make an existing account a Contributor, since
+    invitations refuse existing accounts.
+  - The 3A test expecting `404` for admin routes now expects `401`/`403`.
+- **Roles have their own homes:**
+  - `super_admin_grants`, terminal only, with a UNIQUE `bootstrap_slot`;
+  - the ACTIVE `pastor_appointments` row;
+  - `contributor_memberships`, UNIQUE `current_user_id` plus CHECK.
+
+  There is no generic role table and no fourth role.
+
+- **Permission assignments** attach to an appointment or a membership, so an
+  ended appointment's permissions die with it and a re-appointment starts
+  empty. CHECK constraints mirror the pools.
+- **Catalogue (12):** `content.approve` merged into `content.review`;
+  `platform.manage` not registered (no feature yet).
+- **Enforcement:** principal loaded per request (no cache), route
+  `requirePermission`, and the service asserting again. Strict bodies; lint
+  bans HTTP imports of the raw modules. Rules: no self-changes, no grants
+  outside pools, no delegation of unheld permissions.
+- **SUPER_ADMIN CLI:** `pnpm admin:grant-super-admin <user_…> [--additional]`,
+  run under advisory locks with re-checks in the transaction.
+- **Admin UI:** Overview, Pastor, Contributors and Accounts pages; Server
+  Actions forward to the API, and results are fixed codes in the URL.
+- **Auditing:** deliberately not implemented.
+
 ## Security review (Phase 2 hardening): findings and fixes
 
 | Finding                                                                                    | Fix                                                                                  |
@@ -191,20 +224,21 @@ Reviewed and found sound:
 - visitors see only a bare `500` when config is invalid
 - the secret key is absent from `.next` output, checked with a canary build
 
-## Verification (Phase 3A, 2026-12-10)
+## Verification (Phases 3A and 3B, 2026-12-11)
 
-| Check                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Result                  |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
-| `turbo run lint check-types build test --force`                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | 20/20 tasks pass        |
-| API tests                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | 145/145 pass, 0 skipped |
-| ↳ Pastor office on isolated Postgres: appoint, single active, 8 concurrent attempts → 1, replace, end keeps history, eligibility, raw inserts rejected by UNIQUE/CHECK                                                                                                                                                                                                                                                                                                                                               | pass                    |
-| ↳ invitations + correlation via signed webhooks on isolated Postgres (28 tests): creation, outstanding limits (concurrent), replacement, contributors, existing account, Clerk 4xx/outage/timeout/lost response + reconciliation, verified acceptance, out of order, duplicates, conflicting Pastor, public-route claims ignored, reference without Clerk confirmation, email mismatch, double claim, revoked (+ Clerk retry), expired, no tickets/emails in logs, no HTTP routes (401 anonymous, 404 authenticated) | pass                    |
-| ↳ privileged adapter with real SDK vs. local stand-in: admin key only, redirect + opaque ref sent, ticket URLs dropped                                                                                                                                                                                                                                                                                                                                                                                               | pass                    |
-| ↳ env: `ADMIN_APP_ORIGIN` default, production https requirement, must be an admin authorized party                                                                                                                                                                                                                                                                                                                                                                                                                   | pass                    |
-| Admin tests (acceptance view logic)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | 6/6 pass                |
-| `check-boundaries`, `format:check`, `prisma validate`, `migrate status` (6, up to date), no schema drift                                                                                                                                                                                                                                                                                                                                                                                                             | pass                    |
-| Development data after tests: 3 users backfilled for 3 identities; 0 invitations/appointments; no leftover test schemas                                                                                                                                                                                                                                                                                                                                                                                              | confirmed               |
-| **Real Clerk ticket flow on /accept-invitation, real invitation correlation (checklist I1–I4)**                                                                                                                                                                                                                                                                                                                                                                                                                      | **NOT RUN**             |
+| Check                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | Result                           |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
+| `turbo run lint check-types build test --force`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | 20/20 tasks pass                 |
+| API tests                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | 184/184 pass, 0 skipped          |
+| ↳ authorization, HTTP + isolated Postgres (22): 401s, NOT_SYNCED, SUPER_ADMIN all, Pastor/Contributor assigned only, DB CHECK = catalogue, suspended/banned/deleted none, immediate revocation, Pastor/Contributor cannot appoint or end, explicit replacement + history, former Pastor loses authority, re-appointment empty, SA independent, pool and self rules, invite only Contributors, injected fields 400, revoke by purpose, no SUPER_ADMIN route, protected SA accounts, full invite → accept → assign flow, pending confers nothing | pass                             |
+| ↳ SUPER_ADMIN grant on isolated Postgres (10): success, idempotent, confirmation, 8 invalid targets, bootstrap once / --additional, 6 concurrent → 1, same account concurrent, re-check during confirmation, DB single bootstrap, suspended SA has nothing                                                                                                                                                                                                                                                                                     | pass                             |
+| ↳ permission catalogue and effective calculation (7, pure)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | pass                             |
+| ↳ Phase 3A suites (Pastor office 6, invitations 28, adapter, env): still pass; Contributor acceptance now asserts the membership                                                                                                                                                                                                                                                                                                                                                                                                               | pass                             |
+| Admin tests (acceptance view, navigation, feedback)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | 8/8 pass                         |
+| `check-boundaries`, `format:check`, `prisma validate`, `migrate status` (7, up to date), no schema drift                                                                                                                                                                                                                                                                                                                                                                                                                                       | pass                             |
+| CLI smoke on the dev database with an unknown ID                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | refused, exit 2, nothing written |
+| Dev data after tests: 3 users / 3 identities, 0 SUPER_ADMIN grants, memberships, assignments, invitations, appointments; no leftover test schemas                                                                                                                                                                                                                                                                                                                                                                                              | confirmed                        |
+| **Real Clerk: ticket flow and correlation (I1–I4), bootstrap and role flows in the browser (A1–A4)**                                                                                                                                                                                                                                                                                                                                                                                                                                           | **NOT RUN**                      |
 
 ## Verification (Phase 2 finalization, 2026-12-10)
 
@@ -230,7 +264,7 @@ delivery from Clerk has been received yet.
 
 - **Revoked sessions:** session tokens are verified statelessly, so a token stays
   valid until `exp` (about 60 s) after sign-out or revocation. This is expected Clerk
-  behaviour. Revisit for sensitive Phase 3 operations.
+  behaviour. Authority itself is reloaded per request from the database.
 - **Shared Next.js server IP:** IP-keyed limits treat every server-side Next.js call
   as one client. Size the global and route limits accordingly, and remember that
   repeated server-side 401s would trip that server's failed-auth budget.
@@ -239,7 +273,16 @@ delivery from Clerk has been received yet.
 - **In-memory rate limits** are per process; running more than one API instance
   multiplies every limit. Add a shared store first.
 - **Eventual consistency:** a signed-in user may have no `external_identities`
-  row yet. Phase 3 must tolerate that.
+  row yet; authorization reports `NOT_SYNCED` and grants nothing.
+- **No audit trail** (deferred by decision): role and permission changes are
+  only in application logs and current rows.
+- **SUPER_ADMIN revocation** has no command yet (terminal operation to add when
+  needed). **Suspending the Pastor** removes their authority but keeps the
+  appointment; end it explicitly.
+- **`content.*` permissions** have no consumers until the content module;
+  `content.edit_assigned` needs the per-item grant then.
+- **Admin UI** has no client-side confirmation dialogs beyond required
+  checkboxes; it was type-checked, linted and built, not clicked through.
 - **Clerk ticket handling by the prebuilt components** is documented by Clerk
   but has not been exercised against the real instance (checklist I2).
 - **Reconciliation is manual** (CLI); schedule it once invitations are in use.
@@ -264,17 +307,19 @@ delivery from Clerk has been received yet.
 - Do the blockers above, then mark Phase 2 complete. The owner reports that the
   first administrator accepted their invitation and registered; record the
   checklist results here.
-- Phase 3B: roles (SUPER_ADMIN, PASTOR, CONTRIBUTOR) and the permission catalogue,
-  permission middleware, the SUPER_ADMIN terminal grant by privileged
-  (issuer, subject), then authenticated routes and admin UI actions over the
-  Phase 3A services (Pastor appointment and replacement, Contributor invitations,
-  revocation). Audit logging is designed separately.
+- Grant SUPER_ADMIN to the existing administrator:
+  `pnpm admin:grant-super-admin <their privileged user_…>` (checklist A1), then run
+  I1–I4 and A2–A4 in the browser and record the results.
+- Design auditing (separate task), then Phase 4 (content module, which consumes
+  the `content.*` permissions).
 
 ## Session handoff
 
-- **Latest implementation commit:** `f988022` (Phase 3A).
+- **Latest implementation commit:** the Phase 3B commit, recorded in the Git
+  section.
 - **Local state:** the owner's real Clerk values are in the local env files; never
   print, populate or overwrite them. `ADMIN_APP_ORIGIN` is unset locally, so it
-  defaults to `http://localhost:3001`.
-- **Dev requirements:** `pnpm docker:up` and `pnpm db:deploy` (6 migrations)
+  defaults to `http://localhost:3001`. No SUPER_ADMIN has been granted yet; the
+  owner runs the command.
+- **Dev requirements:** `pnpm docker:up` and `pnpm db:deploy` (7 migrations)
   before `pnpm dev`.

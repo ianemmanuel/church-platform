@@ -25,7 +25,14 @@
  *      its verified primary email equal to the invited address (a
  *      consistency check, never the link);
  *   4. the row still PENDING (not revoked, expired, failed or consumed).
- * Only then does the row become ACCEPTED (and a Pastor appointment ACTIVE).
+ * Only then does the row become ACCEPTED, and, in the same transaction, a
+ * Pastor appointment ACTIVE or a Contributor membership created (with NO
+ * permissions: those are assigned afterwards by someone authorized). The
+ * invitation's purpose, fixed by the backend when it was created, is the
+ * only thing that decides which role acceptance confers.
+ *
+ * Authorization: these are internal building blocks. HTTP callers go through
+ * the administration service, which checks permissions first.
  */
 import { isClerkAPIResponseError } from "@clerk/backend/errors";
 import {
@@ -43,6 +50,10 @@ import {
   normalizeEmail,
   type PrivilegedClerkApi,
 } from "../clerk/privileged-clerk-api.js";
+import {
+  activateContributorMembership,
+  type MembershipActivation,
+} from "../contributors/contributor-memberships.js";
 import { lock, LockKeys } from "../infrastructure/advisory-locks.js";
 import type { Logger } from "../infrastructure/logger.js";
 import {
@@ -88,7 +99,11 @@ export type CreateInvitationResult =
   | { status: "unconfirmed"; invitationId: string };
 
 export type AcceptanceResult =
-  | { status: "accepted"; appointment: ActivationOutcome | "not-applicable" }
+  | {
+      status: "accepted";
+      appointment: ActivationOutcome | "not-applicable";
+      contributor: MembershipActivation | "not-applicable";
+    }
   | { status: "not-ready" }
   | { status: "awaiting-clerk" }
   | { status: "clerk-unavailable" }
@@ -501,15 +516,21 @@ export function createInvitationService(
               acceptedAt: at,
             },
           });
-          const appointment =
-            current.purpose === InvitationPurpose.PASTOR
-              ? await activatePendingAppointment(tx, {
-                  invitationId: current.id,
-                  userId: identity.userId,
-                  at,
-                })
-              : "not-applicable";
-          return { status: "accepted", appointment };
+          const isPastor = current.purpose === InvitationPurpose.PASTOR;
+          const appointment = isPastor
+            ? await activatePendingAppointment(tx, {
+                invitationId: current.id,
+                userId: identity.userId,
+                at,
+              })
+            : "not-applicable";
+          const contributor = isPastor
+            ? "not-applicable"
+            : await activateContributorMembership(tx, {
+                userId: identity.userId,
+                invitationId: current.id,
+              });
+          return { status: "accepted", appointment, contributor };
         },
       );
       log.info({ invitationId, ...result }, "Invitation acceptance processed");

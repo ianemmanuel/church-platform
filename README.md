@@ -247,7 +247,8 @@ pnpm admin:invite-root
 
 The command prompts for the email address and asks you to confirm. It works
 only while the privileged application has no users and no pending
-invitations, and it grants no platform authority (that is Phase 3). Details:
+invitations, and it grants no platform authority. After the invitee has
+signed up, grant SUPER_ADMIN from the terminal (below). Details:
 [inviting the first administrator](docs/authentication.md#inviting-the-first-root-administrator).
 
 ### Internal identities, Pastor office and invitations (Phase 3A)
@@ -259,12 +260,36 @@ invitations, and it grants no platform authority (that is Phase 3). Details:
 - **Invitations:** Pastor and Contributor invitations are backend-owned and
   sent through the privileged Clerk application. Invitees return to
   `ADMIN_APP_ORIGIN/accept-invitation`.
-- **Not exposed yet:** there are no HTTP routes or UI actions for these until
-  Phase 3B adds authorization.
 - **Reconciliation:** `pnpm admin:reconcile-invitations` settles uncertain
   invitation states.
 
 Details: [section 6 of the auth guide](docs/authentication.md#6-internal-identities-the-pastor-office-and-invitations-phase-3a).
+
+### Roles, permissions and the SUPER_ADMIN bootstrap (Phase 3B)
+
+- **Roles:** SUPER_ADMIN (every permission), PASTOR (the one active
+  appointment) and CONTRIBUTOR. Roles are permission pools.
+- **Assignments:** Pastors and Contributors hold only individually assigned
+  permissions from their pools.
+- **Enforcement:** the API computes the caller's permissions from the
+  database on every request and checks them in route middleware and in the
+  services.
+- **Admin app:** offers the Pastor, Contributors and Accounts pages,
+  according to the caller's permissions.
+
+Grant SUPER_ADMIN to your existing administrator account. Copy its Clerk
+user ID from the Clerk dashboard: privileged application → Users → the
+account → User ID.
+
+```bash
+pnpm admin:grant-super-admin user_…
+```
+
+It confirms before granting, refuses anything but an active, synchronised
+privileged account, and runs once; `--additional` is the explicit
+operation for another SUPER_ADMIN. There is no HTTP or UI path to
+SUPER_ADMIN. Details: [`docs/authorization.md`](docs/authorization.md).
+Auditing is deferred to a separate task.
 
 ## Rate limiting
 

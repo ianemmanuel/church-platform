@@ -20,6 +20,8 @@ export function createIdentityRouter(
   verifier: ClerkSessionVerifier,
   domain: IdentityDomain,
   limits: IdentityRouterLimits,
+  /** Further routes for this domain, mounted behind the same authentication. */
+  routes?: Router,
 ): Router {
   if (verifier.domain !== domain) {
     throw new Error(
@@ -45,6 +47,7 @@ export function createIdentityRouter(
     };
     res.set("Cache-Control", "no-store").json(body);
   });
+  if (routes !== undefined) router.use(routes);
 
   return router;
 }
