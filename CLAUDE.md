@@ -63,11 +63,20 @@ person may hold one account in each, and the two are never linked automatically
   metadata as the authoritative source of permissions.
 - Never authorize, or choose an identity provider, from the `Origin` header. CORS is
   not access control.
-- Decoding a JWT is not verifying it. Use the official Clerk verification.
+- Decoding a JWT is not verifying it. Use the official Clerk verification
+  (`verifyToken`), always given exactly one key of the route's own instance.
+- Signing keys come only from a URL fixed in code, per instance, through the
+  bounded key store (cache, single-flight, unknown-`kid` cooldown, timeout).
+  Never let a token or request influence where keys are fetched from. Key
+  retrieval failures are `503`, never acceptance.
 - Fail closed: missing auth configuration must stop startup, never disable checks.
 - Secrets never reach client bundles (only `NEXT_PUBLIC_*` values do), logs or
   responses. Authorization headers and cookies are redacted from logs.
 - Sensitive privileged operations must become auditable (Phase 3).
+- Rate limits are layered (IP, failed auth, verified identity). Privileged
+  limits are never looser than public ones and fail closed if the shared
+  store is down. Forwarded headers are ignored unless `TRUST_PROXY` matches
+  the real proxy topology; never set it to `true`.
 - No public path may create privileged accounts or grant privileged roles.
 
 ## Development principles
@@ -91,5 +100,9 @@ person may hold one account in each, and the two are never linked automatically
 - Node `>=22.12`, pnpm 11 (pinned in `package.json`). Postgres via `pnpm docker:up`.
 - In dev the API runs workspace package source through the `@repo/source` export
   condition; production uses compiled `dist/`.
+- Auth design, credential map and the manual real-Clerk checklist:
+  `docs/authentication.md`. Keep it accurate when auth or limits change.
+- `pnpm test` loads `apps/api/.env`; the rate-limit store tests use the local
+  Postgres (`pnpm docker:up`, `pnpm db:deploy`) and skip without it.
 - pnpm enforces a minimum release age for new versions. Do not weaken it by adding
   `minimumReleaseAgeExclude` entries; pin an older version instead.

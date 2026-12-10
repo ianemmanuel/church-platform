@@ -76,6 +76,44 @@ const clerkJwtKey = optionalString
     { message: "must be a PEM public key (-----BEGIN PUBLIC KEY-----…)" },
   );
 
+const limit = (fallback: number) =>
+  z.coerce.number().int().min(1).max(1_000_000).default(fallback);
+
+/**
+ * Express "trust proxy". Default `false`: the client IP is the TCP peer and
+ * X-Forwarded-For is ignored. Behind a reverse proxy set the exact hop count
+ * (e.g. `1`) or the proxies' addresses/CIDRs. `true` (trust every hop) is
+ * refused because it lets clients choose their own IP.
+ */
+const trustProxy = z
+  .string()
+  .default("false")
+  .transform((value, ctx): false | number | string[] => {
+    const raw = value.trim();
+    if (raw === "false" || raw === "") return false;
+    if (/^\d+$/.test(raw)) {
+      const hops = Number(raw);
+      if (hops <= 10) return hops;
+    } else if (raw !== "true") {
+      const items = raw
+        .split(",")
+        .map((item) => item.trim())
+        .filter(Boolean);
+      const isProxyAddress = (item: string) =>
+        /^[0-9A-Fa-f:.]+(\/\d{1,3})?$/.test(item) ||
+        ["loopback", "linklocal", "uniquelocal"].includes(item);
+      if (items.length > 0 && items.every(isProxyAddress)) {
+        return items;
+      }
+    }
+    ctx.addIssue({
+      code: "custom",
+      message:
+        "must be false, a hop count (0-10), or a comma-separated list of proxy IPs/CIDRs (never true)",
+    });
+    return z.NEVER;
+  });
+
 const envSchema = z
   .object({
     NODE_ENV: z
@@ -92,6 +130,20 @@ const envSchema = z
 
     // Browser origins allowed to call the API cross-origin. Empty: no CORS.
     CORS_ALLOWED_ORIGINS: originList,
+
+    // Express client-IP resolution (see trustProxy above).
+    TRUST_PROXY: trustProxy,
+
+    // Rate limiting. "postgres" shares counters across API instances (the
+    // only option allowed in production); "memory" is per process.
+    RATE_LIMIT_STORE: z.enum(["postgres", "memory"]).default("postgres"),
+    RATE_LIMIT_GLOBAL_PER_MINUTE: limit(600),
+    RATE_LIMIT_PUBLIC_PER_MINUTE: limit(300),
+    RATE_LIMIT_ADMIN_PER_MINUTE: limit(120),
+    RATE_LIMIT_PUBLIC_AUTH_FAILURES_PER_15_MINUTES: limit(30),
+    RATE_LIMIT_ADMIN_AUTH_FAILURES_PER_15_MINUTES: limit(10),
+    RATE_LIMIT_PUBLIC_IDENTITY_PER_MINUTE: limit(60),
+    RATE_LIMIT_ADMIN_IDENTITY_PER_MINUTE: limit(30),
 
     // Public Clerk instance (apps/web).
     CLERK_PUBLIC_ISSUER: clerkIssuer,
@@ -131,6 +183,35 @@ const envSchema = z
           code: "custom",
           path: [`${prefix}_AUTHORIZED_PARTIES`],
           message: "must list at least one frontend origin",
+        });
+      }
+    }
+
+    if (env.NODE_ENV === "production" && env.RATE_LIMIT_STORE !== "postgres") {
+      ctx.addIssue({
+        code: "custom",
+        path: ["RATE_LIMIT_STORE"],
+        message:
+          "must be postgres in production (limits must be shared across instances)",
+      });
+    }
+    // Privileged limits are never looser than public ones.
+    for (const [admin, pub] of [
+      ["RATE_LIMIT_ADMIN_PER_MINUTE", "RATE_LIMIT_PUBLIC_PER_MINUTE"],
+      [
+        "RATE_LIMIT_ADMIN_AUTH_FAILURES_PER_15_MINUTES",
+        "RATE_LIMIT_PUBLIC_AUTH_FAILURES_PER_15_MINUTES",
+      ],
+      [
+        "RATE_LIMIT_ADMIN_IDENTITY_PER_MINUTE",
+        "RATE_LIMIT_PUBLIC_IDENTITY_PER_MINUTE",
+      ],
+    ] as const) {
+      if (env[admin] > env[pub]) {
+        ctx.addIssue({
+          code: "custom",
+          path: [admin],
+          message: `must not exceed ${pub}`,
         });
       }
     }

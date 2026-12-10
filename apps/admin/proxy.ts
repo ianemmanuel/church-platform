@@ -10,12 +10,17 @@ import { clerkMiddleware } from "@clerk/nextjs/server";
  */
 export default clerkMiddleware(
   () => undefined,
-  () => ({
-    authorizedParties: (process.env["CLERK_AUTHORIZED_PARTIES"] ?? "")
+  () => {
+    const authorizedParties = (process.env["CLERK_AUTHORIZED_PARTIES"] ?? "")
       .split(",")
       .map((origin) => origin.trim())
-      .filter(Boolean),
-  }),
+      .filter(Boolean);
+    // An empty list would make Clerk skip the azp check: fail closed instead.
+    if (authorizedParties.length === 0) {
+      throw new Error("CLERK_AUTHORIZED_PARTIES is not configured");
+    }
+    return { authorizedParties };
+  },
 );
 
 export const config = {

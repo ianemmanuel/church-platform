@@ -3,6 +3,14 @@ import { createApp } from "./app.js";
 import { createClerkSessionVerifier } from "./auth/clerk-verifier.js";
 import { loadEnv } from "./config/env.js";
 import { createLogger } from "./infrastructure/logger.js";
+import {
+  memoryStoreFactory,
+  type RateLimitStoreFactory,
+} from "./http/rate-limit/limiters.js";
+import {
+  deleteExpiredRateLimitBuckets,
+  PostgresRateLimitStore,
+} from "./http/rate-limit/postgres-store.js";
 
 function requireValue(value: string | undefined): string {
   if (value === undefined) {
@@ -38,6 +46,26 @@ async function main(): Promise<void> {
     );
   }
 
+  const onKeyRefresh = (
+    result: Parameters<
+      NonNullable<
+        Parameters<typeof createClerkSessionVerifier>[0]["onKeyRefresh"]
+      >
+    >[0],
+  ) => {
+    if (result.ok) {
+      logger.info(
+        { domain: result.domain, keyCount: result.keyCount },
+        "Fetched Clerk signing keys",
+      );
+    } else {
+      logger.error(
+        { domain: result.domain, reason: result.reason },
+        "Could not fetch Clerk signing keys",
+      );
+    }
+  };
+
   // One verifier per Clerk instance; each trusts only its own instance.
   // loadEnv() has already guaranteed both are fully configured.
   const publicVerifier = createClerkSessionVerifier({
@@ -46,6 +74,7 @@ async function main(): Promise<void> {
     secretKey: env.CLERK_PUBLIC_SECRET_KEY,
     jwtKey: env.CLERK_PUBLIC_JWT_KEY,
     authorizedParties: env.CLERK_PUBLIC_AUTHORIZED_PARTIES,
+    onKeyRefresh,
   });
   const privilegedVerifier = createClerkSessionVerifier({
     domain: "privileged",
@@ -53,7 +82,30 @@ async function main(): Promise<void> {
     secretKey: env.CLERK_ADMIN_SECRET_KEY,
     jwtKey: env.CLERK_ADMIN_JWT_KEY,
     authorizedParties: env.CLERK_ADMIN_AUTHORIZED_PARTIES,
+    onKeyRefresh,
   });
+
+  const rateLimitStore: RateLimitStoreFactory =
+    env.RATE_LIMIT_STORE === "postgres"
+      ? (name) => new PostgresRateLimitStore(db, name)
+      : memoryStoreFactory;
+  if (env.RATE_LIMIT_STORE === "memory") {
+    logger.warn(
+      "Rate limits use per-process memory (not shared across instances)",
+    );
+  }
+
+  // Expired counters are removed periodically (any instance may do it).
+  const bucketCleanup = setInterval(() => {
+    if (env.RATE_LIMIT_STORE !== "postgres") return;
+    deleteExpiredRateLimitBuckets(db).catch((error: unknown) => {
+      logger.warn(
+        { err: error },
+        "Could not delete expired rate-limit buckets",
+      );
+    });
+  }, 5 * 60_000);
+  bucketCleanup.unref();
 
   const app = createApp({
     logger,
@@ -61,6 +113,19 @@ async function main(): Promise<void> {
     publicVerifier,
     privilegedVerifier,
     corsAllowedOrigins: env.CORS_ALLOWED_ORIGINS,
+    trustProxy: env.TRUST_PROXY,
+    rateLimitStore,
+    rateLimits: {
+      globalPerMinute: env.RATE_LIMIT_GLOBAL_PER_MINUTE,
+      publicPerMinute: env.RATE_LIMIT_PUBLIC_PER_MINUTE,
+      adminPerMinute: env.RATE_LIMIT_ADMIN_PER_MINUTE,
+      publicAuthFailuresPer15Minutes:
+        env.RATE_LIMIT_PUBLIC_AUTH_FAILURES_PER_15_MINUTES,
+      adminAuthFailuresPer15Minutes:
+        env.RATE_LIMIT_ADMIN_AUTH_FAILURES_PER_15_MINUTES,
+      publicIdentityPerMinute: env.RATE_LIMIT_PUBLIC_IDENTITY_PER_MINUTE,
+      adminIdentityPerMinute: env.RATE_LIMIT_ADMIN_IDENTITY_PER_MINUTE,
+    },
   });
   const server = app.listen(env.PORT, env.HOST, () => {
     logger.info(
@@ -79,6 +144,7 @@ async function main(): Promise<void> {
   const shutdown = async (reason: string, exitCode: number): Promise<void> => {
     if (shuttingDown) return;
     shuttingDown = true;
+    clearInterval(bucketCleanup);
     logger.info({ reason }, "Shutting down");
 
     const forceExit = setTimeout(() => {

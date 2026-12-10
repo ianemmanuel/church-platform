@@ -1,0 +1,12 @@
+import type { RateLimitSettings } from "../http/rate-limit/limiters.js";
+
+/** Limits high enough that tests not about rate limiting never hit them. */
+export const generousRateLimits: RateLimitSettings = {
+  globalPerMinute: 100_000,
+  publicPerMinute: 100_000,
+  adminPerMinute: 100_000,
+  publicAuthFailuresPer15Minutes: 100_000,
+  adminAuthFailuresPer15Minutes: 100_000,
+  publicIdentityPerMinute: 100_000,
+  adminIdentityPerMinute: 100_000,
+};

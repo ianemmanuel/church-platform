@@ -5,9 +5,12 @@ Scripture engagement and reading plans. It is a modular monolith: two separately
 deployed Next.js frontends and one central Express API, all in a Turborepo
 monorepo. Product vision and architecture: [`docs/ChurchPlatform.pdf`](docs/ChurchPlatform.pdf).
 
-**Current status:** Phases 1 (infrastructure) and 2 (dual Clerk authentication)
-are implemented. Signing in proves _who_ someone is; there is no authorization
-(roles, permissions) and no product feature yet.
+**Current status:** Phase 1 (infrastructure) is complete. Phase 2 (dual Clerk
+authentication, API rate limiting) is implemented and passes its automated
+tests, but is **awaiting verification against the real Clerk applications**
+([checklist](docs/authentication.md#6-manual-verification-checklist-requires-real-credentials)).
+Signing in proves _who_ someone is; there is no authorization (roles,
+permissions) and no product feature yet.
 See [`PROGRESS.md`](PROGRESS.md) for details.
 
 ## Documentation
@@ -15,6 +18,7 @@ See [`PROGRESS.md`](PROGRESS.md) for details.
 | Document                                             | Purpose                                                          |
 | ---------------------------------------------------- | ---------------------------------------------------------------- |
 | [`docs/ChurchPlatform.pdf`](docs/ChurchPlatform.pdf) | Product vision, architecture, roadmap                            |
+| [`docs/authentication.md`](docs/authentication.md)   | Auth design, credentials map, rate limits, manual checklist      |
 | [`PROGRESS.md`](PROGRESS.md)                         | Current phase, decisions, verification results, open issues      |
 | [`CLAUDE.md`](CLAUDE.md)                             | Architecture and security rules for contributors and AI sessions |
 
@@ -121,6 +125,8 @@ Data lives in the named volume `church-platform-postgres-data`.
 
 Tokens are accepted only as `Authorization: Bearer <token>`. `503
 AUTHENTICATION_UNAVAILABLE` means the API could not fetch Clerk's signing keys.
+`429 RATE_LIMITED` (with `RateLimit`, `RateLimit-Policy` and `Retry-After`
+headers) means a rate limit was hit.
 
 Every error uses one envelope (`ApiErrorResponse` in `@repo/types`):
 `{ "error": { "code", "message", "requestId", "details?" } }`. The
@@ -142,26 +148,33 @@ Every error uses one envelope (`ApiErrorResponse` in `@repo/types`):
 |                 | `DATABASE_POOL_MAX`   | Optional pool size cap                              |
 |                 | `SHUTDOWN_TIMEOUT_MS` | Grace period for in-flight requests (default 10000) |
 
-API authentication variables (`apps/api/.env`); `<X>` is `PUBLIC` or `ADMIN`:
+API authentication and rate-limit variables (`apps/api/.env`); `<X>` is
+`PUBLIC` or `ADMIN`. Which Clerk application supplies each value:
+[credentials map](docs/authentication.md#3-credentials-which-clerk-application-supplies-what).
 
-| Variable                       | Purpose                                                                          |
-| ------------------------------ | -------------------------------------------------------------------------------- |
-| `CORS_ALLOWED_ORIGINS`         | Exact browser origins allowed to call the API (comma-separated, no `*`)          |
-| `CLERK_<X>_ISSUER`             | The instance's Frontend API URL; the token `iss` must match exactly (required)   |
-| `CLERK_<X>_SECRET_KEY`         | That instance's secret key, used only to fetch its JWKS                          |
-| `CLERK_<X>_JWT_KEY`            | Optional PEM public key for networkless verification (instead of or with secret) |
-| `CLERK_<X>_AUTHORIZED_PARTIES` | Origins of the app on that instance; the token `azp` must be one of them         |
+| Variable                       | Purpose                                                                            |
+| ------------------------------ | ---------------------------------------------------------------------------------- |
+| `CORS_ALLOWED_ORIGINS`         | Exact browser origins allowed to call the API (comma-separated, no `*`)            |
+| `CLERK_<X>_ISSUER`             | That application's Frontend API URL; token `iss` must match exactly (required)     |
+| `CLERK_<X>_SECRET_KEY`         | That application's secret key; used only to fetch its signing keys (JWKS)          |
+| `CLERK_<X>_JWT_KEY`            | Optional pinned PEM key (no network; rotation needs a config change). Prefer blank |
+| `CLERK_<X>_AUTHORIZED_PARTIES` | Origins of the frontend on that application; token `azp` must be one of them       |
+| `TRUST_PROXY`                  | `false` (default: ignore forwarded headers), hop count, or proxy IPs/CIDRs         |
+| `RATE_LIMIT_STORE`             | `postgres` (default, shared, required in production) or `memory` (dev only)        |
+| `RATE_LIMIT_*`                 | Limits per layer; see [rate limiting](#rate-limiting)                              |
 
-Next.js variables (`apps/web/.env.local` and `apps/admin/.env.local`, each
-for its own instance): `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`,
-`CLERK_AUTHORIZED_PARTIES`, `NEXT_PUBLIC_API_URL`, the sign-in/up URLs and
+Next.js variables (`apps/web/.env.local` for the **public** application,
+`apps/admin/.env.local` for the **privileged** one):
+`NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` (publishable key, public by design),
+`CLERK_SECRET_KEY` (secret key, server-side only), `CLERK_AUTHORIZED_PARTIES`
+(this app's origin), `NEXT_PUBLIC_API_URL`, the sign-in/up URLs and
 `NEXT_PUBLIC_CLERK_KEYLESS_DISABLED=true`. `NEXT_PUBLIC_*` values are inlined
-**at build time**, so production builds need the publishable key and API URL
-present when `next build` runs.
+**at build time**: a production build must be redone after changing them.
 
-Every app validates its configuration at startup and lists the invalid
-variables without printing their values. Each deployable owns its own env file,
-so the public and privileged Clerk keys never share a file.
+Every app validates its configuration at startup. Problems are logged
+server-side by variable name, never with values; visitors only ever see a bare
+`500`. Each deployable owns its own env file, so the public and privileged
+Clerk keys never share a file.
 
 ## Authentication
 
@@ -172,60 +185,74 @@ Two Clerk instances are separate identity domains:
 | **Public**     | `apps/web`   | Visitors who become members          | Open (`/sign-up`)          |
 | **Privileged** | `apps/admin` | Platform owner, pastor, contributors | None: Invite-only in Clerk |
 
-- The API verifies tokens with `@clerk/backend` `verifyToken`, one verifier per
-  instance, each pinned to that instance's **signing key, issuer and authorized
-  parties**. Which instance a route trusts is fixed in code
+- The API verifies each application's tokens separately, pinned to that
+  application's **signing key, issuer (`iss`) and authorized parties
+  (`azp`)**, RS256 only. Which application a route trusts is fixed in code
   (`/v1/public/*` vs `/v1/admin/*`), never chosen from headers, origin or claims.
-- Only active session tokens are accepted: JWT-template and M2M tokens, pending
-  sessions and (on the privileged domain) impersonation sessions are rejected.
+- Only active Clerk session tokens are accepted: JWT-template and M2M tokens,
+  pending sessions and (on the privileged domain) impersonation are rejected.
+- Signing keys are fetched per application with a bounded cache: one request
+  for concurrent lookups, at most one unknown-`kid` refresh per 15 s, 5 s
+  timeout, `503` (never acceptance) when Clerk is unreachable.
 - An identity is `(issuer, subject)`, never the Clerk user ID alone.
 - Next.js: `proxy.ts` runs `clerkMiddleware`, but access control lives in each
-  page, layout and route: they call `await auth.protect()`, and
-  `@clerk/eslint-plugin`'s `require-auth-protection` rule fails lint for any
-  admin file (everything except `app/sign-in/**`) or web `app/account/**` file
-  that forgets.
+  page, layout and route (`await auth.protect()`), enforced by
+  `@clerk/eslint-plugin`'s `require-auth-protection` lint rule for all of
+  admin except `app/sign-in/**` and for web `app/account/**`.
+- Admin sign-up is blocked by **Clerk's Invite-only access mode**; the missing
+  `/sign-up` route only hides the UI
+  ([who enforces what](docs/authentication.md#4-admin-invite-only-who-enforces-what)).
 - Signed in to admin ≠ authorized. Roles and permissions arrive in Phase 3.
+
+Full design and rationale: [`docs/authentication.md`](docs/authentication.md).
 
 ### One-time Clerk setup (project owner)
 
 1. In the [Clerk Dashboard](https://dashboard.clerk.com) create **two separate
-   applications**: e.g. "Church Platform" (public) and "Church Platform Admin"
+   applications**, e.g. "Church Platform" (public) and "Church Platform Admin"
    (privileged). Never reuse one for both.
-2. **Privileged app:** set _User & authentication → Access mode_
+2. **Privileged application:** set _User & authentication → Access mode_
    (`https://dashboard.clerk.com/~/user-authentication/access-mode`) to
-   **Invite-only** (API value `restricted`), so nobody can self-register. Create admin test
-   users in the dashboard (_Users → Create user_) or invite them; use real
-   addresses you control and strong, unique passwords. Consider enabling MFA
-   for this instance.
-3. For each app, from _API keys_ copy:
-   - Publishable key and secret key → that app's `.env.local`
-   - Secret key again and the **Frontend API URL** (the issuer) →
-     `CLERK_PUBLIC_*` or `CLERK_ADMIN_*` in `apps/api/.env`
-   - Optionally the PEM **JWT public key** → `CLERK_<X>_JWT_KEY`
-4. Keep the authorized parties matched to the real origins (`http://localhost:3000`
-   for web, `http://localhost:3001` for admin; production domains later).
+   **Invite-only**. Invite admin test users (or _Users → Create user_) with
+   addresses you control and strong, unique passwords; consider requiring MFA.
+3. Copy each application's publishable key, secret key and Frontend API URL
+   into the files listed in the
+   [credentials map](docs/authentication.md#3-credentials-which-clerk-application-supplies-what).
+   Leave `CLERK_*_JWT_KEY` blank unless you need networkless verification.
+4. Keep the authorized parties matched to the real origins
+   (`http://localhost:3000` web, `http://localhost:3001` admin locally).
+5. `pnpm db:deploy` (creates the rate-limit table), then `pnpm dev`, then run
+   the [manual verification checklist](docs/authentication.md#6-manual-verification-checklist-requires-real-credentials).
 
-### Manual verification (requires real Clerk keys)
+## Rate limiting
 
-Run `pnpm dev`, then:
+Layered, in the API (`apps/api/src/http/rate-limit/`):
 
-1. `http://localhost:3000` loads signed out; sign up at `/sign-up`; `/account`
-   shows "Verified by the API: public identity user_…" for both the server and
-   the browser check; sign out works.
-2. `http://localhost:3001` redirects to `/sign-in`, which offers no sign-up
-   link; sign in with a dashboard-created user; the page shows a verified
-   **privileged** identity.
-3. Cross-domain: copy a web session token (browser devtools, `await
-window.Clerk.session.getToken()`) and call
-   `curl -H "Authorization: Bearer <token>" http://localhost:4000/v1/admin/identity`:
-   expect `401`. The reverse (admin token on `/v1/public/identity`) is also `401`.
-4. Wait > 60 s and reuse an old token: expect `401` (session tokens are short-lived).
+- **Per IP:** a global baseline (600/min) on everything but `/health`; route
+  families `/v1/public` (300/min) and the stricter `/v1/admin` (120/min).
+- **Failed authentication per IP:** public 30 and admin 10 per 15 min. Only
+  `401`s count; once exceeded the IP is blocked for the window.
+- **Per verified identity (`issuer + subject`):** public 60/min, admin
+  30/min, so one user or administrator cannot use up another's quota, even
+  behind the same Next.js server IP.
+- **Counters live in PostgreSQL** (`rate_limit_buckets`, hashed keys) and are
+  shared by every API instance. `memory` is for development only. If the
+  store fails, public routes fall back to per-process limits and **admin
+  routes fail closed (`503`)**.
+- **Forwarded headers are ignored** unless `TRUST_PROXY` describes the real
+  proxy topology. Server-side Next.js calls arrive from the frontend server's
+  IP; see [client IP and proxies](docs/authentication.md#client-ip-and-proxies).
 
 ### Tests
 
-`pnpm test` runs the API suite (`node:test`). It uses **locally generated RSA
-keys and a local stand-in for Clerk's JWKS endpoint**, with Clerk's real
-`verifyToken`. No test contacts Clerk; the manual steps above cover that.
+`pnpm test` runs the API suite (`node:test`, loads `apps/api/.env`):
+
+- **Auth tests** use locally generated RSA keys (2048 and 3072-bit) and a
+  local stand-in for Clerk's JWKS endpoint, with Clerk's real `verifyToken`.
+- **Rate-limit store tests** run against the real local PostgreSQL. They are
+  skipped if `DATABASE_URL` is unset.
+- **No test contacts Clerk.** Real-Clerk behaviour is covered only by the
+  manual checklist.
 
 ## Conventions
 
@@ -240,7 +267,8 @@ keys and a local stand-in for Clerk's JWKS endpoint**, with Clerk's real
 ## Roadmap
 
 1. Infrastructure foundation (done)
-2. Authentication: two Clerk instances, verified independently by the API (done)
+2. Authentication: two Clerk instances, verified independently by the API, plus
+   rate limiting (implemented; awaiting real-Clerk verification)
 3. Internal identities, roles/permissions, platform-owner bootstrap, audit log
 4. Product foundation: layouts, design system, sermons
 5. Community modules: comments, announcements, reading plans, bookmarks

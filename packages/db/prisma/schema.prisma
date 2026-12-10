@@ -32,3 +32,18 @@ model ConnectivityProbe {
 
   @@map("connectivity_probes")
 }
+
+/// Shared fixed-window counters for API rate limiting, so every API instance
+/// enforces the same limits. Infrastructure only: no user data. `key` is a
+/// SHA-256 hex digest of "<limiter>:<client key>" (IP addresses and identity
+/// subjects are never stored in clear). A natural key is used instead of the
+/// UUIDv7 convention because every access is an upsert by key.
+/// Expired rows are deleted periodically by the API.
+model RateLimitBucket {
+  key     String   @id @db.Char(64)
+  hits    Int
+  resetAt DateTime @map("reset_at") @db.Timestamptz(6)
+
+  @@index([resetAt])
+  @@map("rate_limit_buckets")
+}

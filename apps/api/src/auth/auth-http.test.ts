@@ -12,6 +12,8 @@ import type { DatabaseClient } from "@repo/db";
 import type { ApiErrorResponse, IdentityResponse } from "@repo/types";
 import { createApp } from "../app.js";
 import { createLogger } from "../infrastructure/logger.js";
+import { generousRateLimits } from "../test-support/app-fixtures.js";
+import { memoryStoreFactory } from "../http/rate-limit/limiters.js";
 import {
   createFakeClerkInstance,
   mintToken,
@@ -71,6 +73,9 @@ before(async () => {
   const app = createApp({
     logger,
     db: unusedDb,
+    trustProxy: false,
+    rateLimits: generousRateLimits,
+    rateLimitStore: memoryStoreFactory,
     corsAllowedOrigins: [WEB, ADMIN],
     publicVerifier: createClerkSessionVerifier({
       domain: "public",
@@ -93,6 +98,9 @@ before(async () => {
   const unavailableApp = createApp({
     logger,
     db: unusedDb,
+    trustProxy: false,
+    rateLimits: generousRateLimits,
+    rateLimitStore: memoryStoreFactory,
     corsAllowedOrigins: [],
     publicVerifier: createClerkSessionVerifier({
       domain: "public",

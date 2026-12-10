@@ -1,6 +1,16 @@
 import { verifyToken } from "@clerk/backend";
 import { TokenVerificationError } from "@clerk/backend/errors";
 import type { AuthenticatedIdentity, IdentityDomain } from "./identity.js";
+import {
+  createSigningKeyStore,
+  type SigningKeyStoreOptions,
+} from "./signing-key-store.js";
+import { TokenRejectedError } from "./token-errors.js";
+
+export {
+  TokenRejectedError,
+  type VerificationFailureKind,
+} from "./token-errors.js";
 
 /** Trust configuration for exactly one Clerk instance. */
 export interface ClerkInstanceConfig {
@@ -18,25 +28,13 @@ export interface ClerkInstanceConfig {
    * default. Not configurable through the environment.
    */
   apiUrl?: string;
-}
-
-/**
- * Why verification failed. `unavailable` means the verifier could not reach
- * or use Clerk's signing keys (an operational problem, not a bad token).
- */
-export type VerificationFailureKind = "invalid" | "unavailable";
-
-export class TokenRejectedError extends Error {
-  readonly kind: VerificationFailureKind;
-  /** Machine-readable reason for logs. Never contains the token. */
-  readonly reason: string;
-
-  constructor(kind: VerificationFailureKind, reason: string) {
-    super(`Token rejected: ${reason}`);
-    this.name = "TokenRejectedError";
-    this.kind = kind;
-    this.reason = reason;
-  }
+  /** Tests only: signing-key cache tuning (cooldown, freshness, clock). */
+  keyStore?: Omit<
+    SigningKeyStoreOptions,
+    "domain" | "secretKey" | "apiUrl" | "onRefresh"
+  >;
+  /** Called after every signing-key fetch attempt (for logging). */
+  onKeyRefresh?: SigningKeyStoreOptions["onRefresh"];
 }
 
 export interface ClerkSessionVerifier {
@@ -52,28 +50,34 @@ export interface ClerkSessionVerifier {
  */
 const CLERK_SESSION_TOKEN_CATEGORY = "cl_B7d4PD111AAA";
 
-function readHeaderCategory(token: string): unknown {
-  // Only called AFTER the signature has been verified.
+/** Clerk session tokens are RS256 (2048- and 3072-bit keys). Nothing else is accepted. */
+const EXPECTED_ALGORITHM = "RS256";
+/** Clerk session tokens must fit in a cookie (~4 KB); anything far larger is rejected unparsed. */
+const MAX_TOKEN_LENGTH = 8192;
+const KID_PATTERN = /^[A-Za-z0-9._-]{1,128}$/;
+
+/**
+ * Reads the JWT header WITHOUT trusting it: it is used only to pick which of
+ * this instance's keys to try and to refuse unexpected algorithms early. The
+ * signature check that follows is what establishes trust.
+ */
+function readUnverifiedHeader(
+  token: string,
+): Record<string, unknown> | undefined {
   const [encodedHeader = ""] = token.split(".");
   try {
     const header: unknown = JSON.parse(
       Buffer.from(encodedHeader, "base64url").toString("utf8"),
     );
-    return typeof header === "object" && header !== null && "cat" in header
-      ? header.cat
+    return typeof header === "object" &&
+      header !== null &&
+      !Array.isArray(header)
+      ? (header as Record<string, unknown>)
       : undefined;
   } catch {
     return undefined;
   }
 }
-
-/** Reasons that indicate the verifier, not the token, is at fault. */
-const UNAVAILABLE_REASONS = new Set<string>([
-  "jwk-remote-failed-to-load",
-  "jwk-remote-invalid",
-  "jwk-failed-to-resolve",
-  "secret-key-invalid",
-]);
 
 function isNumberPair(value: unknown): value is [number, number] {
   return (
@@ -93,9 +97,10 @@ function isNumberPair(value: unknown): value is [number, number] {
  *      with its own secret key) are trusted;
  *   2. issuer: `iss` must equal this instance's Frontend API URL;
  *   3. authorized party: `azp` must be one of this domain's frontend origins.
- * Clerk's verifyToken also enforces `exp`, `nbf`, `iat` (with clock skew),
- * `sub`, the JWT header type and the signing algorithm, and rejects non-session
- * tokens (OAuth, M2M).
+ * The algorithm must be RS256. Clerk's verifyToken also enforces `exp`, `nbf`,
+ * `iat` (with clock skew), `sub` and the JWT header type; this module then
+ * requires the session-token category, an active (not pending) session and a
+ * session ID, and refuses impersonation on the privileged domain.
  */
 export function createClerkSessionVerifier(
   config: ClerkInstanceConfig,
@@ -114,35 +119,73 @@ export function createClerkSessionVerifier(
     );
   }
 
-  const options: Parameters<typeof verifyToken>[1] = {
-    issuer: config.issuer,
-    authorizedParties: [...config.authorizedParties],
-    ...(config.jwtKey === undefined ? {} : { jwtKey: config.jwtKey }),
-    ...(config.secretKey === undefined ? {} : { secretKey: config.secretKey }),
-    ...(config.apiUrl === undefined ? {} : { apiUrl: config.apiUrl }),
-  };
+  const authorizedParties = [...config.authorizedParties];
+  const pinnedKey = config.jwtKey;
+  // Without a pinned PEM key, keys come from this instance's own bounded
+  // store. Clerk's verifyToken is then always given exactly one PEM key and
+  // never fetches anything itself.
+  const keyStore =
+    pinnedKey === undefined && config.secretKey !== undefined
+      ? createSigningKeyStore({
+          ...config.keyStore,
+          domain: config.domain,
+          secretKey: config.secretKey,
+          ...(config.apiUrl === undefined ? {} : { apiUrl: config.apiUrl }),
+          ...(config.onKeyRefresh === undefined
+            ? {}
+            : { onRefresh: config.onKeyRefresh }),
+        })
+      : undefined;
 
   return {
     domain: config.domain,
 
     async verify(token: string): Promise<AuthenticatedIdentity> {
-      let claims: Awaited<ReturnType<typeof verifyToken>>;
-      try {
-        // The public verifyToken throws TokenVerificationError on failure.
-        claims = await verifyToken(token, options);
-      } catch (error) {
-        if (error instanceof TokenVerificationError) {
-          throw new TokenRejectedError(
-            UNAVAILABLE_REASONS.has(error.reason) ? "unavailable" : "invalid",
-            error.reason,
-          );
-        }
-        // Anything else (e.g. a network failure fetching the JWKS) is an
-        // operational fault. Still rejected, but reported as unavailable.
-        throw new TokenRejectedError("unavailable", "verification-error");
+      if (token.length > MAX_TOKEN_LENGTH) {
+        throw new TokenRejectedError("invalid", "token-too-large");
+      }
+      const header = readUnverifiedHeader(token);
+      if (header === undefined) {
+        throw new TokenRejectedError("invalid", "token-invalid");
+      }
+      if (header["alg"] !== EXPECTED_ALGORITHM) {
+        throw new TokenRejectedError("invalid", "token-invalid-algorithm");
       }
 
-      if (readHeaderCategory(token) !== CLERK_SESSION_TOKEN_CATEGORY) {
+      let jwtKey: string;
+      if (pinnedKey !== undefined) {
+        jwtKey = pinnedKey;
+      } else {
+        const kid = header["kid"];
+        if (typeof kid !== "string" || !KID_PATTERN.test(kid)) {
+          throw new TokenRejectedError("invalid", "token-invalid-kid");
+        }
+        if (keyStore === undefined) {
+          throw new TokenRejectedError("unavailable", "no-verification-key");
+        }
+        jwtKey = await keyStore.getKey(kid);
+      }
+
+      let claims: Awaited<ReturnType<typeof verifyToken>>;
+      try {
+        // Signature (with this instance's key only), exp/nbf/iat with 5 s
+        // skew, iss, azp, header typ and algorithm. Throws on failure.
+        claims = await verifyToken(token, {
+          jwtKey,
+          issuer: config.issuer,
+          authorizedParties,
+        });
+      } catch (error) {
+        if (error instanceof TokenVerificationError) {
+          throw new TokenRejectedError("invalid", error.reason);
+        }
+        // No network is involved here, so any other failure is unexpected;
+        // it is still a rejection, never a pass.
+        throw new TokenRejectedError("invalid", "token-verification-failed");
+      }
+
+      // From here on the header is covered by the verified signature.
+      if (header["cat"] !== CLERK_SESSION_TOKEN_CATEGORY) {
         throw new TokenRejectedError("invalid", "not-a-session-token");
       }
 

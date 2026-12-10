@@ -11,6 +11,11 @@ import {
   notFoundHandler,
 } from "./http/middleware/error-handler.js";
 import { createHealthRouter } from "./http/routes/health.js";
+import {
+  createRateLimiters,
+  type RateLimitSettings,
+  type RateLimitStoreFactory,
+} from "./http/rate-limit/limiters.js";
 import { createIdentityRouter } from "./http/routes/identity.js";
 
 export interface AppDependencies {
@@ -22,6 +27,14 @@ export interface AppDependencies {
   privilegedVerifier: ClerkSessionVerifier;
   /** Exact browser origins allowed to call the API. Empty: no CORS headers. */
   corsAllowedOrigins: readonly string[];
+  /**
+   * Express "trust proxy" (from TRUST_PROXY). `false`: client IP is the TCP
+   * peer and forwarded headers are ignored.
+   */
+  trustProxy: false | number | string[];
+  rateLimits: RateLimitSettings;
+  /** Counter store per limiter: Postgres in production, memory in tests. */
+  rateLimitStore: RateLimitStoreFactory;
 }
 
 /**
@@ -35,10 +48,15 @@ export function createApp({
   publicVerifier,
   privilegedVerifier,
   corsAllowedOrigins,
+  trustProxy,
+  rateLimits,
+  rateLimitStore,
 }: AppDependencies): Express {
   const app = express();
 
   app.disable("x-powered-by");
+  app.set("trust proxy", trustProxy);
+  const limiters = createRateLimiters(rateLimits, rateLimitStore, logger);
 
   app.use(
     pinoHttp({
@@ -78,14 +96,34 @@ export function createApp({
   }
 
   app.use(helmet());
-  app.use(express.json({ limit: "100kb" }));
 
+  // Health probes come from orchestrators and are cheap; never rate limited.
   app.use("/health", createHealthRouter({ db }));
+
+  // Baseline per-IP limit for everything else, before any body parsing.
+  app.use(limiters.global);
+  app.use(express.json({ limit: "100kb" }));
 
   // Each identity domain is mounted with the verifier of exactly one Clerk
   // instance. The URL prefix (server-defined) selects the trusted instance.
-  app.use("/v1/public", createIdentityRouter(publicVerifier, "public"));
-  app.use("/v1/admin", createIdentityRouter(privilegedVerifier, "privileged"));
+  // Privileged routes get stricter limits and fail closed if the shared
+  // limit store is down.
+  app.use(
+    "/v1/public",
+    limiters.publicRoutes,
+    createIdentityRouter(publicVerifier, "public", {
+      beforeAuthentication: [limiters.publicAuthFailures],
+      afterAuthentication: [limiters.publicIdentity],
+    }),
+  );
+  app.use(
+    "/v1/admin",
+    limiters.adminRoutes,
+    createIdentityRouter(privilegedVerifier, "privileged", {
+      beforeAuthentication: [limiters.adminAuthFailures],
+      afterAuthentication: [limiters.adminIdentity],
+    }),
+  );
 
   app.use(notFoundHandler);
   app.use(errorHandler);

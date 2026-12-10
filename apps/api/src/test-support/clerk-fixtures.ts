@@ -27,9 +27,12 @@ export interface FakeClerkInstance {
   publicJwk: Record<string, unknown>;
 }
 
-export function createFakeClerkInstance(name: string): FakeClerkInstance {
+export function createFakeClerkInstance(
+  name: string,
+  options: { modulusLength?: 2048 | 3072 } = {},
+): FakeClerkInstance {
   const { publicKey, privateKey } = generateKeyPairSync("rsa", {
-    modulusLength: 2048,
+    modulusLength: options.modulusLength ?? 2048,
   });
   const kid = `ins_test_${name}_${randomBytes(4).toString("hex")}`;
   return {
@@ -45,6 +48,17 @@ export function createFakeClerkInstance(name: string): FakeClerkInstance {
       use: "sig",
     },
   };
+}
+
+/**
+ * A new signing key for the SAME instance (same issuer and secret key), as
+ * after a key rotation in the Clerk dashboard.
+ */
+export function rotateFakeClerkKey(
+  instance: FakeClerkInstance,
+): FakeClerkInstance {
+  const next = createFakeClerkInstance("rotated");
+  return { ...next, issuer: instance.issuer, secretKey: instance.secretKey };
 }
 
 const b64url = (value: string | Buffer) =>
@@ -109,36 +123,75 @@ export function mintToken(
 
 /**
  * Minimal stand-in for Clerk's Backend API JWKS endpoint (`GET /v1/jwks`).
- * Like Clerk, it returns ONLY the keys of the instance that owns the presented
- * secret key, and 401 for unknown keys.
+ * Like Clerk, it returns ONLY the keys published for the instance that owns
+ * the presented secret key, and 401 for unknown secret keys.
  */
+export interface FakeClerkBackendApi {
+  url: string;
+  /** Total JWKS requests, or those made with one instance's secret key. */
+  requests: (secretKey?: string) => number;
+  /** Adds a key to the JWKS of the instance sharing `key.secretKey`. */
+  publish: (key: FakeClerkInstance) => void;
+  /** Simulates an outage: every request answers 503. */
+  setFailing: (failing: boolean) => void;
+  /** Delays every response (to hold requests in flight). */
+  setDelayMs: (ms: number) => void;
+  close: () => Promise<void>;
+}
+
 export async function startFakeClerkBackendApi(
   instances: FakeClerkInstance[],
-): Promise<{
-  url: string;
-  requests: () => number;
-  close: () => Promise<void>;
-}> {
-  let count = 0;
+): Promise<FakeClerkBackendApi> {
+  const published = new Map<string, Record<string, unknown>[]>();
+  const publish = (key: FakeClerkInstance) => {
+    published.set(key.secretKey, [
+      ...(published.get(key.secretKey) ?? []),
+      key.publicJwk,
+    ]);
+  };
+  instances.forEach(publish);
+  const counts = new Map<string, number>();
+  let total = 0;
+  let failing = false;
+  let delayMs = 0;
+
   const server: Server = createServer((req, res) => {
-    count += 1;
-    const secret = req.headers.authorization?.replace(/^Bearer /, "");
-    const owner = instances.find((instance) => instance.secretKey === secret);
-    if (req.url !== "/v1/jwks" || owner === undefined) {
-      res.writeHead(401, { "content-type": "application/json" });
-      res.end(JSON.stringify({ errors: [{ code: "authentication_invalid" }] }));
-      return;
-    }
-    res.writeHead(200, { "content-type": "application/json" });
-    res.end(JSON.stringify({ keys: [owner.publicJwk] }));
+    total += 1;
+    const secret = req.headers.authorization?.replace(/^Bearer /, "") ?? "";
+    counts.set(secret, (counts.get(secret) ?? 0) + 1);
+    const respond = () => {
+      const keys = published.get(secret);
+      if (failing) {
+        res.writeHead(503).end();
+      } else if (req.url !== "/v1/jwks" || keys === undefined) {
+        res.writeHead(401, { "content-type": "application/json" });
+        res.end(
+          JSON.stringify({ errors: [{ code: "authentication_invalid" }] }),
+        );
+      } else {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify({ keys }));
+      }
+    };
+    if (delayMs > 0) setTimeout(respond, delayMs);
+    else respond();
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address() as AddressInfo;
   return {
     url: `http://127.0.0.1:${port}`,
-    requests: () => count,
+    requests: (secretKey) =>
+      secretKey === undefined ? total : (counts.get(secretKey) ?? 0),
+    publish,
+    setFailing: (value) => {
+      failing = value;
+    },
+    setDelayMs: (ms) => {
+      delayMs = ms;
+    },
     close: () =>
       new Promise<void>((resolve, reject) => {
+        server.closeAllConnections();
         server.close((error) => (error ? reject(error) : resolve()));
       }),
   };

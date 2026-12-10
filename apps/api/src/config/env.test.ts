@@ -128,3 +128,67 @@ describe("environment validation", () => {
     assert.doesNotMatch(message, /doNotLeak|PUBLICsecret|ADMINsecret/);
   });
 });
+
+describe("rate-limit and proxy configuration", () => {
+  it("defaults: shared Postgres store, forwarded headers not trusted, admin stricter than public", () => {
+    const env = loadEnv(complete);
+    assert.equal(env.RATE_LIMIT_STORE, "postgres");
+    assert.equal(env.TRUST_PROXY, false);
+    assert.ok(
+      env.RATE_LIMIT_ADMIN_PER_MINUTE < env.RATE_LIMIT_PUBLIC_PER_MINUTE,
+    );
+    assert.ok(
+      env.RATE_LIMIT_ADMIN_AUTH_FAILURES_PER_15_MINUTES <
+        env.RATE_LIMIT_PUBLIC_AUTH_FAILURES_PER_15_MINUTES,
+    );
+    assert.ok(
+      env.RATE_LIMIT_ADMIN_IDENTITY_PER_MINUTE <
+        env.RATE_LIMIT_PUBLIC_IDENTITY_PER_MINUTE,
+    );
+  });
+
+  it("refuses TRUST_PROXY=true and malformed values; accepts hop counts and proxy lists", () => {
+    assert.match(errorOf({ ...complete, TRUST_PROXY: "true" }), /TRUST_PROXY/);
+    assert.match(errorOf({ ...complete, TRUST_PROXY: "*" }), /TRUST_PROXY/);
+    assert.match(errorOf({ ...complete, TRUST_PROXY: "99" }), /TRUST_PROXY/);
+    assert.equal(loadEnv({ ...complete, TRUST_PROXY: "1" }).TRUST_PROXY, 1);
+    assert.deepEqual(
+      loadEnv({ ...complete, TRUST_PROXY: "loopback, 10.0.0.0/8" }).TRUST_PROXY,
+      ["loopback", "10.0.0.0/8"],
+    );
+  });
+
+  it("requires the shared store in production", () => {
+    assert.match(
+      errorOf({
+        ...complete,
+        NODE_ENV: "production",
+        RATE_LIMIT_STORE: "memory",
+      }),
+      /RATE_LIMIT_STORE/,
+    );
+    assert.equal(
+      loadEnv({
+        ...complete,
+        NODE_ENV: "development",
+        RATE_LIMIT_STORE: "memory",
+      }).RATE_LIMIT_STORE,
+      "memory",
+    );
+  });
+
+  it("refuses privileged limits looser than public ones", () => {
+    assert.match(
+      errorOf({
+        ...complete,
+        RATE_LIMIT_ADMIN_PER_MINUTE: "500",
+        RATE_LIMIT_PUBLIC_PER_MINUTE: "100",
+      }),
+      /RATE_LIMIT_ADMIN_PER_MINUTE/,
+    );
+    assert.match(
+      errorOf({ ...complete, RATE_LIMIT_GLOBAL_PER_MINUTE: "0" }),
+      /RATE_LIMIT_GLOBAL_PER_MINUTE/,
+    );
+  });
+});
