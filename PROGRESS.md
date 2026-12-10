@@ -32,7 +32,7 @@ Phase 2 is not complete until every item of the manual checklist
 - `35ae337` chore: establish monorepo infrastructure foundation
 - `2e6ad17` docs: add project guidance and development tracking
 - `ed5223a` feat(auth): integrate dual Clerk authentication
-- Hardening commit: see "Session handoff" below.
+- `fdb4d32` feat(security): harden authentication and add API rate limiting
 - `apps/admin/.env.example` has two blank lines added by the owner. That change is
   uncommitted and deliberately left alone; no keys are in it.
 
@@ -170,7 +170,7 @@ store tests were then given wider timing margins, and all later runs pass.
 
 ## Session handoff
 
-- **Latest implementation commit:** (hash recorded in the next commit) feat(security): harden
+- **Latest implementation commit:** `fdb4d32` feat(security): harden
   authentication and add API rate limiting.
 - **Local state:** `apps/web/.env.local`, `apps/admin/.env.local` and the `CLERK_*`
   entries in `apps/api/.env` exist with blank values. The owner fills them;
