@@ -3,7 +3,12 @@ import { createApp } from "./app.js";
 import { createClerkSessionVerifier } from "./auth/clerk-verifier.js";
 import { loadEnv } from "./config/env.js";
 import { createLogger } from "./infrastructure/logger.js";
+import {
+  createPrivilegedClerkApi,
+  privilegedClerkConfig,
+} from "./clerk/privileged-clerk-api.js";
 import { createClerkIdentitySync } from "./identity-sync/clerk-identity-sync.js";
+import { createInvitationService } from "./invitations/invitations.js";
 
 function requireValue(value: string | undefined): string {
   if (value === undefined) {
@@ -97,6 +102,19 @@ async function main(): Promise<void> {
     }
   }
 
+  const invitations =
+    env.CLERK_ADMIN_SECRET_KEY === undefined
+      ? undefined
+      : createInvitationService({
+          db,
+          clerk: createPrivilegedClerkApi(
+            privilegedClerkConfig(env.CLERK_ADMIN_SECRET_KEY),
+          ),
+          adminAppOrigin: env.ADMIN_APP_ORIGIN,
+          adminIssuer: requireValue(env.CLERK_ADMIN_ISSUER),
+          logger,
+        });
+
   const app = createApp({
     logger,
     db,
@@ -105,6 +123,13 @@ async function main(): Promise<void> {
     corsAllowedOrigins: env.CORS_ALLOWED_ORIGINS,
     trustProxy: env.TRUST_PROXY,
     identitySync: createClerkIdentitySync(db),
+    // Invitation services have no HTTP routes yet (Phase 3B adds permission
+    // checks); only the webhook path uses them to confirm acceptances.
+    ...(invitations === undefined
+      ? {}
+      : {
+          confirmInvitation: (id: string) => invitations.confirmAcceptance(id),
+        }),
     webhooks: {
       public: {
         issuer: requireValue(env.CLERK_PUBLIC_ISSUER),

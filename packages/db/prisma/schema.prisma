@@ -6,8 +6,8 @@
 //   - Primary keys are UUIDv7 stored as native `uuid`.
 //   - Timestamps use `timestamptz`.
 //
-// Domain models (roles, sermons, ...) are intentionally absent:
-// they will be designed in later phases.
+// Roles, permissions and content models are intentionally absent: they are
+// designed in later phases (roles/permissions: Phase 3B).
 
 generator client {
   provider               = "prisma-client"
@@ -66,8 +66,8 @@ enum WebhookEventOutcome {
 /// never by the Clerk user ID alone; accounts in the public and privileged
 /// applications are never merged (not even by matching email).
 ///
-/// This is NOT an internal user: it carries no roles or permissions
-/// (Phase 3). Rows are never hard-deleted: a deleted Clerk user keeps its row
+/// Each identity belongs to exactly one internal User (created with it, never
+/// linked by email). Rows are never hard-deleted: a deleted Clerk user keeps its row
 /// as a tombstone (deletedAt set, profile fields cleared) so references and
 /// history stay valid and late events cannot recreate it.
 model ExternalIdentity {
@@ -92,6 +92,12 @@ model ExternalIdentity {
   lastEventAt       DateTime               @map("last_event_at") @db.Timestamptz(6)
   createdAt         DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt         DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
+  /// The internal principal this identity authenticates. One identity per
+  /// user: there is no account linking (an explicit operation if ever added).
+  userId            String                 @unique @map("user_id") @db.Uuid
+  user              User                   @relation(fields: [userId], references: [id], onDelete: Restrict)
+  /// Invitations whose acceptance this identity has claimed.
+  invitationClaims  Invitation[]
 
   @@unique([issuer, subject])
   @@index([domain])
@@ -116,4 +122,166 @@ model ClerkWebhookEvent {
 
   @@unique([domain, svixId])
   @@map("clerk_webhook_events")
+}
+
+enum UserStatus {
+  ACTIVE
+  /// Kept for history and content attribution; never deleted.
+  DEACTIVATED
+
+  @@map("user_status")
+}
+
+/// Internal principal, independent of Clerk. Content and appointments
+/// reference users, never Clerk IDs. Created by webhook synchronisation
+/// together with its external identity; a public member and a privileged
+/// account are always two different users.
+model User {
+  id                  String              @id @default(uuid(7)) @db.Uuid
+  /// Copied from the identity: users never move between domains.
+  domain              IdentityDomain
+  /// Synchronised from Clerk. Kept after the Clerk account is deleted so
+  /// historical content stays attributed.
+  firstName           String?             @map("first_name")
+  lastName            String?             @map("last_name")
+  /// Application-owned; never written from Clerk.
+  displayName         String?             @map("display_name")
+  status              UserStatus          @default(ACTIVE)
+  deactivatedAt       DateTime?           @map("deactivated_at") @db.Timestamptz(6)
+  createdAt           DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+  externalIdentity    ExternalIdentity?
+  pastorAppointments  PastorAppointment[]
+  acceptedInvitations Invitation[]
+
+  @@index([domain])
+  @@map("users")
+}
+
+enum InvitationPurpose {
+  PASTOR
+  CONTRIBUTOR
+
+  @@map("invitation_purpose")
+}
+
+enum InvitationStatus {
+  /// Recorded locally; the Clerk invitation may or may not exist yet.
+  SENDING
+  /// Created at Clerk; awaiting acceptance.
+  PENDING
+  ACCEPTED
+  EXPIRED
+  REVOKED
+  FAILED
+
+  @@map("invitation_status")
+}
+
+enum InvitationFailureReason {
+  /// The address already has a privileged account (appoint it directly).
+  ACCOUNT_EXISTS
+  /// Clerk refused to create the invitation.
+  CLERK_REJECTED
+  /// Clerk could not be reached before anything was sent.
+  CLERK_UNAVAILABLE
+  /// Reconciliation found no Clerk invitation for a SENDING record.
+  NOT_CREATED_AT_CLERK
+  /// The accepting account does not match the invitation.
+  CORRELATION_MISMATCH
+
+  @@map("invitation_failure_reason")
+}
+
+/// Backend-owned invitation into the PRIVILEGED Clerk application. The row,
+/// not Clerk metadata, decides what an accepted invitation means. Clerk
+/// carries only this row's id (public metadata `invitationRef`) as an opaque
+/// lookup reference.
+model Invitation {
+  id                String                   @id @default(uuid(7)) @db.Uuid
+  purpose           InvitationPurpose
+  /// Normalised (trimmed, lower-case). Never used to link accounts.
+  email             String
+  status            InvitationStatus         @default(SENDING)
+  /// Set only while SENDING or PENDING ("PASTOR", or "CONTRIBUTOR:<email>");
+  /// UNIQUE, so at most one outstanding invitation per key.
+  outstandingKey    String?                  @unique @map("outstanding_key")
+  clerkInvitationId String?                  @unique @map("clerk_invitation_id")
+  expiresAt         DateTime?                @map("expires_at") @db.Timestamptz(6)
+  /// Privileged identity whose synced profile carried this invitation's ref.
+  claimedIdentityId String?                  @map("claimed_identity_id") @db.Uuid
+  claimedIdentity   ExternalIdentity?        @relation(fields: [claimedIdentityId], references: [id], onDelete: Restrict)
+  claimedAt         DateTime?                @map("claimed_at") @db.Timestamptz(6)
+  acceptedUserId    String?                  @map("accepted_user_id") @db.Uuid
+  acceptedUser      User?                    @relation(fields: [acceptedUserId], references: [id], onDelete: Restrict)
+  acceptedAt        DateTime?                @map("accepted_at") @db.Timestamptz(6)
+  revokedAt         DateTime?                @map("revoked_at") @db.Timestamptz(6)
+  failureReason     InvitationFailureReason? @map("failure_reason")
+  createdAt         DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(6)
+  appointment       PastorAppointment?
+
+  @@index([status])
+  @@map("invitations")
+}
+
+enum PastorAppointmentStatus {
+  /// Awaiting the invited person's acceptance. Not a Pastor.
+  PENDING
+  ACTIVE
+  /// Was active; kept as history.
+  ENDED
+  /// Never became active.
+  CANCELLED
+
+  @@map("pastor_appointment_status")
+}
+
+/// Occupancy marker. UNIQUE column: at most one ACTIVE and one PENDING
+/// appointment can exist, enforced by PostgreSQL.
+enum PastorOfficeSlot {
+  ACTIVE
+  PENDING
+
+  @@map("pastor_office_slot")
+}
+
+enum PastorAppointmentEndReason {
+  REPLACED
+  ENDED_BY_ADMINISTRATOR
+  IDENTITY_DELETED
+  INVITATION_REVOKED
+  INVITATION_EXPIRED
+  INVITATION_FAILED
+  /// Accepted, but a different Pastor was active and not the one replaced.
+  CONFLICTING_ACTIVE_PASTOR
+
+  @@map("pastor_appointment_end_reason")
+}
+
+/// The Pastor office over time. Rows are never deleted. A CHECK constraint
+/// (migration SQL) ties `officeSlot` to `status` and requires a user for
+/// ACTIVE/ENDED appointments.
+model PastorAppointment {
+  id                    String                      @id @default(uuid(7)) @db.Uuid
+  status                PastorAppointmentStatus
+  officeSlot            PastorOfficeSlot?           @unique @map("office_slot")
+  /// Null only while PENDING (or CANCELLED) for an invitee with no account.
+  userId                String?                     @map("user_id") @db.Uuid
+  user                  User?                       @relation(fields: [userId], references: [id], onDelete: Restrict)
+  invitationId          String?                     @unique @map("invitation_id") @db.Uuid
+  invitation            Invitation?                 @relation(fields: [invitationId], references: [id], onDelete: Restrict)
+  /// The ACTIVE appointment this one was explicitly created to replace.
+  replacesAppointmentId String?                     @map("replaces_appointment_id") @db.Uuid
+  replacesAppointment   PastorAppointment?          @relation("PastorSuccession", fields: [replacesAppointmentId], references: [id], onDelete: Restrict)
+  replacedBy            PastorAppointment[]         @relation("PastorSuccession")
+  activatedAt           DateTime?                   @map("activated_at") @db.Timestamptz(6)
+  endedAt               DateTime?                   @map("ended_at") @db.Timestamptz(6)
+  endReason             PastorAppointmentEndReason? @map("end_reason")
+  createdAt             DateTime                    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime                    @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([userId])
+  @@index([status])
+  @@map("pastor_appointments")
 }

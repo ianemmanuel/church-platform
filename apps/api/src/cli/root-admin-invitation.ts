@@ -4,26 +4,23 @@
  * endpoint for this.
  *
  * The invitation only lets that person create an account in the privileged
- * Clerk application. It grants NO internal authority: there is no role
- * system yet (Phase 3), nothing is written to Clerk metadata, and nothing is
- * linked by email. Platform ownership will be granted in Phase 3 by an
- * explicit, server-side step bound to the account's (issuer, subject).
+ * Clerk application. It grants NO internal authority: nothing is written to
+ * Clerk metadata and nothing is linked by email. SUPER_ADMIN is granted in
+ * Phase 3B by an explicit terminal step bound to the account's
+ * (issuer, subject).
  */
-import { createClerkClient } from "@clerk/backend";
 import { isClerkAPIResponseError } from "@clerk/backend/errors";
-import { z } from "zod";
+import {
+  invitationRedirectUrl,
+  normalizeEmail,
+  privilegedClerkConfig,
+  type PrivilegedClerkApi,
+  type PrivilegedClerkConfig,
+} from "../clerk/privileged-clerk-api.js";
 import { loadEnv } from "../config/env.js";
 
 /** Days the invitation link stays valid (Clerk's default is 30). */
 export const INVITATION_EXPIRES_IN_DAYS = 7;
-
-/** The few Clerk Backend API operations this command needs. */
-export interface PrivilegedClerkApi {
-  countUsers(): Promise<number>;
-  countUsersWithEmail(email: string): Promise<number>;
-  listPendingInvitations(): Promise<{ id: string; emailAddress: string }[]>;
-  createInvitation(email: string): Promise<{ id: string }>;
-}
 
 export interface Terminal {
   ask(question: string): Promise<string>;
@@ -40,23 +37,21 @@ export type InvitationOutcome =
   | "clerk-error"
   | "network-error";
 
-export interface PrivilegedClerkConfig {
-  secretKey: string;
-  /** "test" or "live", from the key prefix (not secret). */
-  mode: "test" | "live";
+export interface RootInvitationConfig extends PrivilegedClerkConfig {
+  /** Origin of apps/admin; invitees return to <origin>/accept-invitation. */
+  adminAppOrigin: string;
 }
 
 /**
- * Reads the privileged application's secret key from the API's validated
- * configuration. Never reads the public application's key.
+ * Reads the privileged application's secret key (and the admin app origin)
+ * from the API's validated configuration. Never reads the public key.
  */
 export function resolvePrivilegedClerkConfig(
   source: NodeJS.ProcessEnv,
-):
-  { ok: true; config: PrivilegedClerkConfig } | { ok: false; problem: string } {
-  let secretKey: string | undefined;
+): { ok: true; config: RootInvitationConfig } | { ok: false; problem: string } {
+  let env: ReturnType<typeof loadEnv>;
   try {
-    secretKey = loadEnv(source).CLERK_ADMIN_SECRET_KEY;
+    env = loadEnv(source);
   } catch (error) {
     // loadEnv messages name variables, never values.
     return {
@@ -64,7 +59,7 @@ export function resolvePrivilegedClerkConfig(
       problem: error instanceof Error ? error.message : "Invalid configuration",
     };
   }
-  if (secretKey === undefined) {
+  if (env.CLERK_ADMIN_SECRET_KEY === undefined) {
     return {
       ok: false,
       problem:
@@ -74,51 +69,14 @@ export function resolvePrivilegedClerkConfig(
   return {
     ok: true,
     config: {
-      secretKey,
-      mode: secretKey.startsWith("sk_live_") ? "live" : "test",
+      ...privilegedClerkConfig(env.CLERK_ADMIN_SECRET_KEY),
+      adminAppOrigin: env.ADMIN_APP_ORIGIN,
     },
   };
 }
 
-/** Binds the Clerk SDK to the privileged application's secret key only. */
-export function createPrivilegedClerkApi(
-  config: PrivilegedClerkConfig,
-  createClient: typeof createClerkClient = createClerkClient,
-): PrivilegedClerkApi {
-  const clerk = createClient({ secretKey: config.secretKey });
-  return {
-    countUsers: () => clerk.users.getCount(),
-    countUsersWithEmail: (email) =>
-      clerk.users.getCount({ emailAddress: [email] }),
-    async listPendingInvitations() {
-      const { data } = await clerk.invitations.getInvitationList({
-        status: "pending",
-        limit: 100,
-      });
-      return data.map(({ id, emailAddress }) => ({ id, emailAddress }));
-    },
-    async createInvitation(email) {
-      const invitation = await clerk.invitations.createInvitation({
-        emailAddress: email,
-        notify: true,
-        ignoreExisting: false,
-        expiresInDays: INVITATION_EXPIRES_IN_DAYS,
-        // Deliberately no publicMetadata: Clerk metadata never carries authority.
-      });
-      return { id: invitation.id };
-    },
-  };
-}
-
-const emailSchema = z.email().max(320);
-
-export function normalizeEmail(input: string): string | undefined {
-  const candidate = input.trim().toLowerCase();
-  return emailSchema.safeParse(candidate).success ? candidate : undefined;
-}
-
-function describeFailure(error: unknown): {
-  outcome: InvitationOutcome;
+export function describeClerkFailure(error: unknown): {
+  outcome: "clerk-error" | "network-error";
   message: string;
 } {
   if (isClerkAPIResponseError(error)) {
@@ -145,7 +103,7 @@ function describeFailure(error: unknown): {
  */
 export async function inviteRootAdministrator(
   api: PrivilegedClerkApi,
-  config: PrivilegedClerkConfig,
+  config: RootInvitationConfig,
   terminal: Terminal,
 ): Promise<InvitationOutcome> {
   const print = (line: string) => {
@@ -178,7 +136,7 @@ export async function inviteRootAdministrator(
       print("They can sign in to the admin app now.");
       return "already-registered";
     }
-    const pending = await api.listPendingInvitations();
+    const pending = await api.listInvitations({ status: "pending" });
     if (
       pending.some(
         (invitation) => invitation.emailAddress.toLowerCase() === email,
@@ -197,12 +155,12 @@ export async function inviteRootAdministrator(
         `The privileged application already has ${users} user(s) and ${pending.length} pending invitation(s).`,
       );
       print(
-        "Further administrators are invited by an authorized administrator (Phase 3).",
+        "Further administrators and staff are invited by an authorized administrator.",
       );
       return "not-first-administrator";
     }
   } catch (error) {
-    const failure = describeFailure(error);
+    const failure = describeClerkFailure(error);
     print(failure.message);
     return failure.outcome;
   }
@@ -215,22 +173,29 @@ export async function inviteRootAdministrator(
     return "cancelled";
   }
 
+  const redirectUrl = invitationRedirectUrl(config.adminAppOrigin);
   try {
-    const invitation = await api.createInvitation(email);
+    const invitation = await api.createInvitation({
+      email,
+      redirectUrl,
+      expiresInDays: INVITATION_EXPIRES_IN_DAYS,
+      // No invitationRef: the root administrator is not a Pastor/Contributor
+      // invitation, and Clerk metadata never carries authority.
+    });
     print("");
     print(`Invitation sent to ${email} (invitation ${invitation.id}).`);
     print(`It expires in ${INVITATION_EXPIRES_IN_DAYS} days. Next steps:`);
-    print("  1. Open the invitation email and finish creating the account.");
+    print(`  1. Open the invitation email; it leads to ${redirectUrl}.`);
+    print("  2. Finish creating the account there; you land in the admin app.");
     print(
-      "  2. Sign in to the admin app (http://localhost:3001/sign-in locally).",
+      "  3. With the admin webhook configured, an ADMIN user and identity are recorded.",
     );
     print(
-      "  3. With the admin webhook configured, an ADMIN row appears in external_identities.",
+      "SUPER_ADMIN authority is granted separately (Phase 3B terminal command).",
     );
-    print("Platform-owner authority is granted separately in Phase 3.");
     return "invited";
   } catch (error) {
-    const failure = describeFailure(error);
+    const failure = describeClerkFailure(error);
     print(failure.message);
     return failure.outcome;
   }

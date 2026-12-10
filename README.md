@@ -9,7 +9,7 @@ monorepo. Product vision and architecture: [`docs/ChurchPlatform.pdf`](docs/Chur
 authentication, API rate limiting, Clerk webhook identity sync) is implemented
 and passes its automated tests, but is **awaiting verification against the
 real Clerk applications and real webhook deliveries**
-([checklist](docs/authentication.md#7-manual-verification-checklist-requires-real-credentials)).
+([checklist](docs/authentication.md#8-manual-verification-checklist-requires-real-credentials)).
 Signing in proves _who_ someone is; there is no authorization (roles,
 permissions) and no product feature yet.
 See [`PROGRESS.md`](PROGRESS.md) for details.
@@ -161,16 +161,17 @@ API authentication and rate-limit variables (`apps/api/.env`); `<X>` is
 `PUBLIC` or `ADMIN`. Which Clerk application supplies each value:
 [credentials map](docs/authentication.md#3-credentials-which-clerk-application-supplies-what).
 
-| Variable                           | Purpose                                                                             |
-| ---------------------------------- | ----------------------------------------------------------------------------------- |
-| `CORS_ALLOWED_ORIGINS`             | Exact browser origins allowed to call the API (comma-separated, no `*`)             |
-| `CLERK_<X>_ISSUER`                 | That application's Frontend API URL; token `iss` must match exactly (required)      |
-| `CLERK_<X>_SECRET_KEY`             | That application's secret key; used only to fetch its signing keys (JWKS)           |
-| `CLERK_<X>_JWT_KEY`                | Optional pinned PEM key (no network; rotation needs a config change). Prefer blank  |
-| `CLERK_<X>_AUTHORIZED_PARTIES`     | Origins of the frontend on that application; token `azp` must be one of them        |
-| `TRUST_PROXY`                      | `false` (default: ignore forwarded headers), hop count, or proxy IPs/CIDRs          |
-| `CLERK_<X>_WEBHOOK_SIGNING_SECRET` | That application's webhook endpoint secret (`whsec_…`). Blank: endpoint answers 503 |
-| `RATE_LIMIT_*`                     | Limits per layer; see [rate limiting](#rate-limiting)                               |
+| Variable                           | Purpose                                                                                                     |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `CORS_ALLOWED_ORIGINS`             | Exact browser origins allowed to call the API (comma-separated, no `*`)                                     |
+| `CLERK_<X>_ISSUER`                 | That application's Frontend API URL; token `iss` must match exactly (required)                              |
+| `CLERK_<X>_SECRET_KEY`             | That application's secret key; used only to fetch its signing keys (JWKS)                                   |
+| `CLERK_<X>_JWT_KEY`                | Optional pinned PEM key (no network; rotation needs a config change). Prefer blank                          |
+| `CLERK_<X>_AUTHORIZED_PARTIES`     | Origins of the frontend on that application; token `azp` must be one of them                                |
+| `TRUST_PROXY`                      | `false` (default: ignore forwarded headers), hop count, or proxy IPs/CIDRs                                  |
+| `ADMIN_APP_ORIGIN`                 | Admin app origin for invitation redirects (default `http://localhost:3001`; required, https, in production) |
+| `CLERK_<X>_WEBHOOK_SIGNING_SECRET` | That application's webhook endpoint secret (`whsec_…`). Blank: endpoint answers 503                         |
+| `RATE_LIMIT_*`                     | Limits per layer; see [rate limiting](#rate-limiting)                                                       |
 
 Next.js variables (`apps/web/.env.local` for the **public** application,
 `apps/admin/.env.local` for the **privileged** one):
@@ -233,7 +234,7 @@ Full design and rationale: [`docs/authentication.md`](docs/authentication.md).
 5. `pnpm db:deploy` (creates the identity tables), then `pnpm dev`, then
    set up the webhook endpoints
    ([ngrok and dashboard steps](docs/authentication.md#local-delivery-with-ngrok)), then run
-   the [manual verification checklist](docs/authentication.md#7-manual-verification-checklist-requires-real-credentials).
+   the [manual verification checklist](docs/authentication.md#8-manual-verification-checklist-requires-real-credentials).
 
 ### First administrator
 
@@ -248,6 +249,22 @@ The command prompts for the email address and asks you to confirm. It works
 only while the privileged application has no users and no pending
 invitations, and it grants no platform authority (that is Phase 3). Details:
 [inviting the first administrator](docs/authentication.md#inviting-the-first-root-administrator).
+
+### Internal identities, Pastor office and invitations (Phase 3A)
+
+- **Internal users:** webhook sync maps every Clerk identity to its own
+  internal user (`users`).
+- **Pastor office:** at most one active Pastor, enforced in PostgreSQL;
+  appointment history is kept.
+- **Invitations:** Pastor and Contributor invitations are backend-owned and
+  sent through the privileged Clerk application. Invitees return to
+  `ADMIN_APP_ORIGIN/accept-invitation`.
+- **Not exposed yet:** there are no HTTP routes or UI actions for these until
+  Phase 3B adds authorization.
+- **Reconciliation:** `pnpm admin:reconcile-invitations` settles uncertain
+  invitation states.
+
+Details: [section 6 of the auth guide](docs/authentication.md#6-internal-identities-the-pastor-office-and-invitations-phase-3a).
 
 ## Rate limiting
 

@@ -14,6 +14,12 @@ export interface ClerkWebhookRouteConfig {
   /** This endpoint's own signing secret; undefined → every delivery is rejected. */
   signingSecret: string | undefined;
   sync: ClerkIdentitySync;
+  /**
+   * Admin route only: confirms a claimed invitation with Clerk after the
+   * event committed. Best effort: failures are left to reconciliation and
+   * never change the webhook response.
+   */
+  confirmInvitation?: (invitationId: string) => Promise<unknown>;
 }
 
 const SVIX_HEADERS = ["svix-id", "svix-timestamp", "svix-signature"] as const;
@@ -134,11 +140,31 @@ export function createClerkWebhookRouter(
         svixId,
         event,
       });
+      const { claimedInvitationId, ...response } =
+        result.status === "processed"
+          ? result
+          : { ...result, claimedInvitationId: undefined };
       log.info(
-        { svixId, eventType: event.type, subject: event.subject, ...result },
+        { svixId, eventType: event.type, subject: event.subject, ...response },
         "Webhook processed",
       );
-      res.status(200).json(result);
+      if (
+        claimedInvitationId !== undefined &&
+        config.confirmInvitation !== undefined
+      ) {
+        try {
+          await config.confirmInvitation(claimedInvitationId);
+        } catch (error) {
+          log.warn(
+            {
+              invitationId: claimedInvitationId,
+              errorName: error instanceof Error ? error.name : typeof error,
+            },
+            "Invitation confirmation deferred to reconciliation",
+          );
+        }
+      }
+      res.status(200).json(response);
     } catch (error) {
       log.error(
         {

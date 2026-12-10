@@ -126,9 +126,15 @@ describe("Clerk identity synchronisation (real PostgreSQL)", { skip }, () => {
         (s) => new Promise<void>((resolve) => s.close(() => resolve())),
       ),
     );
-    await db.externalIdentity.deleteMany({
-      where: { issuer: { in: [PUBLIC_ISSUER, ADMIN_ISSUER] } },
-    });
+    const ours = { issuer: { in: [PUBLIC_ISSUER, ADMIN_ISSUER] } };
+    const userIds = (
+      await db.externalIdentity.findMany({
+        where: ours,
+        select: { userId: true },
+      })
+    ).map((row) => row.userId);
+    await db.externalIdentity.deleteMany({ where: ours });
+    await db.user.deleteMany({ where: { id: { in: userIds } } });
     await db.clerkWebhookEvent.deleteMany({
       where: { subject: { in: subjects } },
     });

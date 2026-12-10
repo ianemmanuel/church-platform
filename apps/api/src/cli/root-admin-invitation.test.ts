@@ -11,17 +11,24 @@ import { createClerkClient } from "@clerk/backend";
 import { ClerkAPIResponseError } from "@clerk/backend/errors";
 import {
   createPrivilegedClerkApi,
+  normalizeEmail,
+  type CreateClerkInvitationParams,
+  type PrivilegedClerkApi,
+} from "../clerk/privileged-clerk-api.js";
+import {
   EXIT_CODES,
   inviteRootAdministrator,
-  normalizeEmail,
   resolvePrivilegedClerkConfig,
-  type PrivilegedClerkApi,
-  type PrivilegedClerkConfig,
+  type RootInvitationConfig,
 } from "./root-admin-invitation.js";
 
 const PUBLIC_SECRET = "sk_test_PUBLICcliSecretDoNotUse111";
 const ADMIN_SECRET = "sk_test_ADMINcliSecretDoNotUse222";
-const config: PrivilegedClerkConfig = { secretKey: ADMIN_SECRET, mode: "test" };
+const config: RootInvitationConfig = {
+  secretKey: ADMIN_SECRET,
+  mode: "test",
+  adminAppOrigin: "http://localhost:3001",
+};
 
 const completeEnv: NodeJS.ProcessEnv = {
   DATABASE_URL: "postgresql://u:p@localhost:5432/db",
@@ -42,27 +49,32 @@ interface FakeState {
 
 function fakeClerk(state: FakeState) {
   const created: string[] = [];
+  const sent: CreateClerkInvitationParams[] = [];
   const check = () =>
     state.fail === undefined ? Promise.resolve() : Promise.reject(state.fail);
   const api: PrivilegedClerkApi = {
     countUsers: () => check().then(() => state.users.length),
     countUsersWithEmail: (email) =>
       check().then(() => state.users.filter((u) => u === email).length),
-    listPendingInvitations: () =>
+    listInvitations: () =>
       check().then(() =>
         state.pending.map((emailAddress, i) => ({
           id: `inv_${i}`,
           emailAddress,
+          status: "pending" as const,
+          invitationRef: undefined,
         })),
       ),
-    createInvitation: (email) => {
+    createInvitation: (params: CreateClerkInvitationParams) => {
       if (state.failCreate !== undefined)
         return Promise.reject(state.failCreate);
-      created.push(email);
+      created.push(params.email);
+      sent.push(params);
       return Promise.resolve({ id: "inv_new" });
     },
+    revokeInvitation: () => Promise.reject(new Error("not used")),
   };
-  return { api, created };
+  return { api, created, sent };
 }
 
 function terminal(answers: string[]) {
@@ -91,12 +103,21 @@ const apiError = (status: number, code: string) =>
 
 describe("root administrator invitation flow", () => {
   it("sends one invitation to the normalized address after an explicit yes", async () => {
-    const { api, created } = fakeClerk({ users: [], pending: [] });
+    const { api, created, sent } = fakeClerk({ users: [], pending: [] });
     const t = terminal(["  Owner@Example.COM ", "yes"]);
     const outcome = await inviteRootAdministrator(api, config, t.io);
     assert.equal(outcome, "invited");
     assert.equal(EXIT_CODES[outcome], 0);
     assert.deepEqual(created, ["owner@example.com"]);
+    assert.equal(
+      sent[0]?.redirectUrl,
+      "http://localhost:3001/accept-invitation",
+    );
+    assert.equal(
+      sent[0]?.invitationRef,
+      undefined,
+      "no metadata for the root invite",
+    );
     assert.match(t.output(), /PRIVILEGED/);
     assert.match(t.output(), /Invitation sent to owner@example\.com/);
     assert.ok(!t.output().includes(ADMIN_SECRET));
@@ -345,6 +366,11 @@ describe("real Clerk SDK binding (local stand-in for the Backend API)", () => {
     assert.equal(creates[0]?.body?.["notify"], true);
     assert.equal(creates[0]?.body?.["ignore_existing"], false);
     assert.equal("public_metadata" in (creates[0]?.body ?? {}), false);
+    assert.equal(
+      creates[0]?.body?.["redirect_url"],
+      "http://localhost:3001/accept-invitation",
+      "invitees return to the admin app's acceptance page",
+    );
     assert.equal(
       requests.some((r) => r.path.includes("metadata") || r.method === "PATCH"),
       false,

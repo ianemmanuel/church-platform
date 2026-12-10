@@ -17,12 +17,13 @@ vision.
 | ------------------------------------------- | --------------------------------------- |
 | 1. Monorepo and infrastructure foundation   | COMPLETE                                |
 | 2. Dual Clerk auth, rate limits, webhooks   | IMPLEMENTED: AWAITING REAL-CLERK CHECKS |
-| 3. Internal identities and authorization    | NOT STARTED                             |
+| 3A. Identity, Pastor office, invitations    | IMPLEMENTED (services; no routes yet)   |
+| 3B. Roles, permissions, SUPER_ADMIN, routes | NOT STARTED                             |
 | 4. Product foundation and sermon module     | NOT STARTED                             |
 | 5+. Community modules, contributor workflow | NOT STARTED                             |
 
 Phase 2 is not complete until every item of the manual checklist
-(`docs/authentication.md` §7, including webhook checks W1–W10) passes with the
+(`docs/authentication.md` §8, including webhook checks W1–W10) passes with the
 real Clerk applications and real webhook deliveries from both.
 
 ## Git
@@ -38,6 +39,7 @@ real Clerk applications and real webhook deliveries from both.
 - `d443cea` feat(webhooks): sync Clerk identities via webhooks and simplify rate
   limiting
 - `6837f89` feat(admin): add CLI to invite the first root administrator
+- Phase 3A commit: see the session handoff below.
 - `apps/admin/.env.example` has two blank lines added by the owner. That change is
   uncommitted and deliberately left alone; no keys are in it.
 
@@ -139,6 +141,32 @@ release-age gate)
 - Pages are protected with `auth.protect()`, enforced by the Clerk ESLint rule.
 - Keyless mode is disabled.
 
+**Phase 3A: identity, Pastor office, invitations** (details in `docs/authentication.md` §6)
+
+- `users` is the internal principal: one per external identity, created by
+  webhook sync, never linked by email. Profile names sync from Clerk;
+  `display_name` is app-owned. Deletion deactivates the user and keeps its
+  names. The migration backfilled one user per existing identity.
+- `pastor_appointments`: one ACTIVE and one PENDING at most (UNIQUE
+  `office_slot` + NULL-safe CHECK, added by follow-up migration
+  `20261210201000` after a test exposed that the first CHECK passed on NULL).
+  History is kept, and succession is explicit (`replaces_appointment_id`).
+- `invitations`: backend-owned, with states SENDING/PENDING/ACCEPTED/EXPIRED/
+  REVOKED/FAILED, a UNIQUE `outstanding_key` (one Pastor; one per Contributor
+  address), and the row committed before Clerk is called.
+- Correlation: an ADMIN-route verified claim (`public_metadata.invitationRef`),
+  plus Clerk confirming that exact invitation accepted, plus a consistent
+  identity (privileged issuer, not deleted, same verified email, active user),
+  plus a still-PENDING row. Clerk has no application-invitation webhooks, so
+  confirmation queries Clerk after the webhook commits and on reconciliation.
+- `/accept-invitation` in apps/admin uses Clerk's `<SignUp/>`/`<SignIn/>`
+  ticket handling. `ADMIN_APP_ORIGIN` (required in production) sets the
+  redirect, and the root CLI now uses it.
+- No HTTP routes or UI actions for invitations or appointments (Phase 3B).
+  `pnpm admin:reconcile-invitations` settles uncertain states.
+- Tests touching the global Pastor office run in a throwaway schema with all
+  migrations applied.
+
 ## Security review (Phase 2 hardening): findings and fixes
 
 | Finding                                                                                    | Fix                                                                                  |
@@ -161,6 +189,21 @@ Reviewed and found sound:
 - fail-closed config in all three apps
 - visitors see only a bare `500` when config is invalid
 - the secret key is absent from `.next` output, checked with a canary build
+
+## Verification (Phase 3A, 2026-12-10)
+
+| Check                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Result                  |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
+| `turbo run lint check-types build test --force`                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | 20/20 tasks pass        |
+| API tests                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | 145/145 pass, 0 skipped |
+| ↳ Pastor office on isolated Postgres: appoint, single active, 8 concurrent attempts → 1, replace, end keeps history, eligibility, raw inserts rejected by UNIQUE/CHECK                                                                                                                                                                                                                                                                                                                                               | pass                    |
+| ↳ invitations + correlation via signed webhooks on isolated Postgres (28 tests): creation, outstanding limits (concurrent), replacement, contributors, existing account, Clerk 4xx/outage/timeout/lost response + reconciliation, verified acceptance, out of order, duplicates, conflicting Pastor, public-route claims ignored, reference without Clerk confirmation, email mismatch, double claim, revoked (+ Clerk retry), expired, no tickets/emails in logs, no HTTP routes (401 anonymous, 404 authenticated) | pass                    |
+| ↳ privileged adapter with real SDK vs. local stand-in: admin key only, redirect + opaque ref sent, ticket URLs dropped                                                                                                                                                                                                                                                                                                                                                                                               | pass                    |
+| ↳ env: `ADMIN_APP_ORIGIN` default, production https requirement, must be an admin authorized party                                                                                                                                                                                                                                                                                                                                                                                                                   | pass                    |
+| Admin tests (acceptance view logic)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | 6/6 pass                |
+| `check-boundaries`, `format:check`, `prisma validate`, `migrate status` (6, up to date), no schema drift                                                                                                                                                                                                                                                                                                                                                                                                             | pass                    |
+| Development data after tests: 3 users backfilled for 3 identities; 0 invitations/appointments; no leftover test schemas                                                                                                                                                                                                                                                                                                                                                                                              | confirmed               |
+| **Real Clerk ticket flow on /accept-invitation, real invitation correlation (checklist I1–I4)**                                                                                                                                                                                                                                                                                                                                                                                                                      | **NOT RUN**             |
 
 ## Verification (Phase 2 finalization, 2026-12-10)
 
@@ -196,6 +239,11 @@ delivery from Clerk has been received yet.
   multiplies every limit. Add a shared store first.
 - **Eventual consistency:** a signed-in user may have no `external_identities`
   row yet. Phase 3 must tolerate that.
+- **Clerk ticket handling by the prebuilt components** is documented by Clerk
+  but has not been exercised against the real instance (checklist I2).
+- **Reconciliation is manual** (CLI); schedule it once invitations are in use.
+- **Former Pastor names are kept** after Clerk deletion, for attribution.
+  Revisit if a data-erasure policy is adopted.
 - **No step-up checks yet:** `fva` is recorded but not enforced.
 - **No CI.** The machine runs Node 22.15; consider Node 24 LTS.
   `ConnectivityProbe` is still scaffold-only.
@@ -203,29 +251,30 @@ delivery from Clerk has been received yet.
 
 ## Remaining Phase 2 blockers
 
-1. The owner sets the privileged Clerk application to Invite-only, then runs
-   `pnpm admin:invite-root` to invite the root administrator. No real invitation
-   has been sent by automation.
-2. The owner fills in the credentials (map in `docs/authentication.md` §3). Local env
-   files exist with blank Clerk values.
-3. The owner registers both webhook endpoints via ngrok and fills in
-   `CLERK_PUBLIC_WEBHOOK_SIGNING_SECRET` and `CLERK_ADMIN_WEBHOOK_SIGNING_SECRET`
-   (`docs/authentication.md` §5).
-4. Run the manual checklist (`docs/authentication.md` §7, #1–#12 and W1–W10) and
-   record the results here.
+1. Done by the owner (reported, not verified here): credentials are filled in, and
+   the root administrator was invited and has registered.
+2. Confirm both webhook endpoints (ngrok) receive real deliveries with their own
+   secrets (`docs/authentication.md` §5).
+3. Run the manual checklist (`docs/authentication.md` §8: #1–#12, W1–W10, and
+   I1–I4 for Phase 3A) and record the results here.
 
 ## Next actions
 
-- Do the blockers above, then mark Phase 2 complete.
-- Phase 3: internal identities keyed by (issuer, subject), roles and permissions,
-  platform-owner bootstrap, pastor invitations, audit log.
+- Do the blockers above, then mark Phase 2 complete. The owner reports that the
+  first administrator accepted their invitation and registered; record the
+  checklist results here.
+- Phase 3B: roles (SUPER_ADMIN, PASTOR, CONTRIBUTOR) and the permission catalogue,
+  permission middleware, the SUPER_ADMIN terminal grant by privileged
+  (issuer, subject), then authenticated routes and admin UI actions over the
+  Phase 3A services (Pastor appointment and replacement, Contributor invitations,
+  revocation). Audit logging is designed separately.
 
 ## Session handoff
 
-- **Latest implementation commit:** `d443cea` (Phase 2 finalization).
-- **Local state:** `apps/web/.env.local`, `apps/admin/.env.local` and the `CLERK_*`
-  entries in `apps/api/.env` (including both webhook secrets) are blank. The owner
-  fills them; never populate or overwrite them.
-- **Dev requirements:** `pnpm docker:up` and `pnpm db:deploy` (4 migrations,
-  including the identity tables) before `pnpm dev`. Webhook endpoints answer 503
-  until their secrets are set.
+- **Latest implementation commit:** the Phase 3A commit, recorded in the Git
+  section.
+- **Local state:** the owner's real Clerk values are in the local env files; never
+  print, populate or overwrite them. `ADMIN_APP_ORIGIN` is unset locally, so it
+  defaults to `http://localhost:3001`.
+- **Dev requirements:** `pnpm docker:up` and `pnpm db:deploy` (6 migrations)
+  before `pnpm dev`.

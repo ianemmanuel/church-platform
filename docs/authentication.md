@@ -1,4 +1,4 @@
-# Authentication, rate limiting, Clerk webhooks and real-Clerk verification
+# Authentication, identities, invitations, webhooks and real-Clerk verification
 
 Companion to the README. It covers how authentication works, where every
 credential goes, what is enforced by Clerk versus by this code, and the manual
@@ -6,7 +6,7 @@ checklist that must pass before Phase 2 is complete.
 
 **Phase 2 status:** implemented and covered by automated tests that use
 locally generated keys. **Not yet verified against the real Clerk
-applications.** That needs the checklist in section 7.
+applications.** That needs the checklist in section 8.
 
 ## 1. Architecture
 
@@ -221,9 +221,8 @@ what actually prevents account creation. Checklist item 5c verifies it.
 
 - what an authenticated privileged account may do
 - internal user records
-- platform-owner authority (the Clerk invitation for the first administrator
-  exists; see below)
-- pastor invitations
+- roles and permissions (SUPER_ADMIN, PASTOR, CONTRIBUTOR: Phase 3B)
+- HTTP routes for invitations and Pastor appointments (Phase 3B)
 
 ### Inviting the first (root) administrator
 
@@ -279,11 +278,12 @@ Invitation sent to owner@example.com (invitation inv_…).
 It expires in 7 days. Next steps: …
 ```
 
-**Completing the invitation.** The invitee opens the email link and finishes
-creating the account. The admin app deliberately has no sign-up page, so
-Clerk's hosted Account Portal handles the ticket. The invitee then signs in at
-the admin app's `/sign-in`. With the admin webhook configured, the
-`user.created` event creates an `ADMIN` row in `external_identities`.
+**Completing the invitation.** The email link leads to
+`<ADMIN_APP_ORIGIN>/accept-invitation` (section 6), where Clerk's `<SignUp/>`
+consumes the ticket, and the invitee lands in the admin app. With the admin
+webhook configured, `user.created` creates an `ADMIN` user and identity.
+(The first administrator was invited before this redirect existed and went
+through Clerk's hosted Account Portal instead.)
 
 To revoke or resend, use the privileged dashboard → _Users → Invitations_.
 Clerk refuses a second invitation to the same address.
@@ -292,41 +292,17 @@ Clerk refuses a second invitation to the same address.
 is written to Clerk metadata (metadata is never a source of permissions), and
 nothing is linked by email.
 
-### Platform-owner authority and pastor invitations (Phase 3 dependency)
+### SUPER_ADMIN and staff invitations
 
-**Platform-owner authority (`PLATFORM_OWNER`).** Today, every signed-in
-privileged account is only authenticated. Phase 3 should grant this authority
-in a separate step:
-
-- Run an explicit, server-side, one-time command once the root
-  administrator's `ADMIN` row exists.
-- The operator selects that row by **(issuer, subject)**, never by email, and
-  the step creates the internal user and the grant.
-- The command should refuse if an owner already exists, and should be
-  audited.
-
-**Pastor invitations from the admin UI.** These need, in order:
-
-1. Internal users mapped from `external_identities`.
-2. Roles `PLATFORM_OWNER` and `PASTOR`, kept separate, with permissions
-   checked by Express.
-3. The owner bootstrap above.
-4. An audit log.
-5. An authenticated `POST /v1/admin/invitations` that:
-   - requires a permission such as `invitations:create`;
-   - is rate-limited and audited;
-   - sends the invitation through the privileged application;
-   - records the **intended** role server-side, as a pending grant keyed to
-     the invitation ID.
-6. When the invitee's account appears, the API grants the pending role.
-   - The link is the invitation ID (Clerk's `user.created` carries no
-     invitation ID, so this needs a lookup of the accepted invitation, or a
-     confirm step by the owner).
-   - It is never made by matching email alone.
-7. The admin UI form.
-
-A pastor invited this way gets `PASTOR`, never `PLATFORM_OWNER`. None of this
-is needed for the root-administrator command, which works today.
+- **SUPER_ADMIN** (Phase 3B): a terminal command grants it to an existing
+  privileged account, selected by its issuer and Clerk user ID. It is never
+  granted from the UI, by email or through Clerk metadata.
+- **Pastor and Contributor invitations:** the backend foundation exists
+  (section 6). Phase 3B adds the permission middleware and the
+  authenticated, permission-checked routes:
+  - SUPER_ADMIN appoints or replaces the Pastor;
+  - the Pastor invites Contributors.
+- **Admin UI actions** follow in Phase 3B.
 
 ## 5. Clerk webhooks and identity synchronisation
 
@@ -387,7 +363,8 @@ acknowledged with `200 ignored`, so that Clerk does not retry them.
   - **unique (issuer, subject)**
   - never matched or merged by email: a public account and an admin account
     are always separate rows
-  - not an internal user record: no roles or permissions (Phase 3)
+  - each row points to exactly one internal user (`user_id`, section 6);
+    roles and permissions come in Phase 3B
 - **`clerk_webhook_events`:** the idempotency ledger.
   - **unique (domain, svix_id)**
   - stores the event type, subject, outcome, event time and processing time
@@ -419,8 +396,8 @@ event is never acknowledged without its effect committed.
 
 **Eventual consistency:** webhooks arrive asynchronously, at least once and
 in any order. A user can be signed in before their row exists, so nothing may
-assume a row is present at sign-in. Phase 3 must handle that, for example by
-looking the identity up by (issuer, subject) and tolerating its absence.
+assume a row is present at sign-in. Phase 3B authorization must look the
+identity up by (issuer, subject) and treat a missing row as "no authority".
 
 **Logs** contain the domain, `svix-id`, event type, Clerk user ID and outcome.
 They never contain emails, names, payloads, signatures (`svix-signature` is
@@ -462,13 +439,232 @@ Attempts → Resend_ replays one immediately.
 default `TRUST_PROXY=false` all tunnelled requests share the loopback IP. That
 is harmless for local development.
 
-## 6. Production considerations
+## 6. Internal identities, the Pastor office and invitations (Phase 3A)
+
+None of this is reachable over HTTP yet. The services exist, but no route
+creates, lists or revokes invitations or appointments. Phase 3B adds the
+roles, permission middleware and the routes that use them. Until then, every
+`/v1/admin/...` path for these operations answers `401` without a token and
+`404` with one, and tests assert this.
+
+### Identity model
+
+```
+Clerk app (issuer) ─┐
+                    ├─ external_identities (issuer, subject) ──1:1──▶ users ◀── pastor_appointments
+Clerk user (sub) ───┘        (webhook projection)                     (internal principal)   invitations
+```
+
+- **`users`** is the internal principal. Content, appointments and accepted
+  invitations reference `users.id`, never Clerk IDs.
+  - **Domain:** `domain` (PUBLIC/ADMIN) is copied from the identity; a public
+    member and a privileged account are always different users.
+  - **Names:** `first_name` and `last_name` are synchronised from Clerk by the
+    webhooks.
+  - **Display name:** `display_name` is application-owned and never written
+    from Clerk.
+  - **Lifecycle:** `status` is ACTIVE or DEACTIVATED.
+- **Creation:** webhook sync creates a new user together with each new
+  identity, in the same transaction. Users are never linked by email or
+  across domains. Each identity has exactly one user; account linking would
+  be a separate, explicit operation, and none exists.
+- **Clerk account deletion:**
+  - The identity becomes a tombstone without personal data.
+  - The user becomes DEACTIVATED but **keeps its names**, so historical
+    content stays attributed.
+  - A Pastor whose account is deleted has their appointment ended
+    (`IDENTITY_DELETED`).
+- **Bans** stay on the identity (`status = BANNED`). Phase 3B authorization
+  must require an active user _and_ an active identity.
+- **No per-request Clerk calls.** Profiles come only from webhooks, plus
+  `pnpm admin:reconcile-invitations` for invitations.
+
+### The Pastor office
+
+**`pastor_appointments`:**
+
+- Status: `PENDING` → `ACTIVE` → `ENDED`, or `PENDING` → `CANCELLED`.
+- Rows are never deleted, so former Pastors stay attributed.
+- `replaces_appointment_id` records an explicit succession.
+- `end_reason` is one of: REPLACED, ENDED_BY_ADMINISTRATOR, IDENTITY_DELETED,
+  INVITATION_REVOKED/EXPIRED/FAILED, CONFLICTING_ACTIVE_PASTOR.
+
+**Database invariants (PostgreSQL, not just code):**
+
+- `office_slot` is `ACTIVE`, `PENDING` or NULL, with a **UNIQUE** index. That
+  allows at most one active Pastor and at most one pending Pastor invitation,
+  even under concurrent transactions.
+- A NULL-safe CHECK ties `office_slot` to `status`, so an ACTIVE row cannot
+  dodge the unique index.
+- A CHECK requires ACTIVE and ENDED rows to name a user and an activation
+  time.
+
+**Transitions** run in transactions under a `pastor-office` advisory lock, so
+concurrent attempts get a clear error rather than a constraint violation.
+The services (internal only) are:
+
+- `appointPastor`: an existing eligible privileged user.
+  - `replaceActive` ends the current Pastor in the same transaction.
+  - Without it, an active Pastor makes the call fail.
+- `endActivePastorAppointment`.
+- Invitation-driven activation, described below.
+
+**Eligibility:** an ADMIN-domain user that is ACTIVE, whose identity is
+neither banned nor deleted.
+
+A pending invitation is **not** a Pastor. Only `ACTIVE` counts.
+
+### Invitations (Pastor, Contributor)
+
+Invitations are owned by the backend (`invitations` table), sent through the
+**privileged** Clerk application (`CLERK_ADMIN_SECRET_KEY` only) with
+`redirectUrl = <ADMIN_APP_ORIGIN>/accept-invitation`, and expire after 7 days.
+
+| Status     | Meaning                                                                                                   |
+| ---------- | --------------------------------------------------------------------------------------------------------- |
+| `SENDING`  | Recorded locally; the Clerk call is in flight or its outcome is unknown                                   |
+| `PENDING`  | Created at Clerk (`clerk_invitation_id`), awaiting acceptance                                             |
+| `ACCEPTED` | Correlated with a verified privileged account (`accepted_user_id`)                                        |
+| `EXPIRED`  | Clerk reports it expired                                                                                  |
+| `REVOKED`  | Revoked by us (locally first, then at Clerk)                                                              |
+| `FAILED`   | `ACCOUNT_EXISTS`, `CLERK_REJECTED`, `CLERK_UNAVAILABLE`, `NOT_CREATED_AT_CLERK` or `CORRELATION_MISMATCH` |
+
+**Outstanding-invitation limits.** `outstanding_key` (UNIQUE, set only while
+SENDING or PENDING, enforced by a CHECK) allows **one** outstanding Pastor
+invitation and one per Contributor address. A Pastor invitation also reserves
+the `PENDING` office slot. It is refused while a Pastor is active, unless it
+is created with `replaceActivePastor`, which records the appointment it will
+replace.
+
+**Creation order (Clerk and PostgreSQL are not atomic together):**
+
+1. Commit the invitation row (SENDING) and, for a Pastor, the PENDING
+   appointment.
+2. Check whether the address already has a privileged account. If it does,
+   the result is `FAILED / ACCOUNT_EXISTS` and nothing is sent; appoint the
+   existing user directly instead.
+3. Create the Clerk invitation. Its public metadata carries only
+   `{ invitationRef: <row id> }`.
+4. Record `clerk_invitation_id` and move to PENDING.
+
+Failure handling:
+
+- **Clerk 4xx:** FAILED, and the pending appointment is cancelled.
+- **Timeout or 5xx:** the row stays SENDING.
+- **Response lost after Clerk created the invitation:** the row stays
+  SENDING.
+
+`reconcile()` then settles SENDING rows. It adopts the Clerk invitation
+(found by reference) or, if Clerk has none, marks the row
+`FAILED / NOT_CREATED_AT_CLERK`.
+
+**Revocation** is local first. Once a row is REVOKED, no acceptance can be
+honoured. The service then revokes at Clerk; a failure there is retried by
+reconciliation.
+
+### Acceptance correlation (security-critical)
+
+Clerk sends **no webhook for application invitations**. Clerk does copy an
+invitation's public metadata into the new user's public metadata, which only
+the backend can write. The API therefore requires **all** of the following
+before anything is granted:
+
+1. **A claim.** A signature-verified `user.created`/`user.updated` arrives on
+   the **ADMIN** webhook route, and its `public_metadata.invitationRef` names
+   an outstanding row. The claim is recorded (`claimed_identity_id`) in the
+   sync transaction and grants nothing.
+   - The public route never claims.
+   - Unknown or closed references are ignored.
+   - A second, different account claiming the same row fails it
+     (`CORRELATION_MISMATCH`).
+2. **Clerk's confirmation.** The privileged Backend API reports **that row's
+   `clerk_invitation_id`** as `accepted`. This is checked right after the
+   webhook commits, and again by reconciliation if Clerk was unreachable or
+   the events arrived out of order.
+3. **Consistency.** The claiming identity:
+   - has the privileged issuer;
+   - is not deleted;
+   - has a verified primary email equal to the invited address (a check,
+     never the link);
+   - belongs to an ACTIVE user.
+
+   Otherwise the result is `FAILED / CORRELATION_MISMATCH`.
+
+4. **Still PENDING,** re-read under the invitation lock: not revoked,
+   expired, failed or already consumed.
+
+Then, in one transaction:
+
+- The row becomes ACCEPTED with `accepted_user_id`.
+- For a Pastor invitation, the PENDING appointment becomes ACTIVE.
+  - It may end only the appointment recorded at creation.
+  - If a _different_ Pastor became active meanwhile, nobody is displaced:
+    the appointment is CANCELLED (`CONFLICTING_ACTIVE_PASTOR`) and the
+    account remains merely accepted.
+
+Duplicate deliveries hit the Svix ledger. Repeated claims by the same
+identity are no-ops.
+
+**Lock order:** identity → invitation → pastor office. Logs record invitation
+IDs and outcomes, never emails, links or tickets.
+
+### Acceptance page and redirect
+
+- **`ADMIN_APP_ORIGIN`** (API):
+  - defaults to `http://localhost:3001` outside production;
+  - **required in production**, must use `https`, and must be one of
+    `CLERK_ADMIN_AUTHORIZED_PARTIES`.
+  - Production never falls back to localhost.
+- **Redirect:** Clerk sends invitees to `<origin>/accept-invitation` with
+  `__clerk_ticket` and `__clerk_status`.
+- **`apps/admin/app/accept-invitation`** is public (the invitee has no account
+  yet) and renders:
+  - `sign_up` (or no status) with a ticket → Clerk's `<SignUp/>`, which
+    consumes the ticket. Afterwards the invitee lands on `/` in the admin
+    app.
+  - `sign_in` with a ticket → `<SignIn/>`, for an account that already
+    exists.
+  - `complete` → "already accepted".
+  - signed in → asks to sign out first, so a session never absorbs someone
+    else's invitation.
+  - no ticket → explanation. There is no sign-up form, and the instance stays
+    invite-only.
+- **Expired, revoked and invalid tickets** are rejected by Clerk itself.
+- **Keeping the ticket private:**
+  - our code only checks that the ticket is present;
+  - `Referrer-Policy: no-referrer` and `Cache-Control: no-store`;
+  - the dev server's request log ignores this path.
+
+The root-administrator CLI uses the same redirect.
+
+### Reconciliation
+
+`pnpm admin:reconcile-invitations` (repository root) needs `apps/api/.env`
+with the privileged key and issuer. It is idempotent and prints counts only.
+It:
+
+- adopts or fails SENDING rows;
+- marks revoked and expired rows;
+- confirms accepted ones;
+- retries Clerk revocations for up to 31 days.
+
+Run it after any reported `unconfirmed` or `retry-pending` result, and
+periodically once invitations are in use.
+
+**Required webhook subscription:** the privileged endpoint must receive
+`user.created` and `user.updated` (already required by section 5).
+
+## 7. Production considerations
 
 - Run `pnpm db:deploy` before starting the API (identity tables).
 - Rate-limit counters are per process: run one API instance, or add a shared
   express-rate-limit store before scaling out.
 - Register production webhook endpoints in the production Clerk instances,
   each with its own signing secret.
+- Set `ADMIN_APP_ORIGIN` to the production admin origin (https), and list it
+  in `CLERK_ADMIN_AUTHORIZED_PARTIES`.
+- Run `pnpm admin:reconcile-invitations` periodically while invitations are
+  in use.
 - Set `TRUST_PROXY` to match the real proxy topology (section 2).
 - Use production Clerk instances (`pk_live_`/`sk_live_`), production origins
   in all `*AUTHORIZED_PARTIES` and `CORS_ALLOWED_ORIGINS`, and an HTTPS
@@ -477,7 +673,7 @@ is harmless for local development.
 - Never put the privileged application's keys in the web app's environment,
   or the reverse.
 
-## 7. Manual verification checklist (requires real credentials)
+## 8. Manual verification checklist (requires real credentials)
 
 Prerequisites:
 
@@ -552,6 +748,15 @@ the projection, run `pnpm --filter @repo/db exec prisma studio` (or query
 | W8  | Delete                       | Dashboard → user → _Delete user_                                                                                        | Row kept, `status = DELETED`, `deleted_at` set, email and names empty                                    |
 | W9  | Duplicate                    | _Message Attempts_ → _Resend_ an already-successful event                                                               | `200 {"status":"duplicate"}`; no new `clerk_webhook_events` row; identity unchanged                      |
 | W10 | Wrong application's endpoint | Temporarily point the **public** endpoint's URL at `…/v1/webhooks/clerk/admin`, send a test event; then restore the URL | `400 INVALID_WEBHOOK_SIGNATURE` in Message Attempts; no row changes; log `signature-verification-failed` |
+
+### Invitation checks (Phase 3A; requires a temporary script, since no route exists before 3B)
+
+| #   | Check                      | Expected                                                                                                      |
+| --- | -------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| I1  | Accept page without ticket | `http://localhost:3001/accept-invitation` shows "No invitation found"; no sign-up form                        |
+| I2  | Pastor invitation email    | Link leads to `http://localhost:3001/accept-invitation?__clerk_ticket=…`; `<SignUp/>` completes; lands on `/` |
+| I3  | Correlation                | After sign-up: invitation ACCEPTED, appointment ACTIVE for the new ADMIN user                                 |
+| I4  | Revoked link               | Revoked invitation's link is rejected by Clerk; nothing changes in the database                               |
 
 Also check the API log for the whole session. It must contain no emails,
 names, payloads, `svix-signature` values or secrets.

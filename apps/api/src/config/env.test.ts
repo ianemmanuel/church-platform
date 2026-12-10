@@ -217,3 +217,53 @@ describe("webhook signing secrets", () => {
     );
   });
 });
+
+describe("ADMIN_APP_ORIGIN (invitation redirect)", () => {
+  it("defaults to the local admin app outside production", () => {
+    assert.equal(loadEnv(complete).ADMIN_APP_ORIGIN, "http://localhost:3001");
+  });
+
+  it("is required, https and an admin authorized party in production (never localhost by default)", () => {
+    const production = {
+      ...complete,
+      NODE_ENV: "production",
+      CLERK_ADMIN_AUTHORIZED_PARTIES: "https://admin.church.example",
+    };
+    assert.match(errorOf(production), /ADMIN_APP_ORIGIN/);
+    assert.match(
+      errorOf({
+        ...production,
+        ADMIN_APP_ORIGIN: "http://admin.church.example",
+      }),
+      /ADMIN_APP_ORIGIN/,
+    );
+    assert.equal(
+      loadEnv({
+        ...production,
+        ADMIN_APP_ORIGIN: "https://admin.church.example",
+      }).ADMIN_APP_ORIGIN,
+      "https://admin.church.example",
+    );
+  });
+
+  it("must be a single origin the admin app is authorized for", () => {
+    assert.match(
+      errorOf({ ...complete, ADMIN_APP_ORIGIN: "http://localhost:3000" }),
+      /ADMIN_APP_ORIGIN/,
+    );
+    assert.match(
+      errorOf({
+        ...complete,
+        ADMIN_APP_ORIGIN: "http://localhost:3001/accept-invitation",
+      }),
+      /ADMIN_APP_ORIGIN/,
+    );
+    assert.match(
+      errorOf({
+        ...complete,
+        ADMIN_APP_ORIGIN: "http://localhost:3001,http://localhost:3002",
+      }),
+      /ADMIN_APP_ORIGIN/,
+    );
+  });
+});

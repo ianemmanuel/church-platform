@@ -23,6 +23,7 @@ export interface UserFixture {
   banned?: boolean;
   createdAt?: number;
   updatedAt?: number;
+  publicMetadata?: Record<string, unknown>;
 }
 
 /** A Clerk `UserJSON` with the fields Clerk sends (most left at defaults). */
@@ -62,7 +63,7 @@ export function clerkUserJson(user: UserFixture): Record<string, unknown> {
     web3_wallets: [],
     external_accounts: [],
     saml_accounts: [],
-    public_metadata: {},
+    public_metadata: user.publicMetadata ?? {},
     private_metadata: {},
     unsafe_metadata: {},
     external_id: null,

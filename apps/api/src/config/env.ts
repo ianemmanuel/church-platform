@@ -120,6 +120,9 @@ const trustProxy = z
     return z.NEVER;
   });
 
+/** Local admin app (apps/admin dev server). Never used in production. */
+const DEV_ADMIN_APP_ORIGIN = "http://localhost:3001";
+
 const envSchema = z
   .object({
     NODE_ENV: z
@@ -136,6 +139,11 @@ const envSchema = z
 
     // Browser origins allowed to call the API cross-origin. Empty: no CORS.
     CORS_ALLOWED_ORIGINS: originList,
+
+    // Origin of apps/admin. Invitations return invitees to
+    // <origin>/accept-invitation. Required in production; defaults to
+    // http://localhost:3001 elsewhere.
+    ADMIN_APP_ORIGIN: originList,
 
     // Express client-IP resolution (see trustProxy above).
     TRUST_PROXY: trustProxy,
@@ -202,6 +210,35 @@ const envSchema = z
           message: "must list at least one frontend origin",
         });
       }
+    }
+
+    if (env.ADMIN_APP_ORIGIN.length > 1) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["ADMIN_APP_ORIGIN"],
+        message: "must be a single origin",
+      });
+    }
+    const adminOrigin = env.ADMIN_APP_ORIGIN[0];
+    if (env.NODE_ENV === "production") {
+      if (adminOrigin === undefined || !adminOrigin.startsWith("https://")) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["ADMIN_APP_ORIGIN"],
+          message: "is required in production and must use https",
+        });
+      }
+    }
+    const effectiveAdminOrigin = adminOrigin ?? DEV_ADMIN_APP_ORIGIN;
+    if (
+      env.CLERK_ADMIN_AUTHORIZED_PARTIES.length > 0 &&
+      !env.CLERK_ADMIN_AUTHORIZED_PARTIES.includes(effectiveAdminOrigin)
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["ADMIN_APP_ORIGIN"],
+        message: "must be one of CLERK_ADMIN_AUTHORIZED_PARTIES",
+      });
     }
 
     if (env.CLERK_WEBHOOK_SIGNING_SECRET !== undefined) {
@@ -280,7 +317,10 @@ const envSchema = z
     }
   });
 
-export type Env = z.infer<typeof envSchema>;
+export type Env = Omit<z.infer<typeof envSchema>, "ADMIN_APP_ORIGIN"> & {
+  /** Single origin of apps/admin (default http://localhost:3001 outside production). */
+  ADMIN_APP_ORIGIN: string;
+};
 
 /**
  * Parses and validates the process environment.
@@ -297,5 +337,6 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     throw new Error(`Invalid environment configuration:\n${problems}`);
   }
 
-  return result.data;
+  const { ADMIN_APP_ORIGIN: adminOrigin, ...rest } = result.data;
+  return { ...rest, ADMIN_APP_ORIGIN: adminOrigin[0] ?? DEV_ADMIN_APP_ORIGIN };
 }

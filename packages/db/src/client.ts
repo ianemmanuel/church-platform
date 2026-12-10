@@ -6,6 +6,11 @@ export interface DatabaseClientOptions {
   connectionString: string;
   /** Upper bound for pooled connections held by this process. */
   maxConnections?: number;
+  /**
+   * PostgreSQL schema to use instead of the default `public`. Intended for
+   * isolated test databases only.
+   */
+  schema?: string;
 }
 
 export type DatabaseClient = PrismaClient;
@@ -20,12 +25,15 @@ export type DatabaseClient = PrismaClient;
 export function createDatabaseClient(
   options: DatabaseClientOptions,
 ): DatabaseClient {
-  const adapter = new PrismaPg({
-    connectionString: options.connectionString,
-    ...(options.maxConnections === undefined
-      ? {}
-      : { max: options.maxConnections }),
-  });
+  const adapter = new PrismaPg(
+    {
+      connectionString: options.connectionString,
+      ...(options.maxConnections === undefined
+        ? {}
+        : { max: options.maxConnections }),
+    },
+    options.schema === undefined ? undefined : { schema: options.schema },
+  );
 
   return new PrismaClient({ adapter });
 }

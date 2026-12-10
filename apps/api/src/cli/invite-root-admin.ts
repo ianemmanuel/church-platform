@@ -4,8 +4,8 @@
  */
 import { stdin, stdout } from "node:process";
 import { createInterface } from "node:readline/promises";
+import { createPrivilegedClerkApi } from "../clerk/privileged-clerk-api.js";
 import {
-  createPrivilegedClerkApi,
   EXIT_CODES,
   inviteRootAdministrator,
   resolvePrivilegedClerkConfig,

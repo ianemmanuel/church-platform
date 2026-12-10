@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { readInvitationRef } from "../clerk/privileged-clerk-api.js";
 
 /**
  * Parses a signature-VERIFIED Clerk webhook event into the minimal shape the
@@ -21,6 +22,12 @@ export interface UserProfileSnapshot {
   banned: boolean;
   providerCreatedAt: Date;
   providerUpdatedAt: Date;
+  /**
+   * Our invitation id, if Clerk copied it from an invitation into the user's
+   * public metadata (backend-writable only). An opaque lookup reference: it
+   * grants nothing by itself.
+   */
+  invitationRef: string | undefined;
 }
 
 export type ClerkUserEvent =
@@ -56,6 +63,7 @@ const userSchema = z.object({
     .max(100)
     .default([]),
   banned: z.boolean(),
+  public_metadata: z.unknown().optional(),
   created_at: z.number().int().positive(),
   updated_at: z.number().int().positive(),
 });
@@ -89,6 +97,7 @@ export function parseClerkUserEvent(verified: unknown): ParsedClerkEvent {
           banned: u.banned,
           providerCreatedAt: new Date(u.created_at),
           providerUpdatedAt: new Date(u.updated_at),
+          invitationRef: readInvitationRef(u.public_metadata),
         },
       },
     };

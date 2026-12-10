@@ -42,6 +42,11 @@ export interface AppDependencies {
   };
   /** Applies verified Clerk user events to the identity projection. */
   identitySync: ClerkIdentitySync;
+  /**
+   * Confirms invitation acceptances claimed through the ADMIN webhook route
+   * (asks the privileged Clerk application). Undefined: reconciliation only.
+   */
+  confirmInvitation?: (invitationId: string) => Promise<unknown>;
 }
 
 export interface ClerkWebhookEndpointConfig {
@@ -69,6 +74,7 @@ export function createApp({
   rateLimits,
   webhooks,
   identitySync,
+  confirmInvitation,
 }: AppDependencies): Express {
   const app = express();
 
@@ -134,6 +140,10 @@ export function createApp({
       issuer: webhooks[domain].issuer,
       signingSecret: webhooks[domain].signingSecret,
       sync: identitySync,
+      // Invitations exist only in the privileged application.
+      ...(domain === "privileged" && confirmInvitation !== undefined
+        ? { confirmInvitation }
+        : {}),
     }),
   ];
   app.use(

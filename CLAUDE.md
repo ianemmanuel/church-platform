@@ -92,6 +92,27 @@ person may hold one account in each, and the two are never linked automatically
   tombstone, and banned is not deleted. Failures roll back and return a
   retryable 5xx. Never store raw payloads. Webhooks are eventually consistent:
   never assume a row exists at sign-in.
+- Internal identity: `users` is the internal principal. Each external
+  identity owns exactly one user, created by webhook sync, never linked by
+  email or across domains. Clerk profile fields sync into it; `display_name`
+  is app-owned. Deletion deactivates the user and keeps its names for
+  attribution. Reference `users.id`, never Clerk IDs, from domain data.
+- Pastor office: at most one ACTIVE appointment, enforced in PostgreSQL by a
+  UNIQUE `office_slot` and a NULL-safe CHECK, not only in code. Appointments
+  are never deleted. Transitions are transactional under the `pastor-office`
+  advisory lock. A pending invitation is never a Pastor.
+- Invitations (Pastor, Contributor) are backend-owned rows, sent only through
+  the privileged Clerk application, and committed locally before Clerk is
+  called. Clerk metadata carries only an opaque `invitationRef`. Acceptance
+  grants something only when a verified ADMIN-route claim, Clerk confirming
+  that exact invitation as accepted, a consistent identity and a still-PENDING
+  row all agree. Anything uncertain is settled by
+  `pnpm admin:reconcile-invitations`. Never log invitation links or tickets.
+- Until Phase 3B adds permission middleware, no HTTP route may create, revoke
+  or list invitations or appointments, and there are no temporary
+  authorization shortcuts. SUPER_ADMIN is granted only by a terminal command,
+  keyed by privileged (issuer, subject).
+- Lock order: identity → invitation → pastor office.
 - No public path may create privileged accounts or grant privileged roles.
 
 ## Development principles
@@ -117,7 +138,9 @@ person may hold one account in each, and the two are never linked automatically
   condition; production uses compiled `dist/`.
 - Auth design, credential map and the manual real-Clerk checklist:
   `docs/authentication.md`. Keep it accurate when auth or limits change.
-- `pnpm test` loads `apps/api/.env`; the identity-sync tests use the local
-  Postgres (`pnpm docker:up`, `pnpm db:deploy`) and skip without it.
+- `pnpm test` loads `apps/api/.env`. The database tests use the local Postgres
+  (`pnpm docker:up`, `pnpm db:deploy`) and skip without it. Tests touching
+  global invariants (the Pastor office, invitations) run in a throwaway schema
+  (`test-support/isolated-database.ts`) and never in the development data.
 - pnpm enforces a minimum release age for new versions. Do not weaken it by adding
   `minimumReleaseAgeExclude` entries; pin an older version instead.
