@@ -1,3 +1,11 @@
 packages:
   - "apps/*"
   - "packages/*"
+
+# pnpm blocks dependency lifecycle scripts by default. Only these are allowed:
+# Prisma needs its engines/CLI postinstall; esbuild (used by tsx) installs its
+# platform binary.
+allowBuilds:
+  "@prisma/engines": true
+  esbuild: true
+  prisma: true

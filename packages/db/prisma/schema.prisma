@@ -1,0 +1,34 @@
+// Prisma schema for the church platform.
+//
+// Conventions (apply to every future model):
+//   - Models are PascalCase and singular; fields are camelCase.
+//   - Tables are snake_case and plural (@@map); columns are snake_case (@map).
+//   - Primary keys are UUIDv7 stored as native `uuid`.
+//   - Timestamps use `timestamptz`.
+//
+// Domain models (identities, roles, sermons, ...) are intentionally absent:
+// they will be designed in later phases.
+
+generator client {
+  provider               = "prisma-client"
+  output                 = "../src/generated/prisma"
+  runtime                = "nodejs"
+  moduleFormat           = "esm"
+  importFileExtension    = "js"
+  generatedFileExtension = "ts"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// Infrastructure-only table that proves the migration pipeline works end to
+/// end in Phase 1. It holds no application data and is not used at runtime.
+/// Drop it in the first migration that introduces real domain models.
+model ConnectivityProbe {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  note      String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("connectivity_probes")
+}

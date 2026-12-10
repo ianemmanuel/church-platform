@@ -1,159 +1,141 @@
-# Turborepo starter
+# Church Platform
 
-This Turborepo starter is maintained by the Turborepo core team.
+A church digital platform built around Bible-based sermons, announcements,
+Scripture engagement and reading plans. It is a modular monolith: two separately
+deployed Next.js frontends and one central Express API, all in a Turborepo
+monorepo. Product vision and architecture: [`docs/ChurchPlatform.pdf`](docs/ChurchPlatform.pdf).
 
-## Using this example
+**Current state: Phase 1 (infrastructure foundation).** There is no authentication,
+authorization or product feature yet.
 
-Run the following command:
+## Repository layout
 
-```sh
-npx create-turbo@latest
+```
+apps/
+  web/         Public Next.js app (visitors, members)               :3000
+  admin/       Privileged Next.js admin app (owner, pastor)         :3001
+  api/         Express API: the only runtime consumer of the DB     :4000
+packages/
+  db/          Prisma schema, migrations, server-only DB client factory
+  types/       API wire contracts shared by api, web and admin
+  ui/          Tailwind v4 theme tokens, shadcn/ui config, cn() helper
+  config/      Shared ESLint configs (typescript-eslint, Next, Node)
+  tsconfig/    Shared strict TypeScript configs
+docker/
+  postgres/initdb/   Optional first-boot SQL/shell scripts (none needed yet)
+docker-compose.yml   Local PostgreSQL 18
 ```
 
-## What's inside?
+### Boundaries
 
-This Turborepo includes the following packages/apps:
+- Frontends never touch PostgreSQL. `@repo/db` is tagged `server-only` and the
+  frontends are tagged `frontend`. `pnpm check-boundaries` fails if any frontend
+  depends on it, directly or transitively.
+- `@repo/db` reads no environment variables. The API validates configuration
+  and passes the connection string in.
+- `@repo/db` and `@repo/types` compile to `dist/`. In development the API runs
+  their TypeScript source directly through the `@repo/source` export condition,
+  so edits hot-reload without a separate watch build.
 
-### Apps and Packages
+## Prerequisites
 
-- `docs`: a [Next.js](https://nextjs.org/) app
-- `web`: another [Next.js](https://nextjs.org/) app
-- `@repo/ui`: a stub React component library shared by both `web` and `docs` applications
-- `@repo/eslint-config`: `eslint` configurations (includes `@next/eslint-plugin-next` and `eslint-config-prettier`)
-- `@repo/typescript-config`: `tsconfig.json`s used throughout the monorepo
+- Node.js `>=22.12` (developed on 22.15)
+- pnpm 11 (`corepack enable` picks up the pinned version from `package.json`)
+- Docker Desktop
 
-Each package/app is 100% [TypeScript](https://www.typescriptlang.org/).
+## First-time setup
 
-### Utilities
+```bash
+pnpm install
 
-This Turborepo has some additional tools already setup for you:
+# Environment files (git-ignored). Use the SAME password in both files.
+cp .env.example .env                  # Docker Postgres + Prisma CLI
+cp apps/api/.env.example apps/api/.env
 
-- [TypeScript](https://www.typescriptlang.org/) for static type checking
-- [ESLint](https://eslint.org/) for code linting
-- [Prettier](https://prettier.io) for code formatting
-
-### Build
-
-To build all apps and packages, run the following command:
-
-With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed (recommended):
-
-```sh
-cd my-turborepo
-turbo build
+pnpm docker:up                        # start Postgres and wait until healthy
+pnpm db:deploy                        # apply committed migrations
 ```
 
-Without global `turbo`, use your package manager:
+You don't need to run `pnpm db:generate` by hand. Turborepo generates the Prisma
+client before every `build`, `dev`, `lint` and `check-types` run, and caches it
+until the schema changes.
 
-```sh
-cd my-turborepo
-npx turbo build
-pnpm exec turbo build
-pnpm exec turbo build
-```
+## Everyday commands
 
-You can build a specific package by using a [filter](https://turborepo.dev/docs/crafting-your-repository/running-tasks#using-filters):
+All commands run from the repository root.
 
-With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed:
+| Task                               | Command                                                                    |
+| ---------------------------------- | -------------------------------------------------------------------------- |
+| Start everything (web, admin, api) | `pnpm dev`                                                                 |
+| Start one app                      | `pnpm dev:web` · `pnpm dev:admin` · `pnpm dev:api`                         |
+| Production build (all)             | `pnpm build`                                                               |
+| Run built apps                     | `pnpm start:api` · `pnpm --filter web start` · `pnpm --filter admin start` |
+| Type-check all                     | `pnpm check-types`                                                         |
+| Lint all                           | `pnpm lint`                                                                |
+| Check package boundaries           | `pnpm check-boundaries`                                                    |
+| Format / check formatting          | `pnpm format` · `pnpm format:check`                                        |
 
-```sh
-turbo build --filter=docs
-```
+### Database
 
-Without global `turbo`:
+| Task                                     | Command                               |
+| ---------------------------------------- | ------------------------------------- |
+| Start / stop Postgres (data is kept)     | `pnpm docker:up` · `pnpm docker:down` |
+| Follow Postgres logs                     | `pnpm docker:logs`                    |
+| Generate Prisma client                   | `pnpm db:generate`                    |
+| Create + apply a migration (development) | `pnpm db:migrate --name <name>`       |
+| Apply committed migrations (CI / deploy) | `pnpm db:deploy`                      |
+| Show migration status                    | `pnpm db:status`                      |
+| Browse data (Prisma Studio)              | `pnpm db:studio`                      |
 
-```sh
-npx turbo build --filter=docs
-pnpm exec turbo build --filter=docs
-pnpm exec turbo build --filter=docs
-```
+Data lives in the named volume `church-platform-postgres-data`.
+`docker compose down -v` **deletes it**.
 
-### Develop
+## API operational endpoints
 
-To develop all apps and packages, run the following command:
+| Endpoint            | Meaning                                                       |
+| ------------------- | ------------------------------------------------------------- |
+| `GET /health`       | Liveness: process is up. Never touches the database.          |
+| `GET /health/ready` | Readiness: `200` with DB latency, or `503` if DB unreachable. |
 
-With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed (recommended):
+Every error uses one envelope (`ApiErrorResponse` in `@repo/types`):
+`{ "error": { "code", "message", "requestId", "details?" } }`. The
+`X-Request-Id` response header matches `requestId` and the server logs.
 
-```sh
-cd my-turborepo
-turbo dev
-```
+## Environment variables
 
-Without global `turbo`, use your package manager:
+| File            | Variable              | Purpose                                             |
+| --------------- | --------------------- | --------------------------------------------------- |
+| `.env`          | `POSTGRES_USER`       | Postgres superuser created on first boot            |
+|                 | `POSTGRES_PASSWORD`   | Its password (local only)                           |
+|                 | `POSTGRES_DB`         | Database name                                       |
+|                 | `POSTGRES_PORT`       | Host port, bound to `127.0.0.1` (default `5432`)    |
+|                 | `DATABASE_URL`        | Used by the Prisma CLI (migrations, studio)         |
+| `apps/api/.env` | `NODE_ENV`            | `development` · `test` · `production`               |
+|                 | `HOST` / `PORT`       | Listen address (default `0.0.0.0:4000`)             |
+|                 | `LOG_LEVEL`           | pino level (default `info`)                         |
+|                 | `DATABASE_URL`        | Runtime connection string (required)                |
+|                 | `DATABASE_POOL_MAX`   | Optional pool size cap                              |
+|                 | `SHUTDOWN_TIMEOUT_MS` | Grace period for in-flight requests (default 10000) |
 
-```sh
-cd my-turborepo
-npx turbo dev
-pnpm exec turbo dev
-pnpm exec turbo dev
-```
+The API validates its environment at startup and exits with a list of invalid
+variables, without printing their values. Each deployable owns its own env file,
+so the public and privileged Clerk keys added in Phase 2 never share a file.
 
-You can develop a specific package by using a [filter](https://turborepo.dev/docs/crafting-your-repository/running-tasks#using-filters):
+## Conventions
 
-With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed:
+- Strict TypeScript (`strict`, `noUncheckedIndexedAccess`,
+  `exactOptionalPropertyTypes`). Type-aware ESLint with
+  `no-explicit-any` as an error.
+- Prisma: PascalCase singular models, snake_case plural tables (`@@map`),
+  snake_case columns (`@map`), UUIDv7 primary keys, `timestamptz`.
+- shadcn/ui: run `pnpm dlx shadcn@latest add <component>` from `apps/web` or
+  `apps/admin`. Components land in `packages/ui/src/components`.
 
-```sh
-turbo dev --filter=web
-```
+## Roadmap
 
-Without global `turbo`:
-
-```sh
-npx turbo dev --filter=web
-pnpm exec turbo dev --filter=web
-pnpm exec turbo dev --filter=web
-```
-
-### Remote Caching
-
-> [!TIP]
-> Vercel Remote Cache is free for all plans. Get started today at [vercel.com](https://vercel.com/signup?utm_source=remote-cache-sdk&utm_campaign=free_remote_cache).
-
-Turborepo can use a technique known as [Remote Caching](https://turborepo.dev/docs/core-concepts/remote-caching) to share cache artifacts across machines, enabling you to share build caches with your team and CI/CD pipelines.
-
-By default, Turborepo will cache locally. To enable Remote Caching you will need an account with Vercel. If you don't have an account you can [create one](https://vercel.com/signup?utm_source=turborepo-examples), then enter the following commands:
-
-With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed (recommended):
-
-```sh
-cd my-turborepo
-turbo login
-```
-
-Without global `turbo`, use your package manager:
-
-```sh
-cd my-turborepo
-npx turbo login
-pnpm exec turbo login
-pnpm exec turbo login
-```
-
-This will authenticate the Turborepo CLI with your [Vercel account](https://vercel.com/docs/concepts/personal-accounts/overview).
-
-Next, you can link your Turborepo to your Remote Cache by running the following command from the root of your Turborepo:
-
-With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed:
-
-```sh
-turbo link
-```
-
-Without global `turbo`:
-
-```sh
-npx turbo link
-pnpm exec turbo link
-pnpm exec turbo link
-```
-
-## Useful Links
-
-Learn more about the power of Turborepo:
-
-- [Tasks](https://turborepo.dev/docs/crafting-your-repository/running-tasks)
-- [Caching](https://turborepo.dev/docs/crafting-your-repository/caching)
-- [Remote Caching](https://turborepo.dev/docs/core-concepts/remote-caching)
-- [Filtering](https://turborepo.dev/docs/crafting-your-repository/running-tasks#using-filters)
-- [Configuration Options](https://turborepo.dev/docs/reference/configuration)
-- [CLI Usage](https://turborepo.dev/docs/reference/command-line-reference)
+1. **Infrastructure foundation** (this phase)
+2. Authentication: two Clerk instances, verified independently by the API
+3. Internal identities, roles/permissions, platform-owner bootstrap, audit log
+4. Product foundation: layouts, design system, sermons
+5. Community modules: comments, announcements, reading plans, bookmarks
+6. Contributor workflow

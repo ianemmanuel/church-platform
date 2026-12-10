@@ -1,0 +1,2 @@
+/* Shared Tailwind entry point and design tokens. App-specific styles go below. */
+@import "@repo/ui/globals.css";
