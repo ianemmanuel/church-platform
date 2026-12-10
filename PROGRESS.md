@@ -37,6 +37,7 @@ real Clerk applications and real webhook deliveries from both.
 - `c763872` docs: record hardening commit in PROGRESS
 - `d443cea` feat(webhooks): sync Clerk identities via webhooks and simplify rate
   limiting
+- `6837f89` feat(admin): add CLI to invite the first root administrator
 - `apps/admin/.env.example` has two blank lines added by the owner. That change is
   uncommitted and deliberately left alone; no keys are in it.
 
