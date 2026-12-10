@@ -8,6 +8,7 @@
     "dev:api": "turbo run dev --filter=api",
     "build": "turbo run build",
     "start:api": "pnpm --filter api start",
+    "admin:invite-root": "pnpm --filter api run invite-root-admin",
     "lint": "turbo run lint",
     "check-types": "turbo run check-types",
     "test": "turbo run test",

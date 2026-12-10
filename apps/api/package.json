@@ -10,7 +10,8 @@
     "start": "node --env-file-if-exists=.env --enable-source-maps dist/server.js",
     "check-types": "tsc --noEmit",
     "lint": "eslint . --max-warnings 0",
-    "test": "tsx --env-file-if-exists=.env --test --test-reporter=spec \"src/**/*.test.ts\""
+    "test": "tsx --env-file-if-exists=.env --test --test-reporter=spec \"src/**/*.test.ts\"",
+    "invite-root-admin": "tsx --conditions=@repo/source --env-file-if-exists=.env src/cli/invite-root-admin.ts"
   },
   "dependencies": {
     "@clerk/backend": "3.37.0",

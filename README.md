@@ -235,6 +235,20 @@ Full design and rationale: [`docs/authentication.md`](docs/authentication.md).
    ([ngrok and dashboard steps](docs/authentication.md#local-delivery-with-ngrok)), then run
    the [manual verification checklist](docs/authentication.md#7-manual-verification-checklist-requires-real-credentials).
 
+### First administrator
+
+After the privileged Clerk application is configured, invite the root
+administrator from the repository root:
+
+```bash
+pnpm admin:invite-root
+```
+
+The command prompts for the email address and asks you to confirm. It works
+only while the privileged application has no users and no pending
+invitations, and it grants no platform authority (that is Phase 3). Details:
+[inviting the first administrator](docs/authentication.md#inviting-the-first-root-administrator).
+
 ## Rate limiting
 
 Layered `express-rate-limit` middleware in the API

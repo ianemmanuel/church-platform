@@ -221,8 +221,112 @@ what actually prevents account creation. Checklist item 5c verifies it.
 
 - what an authenticated privileged account may do
 - internal user records
-- the platform-owner bootstrap
+- platform-owner authority (the Clerk invitation for the first administrator
+  exists; see below)
 - pastor invitations
+
+### Inviting the first (root) administrator
+
+From the repository root:
+
+```bash
+pnpm admin:invite-root
+```
+
+- **Requires** a valid `apps/api/.env`. The command loads the API's normal
+  configuration checks, and uses **only `CLERK_ADMIN_SECRET_KEY`**, the
+  privileged application's secret key. The public key is never used.
+- **No database or running API needed.** This is a terminal command; there is
+  no HTTP endpoint for it.
+
+What it does:
+
+1. Prompts for the email address, then trims, lowercases and validates it.
+2. Checks the privileged application through Clerk's Backend API, with no
+   writes:
+   - **That address already has an account:** prints that and exits `0`.
+     Nothing is sent.
+   - **That address already has a pending invitation:** prints that and exits
+     `0`. Nothing is sent, so running the command twice is safe.
+   - **Any other user or pending invitation exists:** refuses and exits `1`.
+     The command only bootstraps the **first** administrator; later
+     administrators are invited by an authorized administrator (Phase 3).
+3. Asks you to type `yes`. Anything else cancels, and nothing is sent.
+4. Creates one Clerk invitation (`invitations.createInvitation`) that:
+   - sends Clerk's standard email;
+   - expires after 7 days;
+   - carries no metadata.
+
+The output names the email and the invitation ID. It never shows keys, the
+invitation link (it contains a sign-up ticket) or raw Clerk responses. Clerk
+errors are reported as HTTP status and error codes, and network failures as
+"could not reach Clerk".
+
+Expected output on success:
+
+```
+Initial root administrator setup
+================================
+Sends a Clerk invitation from the PRIVILEGED (admin) Clerk application.
+Clerk mode: test. This grants no platform authority by itself.
+
+Root administrator email: owner@example.com
+
+About to invite owner@example.com as the first privileged administrator.
+Type "yes" to send the invitation: yes
+
+Invitation sent to owner@example.com (invitation inv_…).
+It expires in 7 days. Next steps: …
+```
+
+**Completing the invitation.** The invitee opens the email link and finishes
+creating the account. The admin app deliberately has no sign-up page, so
+Clerk's hosted Account Portal handles the ticket. The invitee then signs in at
+the admin app's `/sign-in`. With the admin webhook configured, the
+`user.created` event creates an `ADMIN` row in `external_identities`.
+
+To revoke or resend, use the privileged dashboard → _Users → Invitations_.
+Clerk refuses a second invitation to the same address.
+
+**What it does not do:** grant authority. There is no role system yet, nothing
+is written to Clerk metadata (metadata is never a source of permissions), and
+nothing is linked by email.
+
+### Platform-owner authority and pastor invitations (Phase 3 dependency)
+
+**Platform-owner authority (`PLATFORM_OWNER`).** Today, every signed-in
+privileged account is only authenticated. Phase 3 should grant this authority
+in a separate step:
+
+- Run an explicit, server-side, one-time command once the root
+  administrator's `ADMIN` row exists.
+- The operator selects that row by **(issuer, subject)**, never by email, and
+  the step creates the internal user and the grant.
+- The command should refuse if an owner already exists, and should be
+  audited.
+
+**Pastor invitations from the admin UI.** These need, in order:
+
+1. Internal users mapped from `external_identities`.
+2. Roles `PLATFORM_OWNER` and `PASTOR`, kept separate, with permissions
+   checked by Express.
+3. The owner bootstrap above.
+4. An audit log.
+5. An authenticated `POST /v1/admin/invitations` that:
+   - requires a permission such as `invitations:create`;
+   - is rate-limited and audited;
+   - sends the invitation through the privileged application;
+   - records the **intended** role server-side, as a pending grant keyed to
+     the invitation ID.
+6. When the invitee's account appears, the API grants the pending role.
+   - The link is the invitation ID (Clerk's `user.created` carries no
+     invitation ID, so this needs a lookup of the accepted invitation, or a
+     confirm step by the owner).
+   - It is never made by matching email alone.
+7. The admin UI form.
+
+A pastor invited this way gets `PASTOR`, never `PLATFORM_OWNER`. None of this
+is needed for the root-administrator command, which works today.
 
 ## 5. Clerk webhooks and identity synchronisation
 
@@ -402,7 +506,7 @@ Tokens expire after about 60 s, so copy a fresh one before each command.
 | 2   | Public sign-out             | Account page → Sign out                                                                                                                                     | Signed out; header shows Sign in                                                                            |
 | 3   | Public identity endpoint    | `curl -i -H "Authorization: Bearer $WEB_TOKEN" http://localhost:4000/v1/public/identity`                                                                    | `200`, `"domain":"public"`, `issuer` = your public Frontend API URL, `Cache-Control: no-store`              |
 | 4   | Member account page         | Signed in, open `/account`; click **Verify from the browser**                                                                                               | Both lines read "Verified by the API: public identity user_…"                                               |
-| 5a  | Privileged sign-in          | In the privileged Clerk dashboard, invite a user (or _Users → Create user_); accept the invite; sign in at `http://localhost:3001/sign-in`                  | Sign-in works; the form has no sign-up link                                                                 |
+| 5a  | Privileged sign-in          | Run `pnpm admin:invite-root` (section 4) with an address you control; accept the email invitation; sign in at `http://localhost:3001/sign-in`               | Sign-in works; the form has no sign-up link                                                                 |
 | 5b  | No admin sign-up route      | `http://localhost:3001/sign-up`                                                                                                                             | 404                                                                                                         |
 | 5c  | Clerk blocks admin sign-ups | On `http://localhost:3001/sign-in` console: `await window.Clerk.client.signUp.create({ emailAddress: 'probe@example.com', password: 'Probe-Only-12345!' })` | Rejected by Clerk (restricted/invite-only error); no user appears in the dashboard                          |
 | 6   | Admin access                | `http://localhost:3001/`                                                                                                                                    | Admin page; both checks read "Verified by the API: privileged identity user_…"                              |

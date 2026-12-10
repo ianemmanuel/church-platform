@@ -111,6 +111,19 @@ release-age gate)
   `user.updated`. Failures roll back and return 503 so Clerk retries.
 - Other event types get `200 ignored`.
 
+**Root administrator invitation** (`pnpm admin:invite-root`, `apps/api/src/cli/`)
+
+- An interactive terminal command; there is no HTTP endpoint. It uses only
+  `CLERK_ADMIN_SECRET_KEY`, through `createClerkClient` →
+  `invitations.createInvitation` (notify, 7-day expiry, no metadata).
+- It works only while the privileged application has 0 users and 0 pending
+  invitations. Running it again for the same address reports "already invited" or
+  "already registered" and sends nothing.
+- It grants no authority. `PLATFORM_OWNER` is to be granted in Phase 3 by an
+  explicit server-side step bound to (issuer, subject), never by email or
+  metadata. Pastor invitations depend on Phase 3; the sequence is in
+  `docs/authentication.md` §4.
+
 **Client IP**
 
 - `TRUST_PROXY` defaults to `false`, so forwarded headers are ignored; `true` is
@@ -153,7 +166,8 @@ Reviewed and found sound:
 | Check                                                                                                                                                                                                                                                                                                        | Result                      |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------- |
 | `turbo run lint check-types build test --force`                                                                                                                                                                                                                                                              | 19/19 tasks pass            |
-| `pnpm test` (API)                                                                                                                                                                                                                                                                                            | 95/95 pass, 0 skipped       |
+| `pnpm test` (API), including the root-invite CLI                                                                                                                                                                                                                                                             | 106/106 pass, 0 skipped     |
+| ↳ root-invite CLI: valid invite, invalid email, cancellation, missing or shared admin key, Clerk 4xx/401, network error, existing user or invitation, refusal when not first, real SDK against a local stand-in (privileged key on every call, one POST, no metadata, ticket never printed)                  | pass                        |
 | ↳ token verification, HTTP auth, signing-key store (local keys, real `verifyToken`)                                                                                                                                                                                                                          | pass                        |
 | ↳ rate limits: 429 envelope and headers, admin stricter, failed auth, per identity, XFF ignored, trusted proxy, webhook exclusion and own limit, per-process counters                                                                                                                                        | pass                        |
 | ↳ webhook verification (real `verifyWebhook`, locally signed): public/admin valid, cross-secret both ways, missing headers, forged, tampered, replayed, missing secret, malformed, unsupported, oversized, non-JSON, no PII or secrets in logs                                                               | pass                        |
@@ -188,8 +202,9 @@ delivery from Clerk has been received yet.
 
 ## Remaining Phase 2 blockers
 
-1. The owner creates the two Clerk applications and sets the privileged one to
-   Invite-only.
+1. The owner sets the privileged Clerk application to Invite-only, then runs
+   `pnpm admin:invite-root` to invite the root administrator. No real invitation
+   has been sent by automation.
 2. The owner fills in the credentials (map in `docs/authentication.md` §3). Local env
    files exist with blank Clerk values.
 3. The owner registers both webhook endpoints via ngrok and fills in
