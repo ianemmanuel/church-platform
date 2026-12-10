@@ -1,0 +1,95 @@
+# CLAUDE.md: instructions for Claude Code sessions
+
+These are the persistent instructions for this repository. They describe what must stay
+true; `PROGRESS.md` describes where the work currently stands.
+
+## Session rules
+
+**At the start of every session:**
+
+1. Read this file.
+2. Read `PROGRESS.md` (current phase, open issues, handoff notes).
+3. Read the sections of `README.md` relevant to the task.
+4. Inspect Git state: branch, `git status`, recent commits. Never discard or overwrite
+   uncommitted work you did not create; inspect it first.
+5. Read the existing implementation you are about to change.
+
+**At the end of each meaningful implementation phase**, update `PROGRESS.md`:
+completed and outstanding work, architectural decisions, verification commands and
+their actual results, known issues, and a short handoff for the next session. Keep it
+concise and current. Replace stale entries rather than appending a history log.
+
+## Project identity
+
+A digital platform for a church, centered on the pastor's Bible-based sermons. Visitors
+read published sermons and announcements without an account; members sign in to
+comment, bookmark and follow reading plans; the pastor manages content in a separate
+administration app; the platform owner administers the platform technically. It is a
+Scripture-focused church platform, not a generic blog or social network. Product
+vision and roadmap: `docs/ChurchPlatform.pdf`.
+
+## Architecture
+
+A modular monolith: Turborepo plus pnpm, two separately deployed Next.js apps, one
+Express API, one PostgreSQL database accessed only through Prisma.
+
+| Path              | Responsibility                                                                                                                                            |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/web`        | Public app. Uses the **public** Clerk instance. No privileged logic, no DB access.                                                                        |
+| `apps/admin`      | Privileged admin app. Uses the **privileged** Clerk instance. Every route requires sign-in, but signing in is not authorization: Express decides.         |
+| `apps/api`        | Central backend. Verifies tokens from both Clerk instances independently, owns authorization and business rules, and is the **only runtime DB consumer**. |
+| `packages/db`     | Prisma schema, migrations, client factory. Tagged `server-only`; only `apps/api` may depend on it (`pnpm check-boundaries`).                              |
+| `packages/types`  | Wire contracts shared by the API and the frontends.                                                                                                       |
+| `packages/ui`     | Tailwind v4 tokens, shadcn/ui components, `cn()`.                                                                                                         |
+| `packages/config` | ESLint configs. `packages/tsconfig`: strict TS presets.                                                                                                   |
+
+Two Clerk instances: **public** (visitors, members) and **privileged** (platform
+owner, pastor, future contributors). They are separate identity domains. The same
+person may hold one account in each, and the two are never linked automatically
+(for example, by matching email).
+
+## Security principles (non-negotiable)
+
+- Express is the authority for business operations and authorization. Frontends
+  never make the final access decision.
+- Frontends never connect to PostgreSQL or import `@repo/db`.
+- Public and privileged identities stay separate. Each Express auth path trusts
+  exactly one Clerk instance, fixed by server configuration, never by anything the
+  client sends (headers, body, query, unverified claims).
+- Identify an external identity by **(provider/domain, external subject ID)**, never
+  by subject ID alone. Map external identities to internal records; Clerk IDs never
+  become primary keys of domain entities.
+- Never trust client-supplied user IDs, roles or permissions. Never use Clerk
+  metadata as the authoritative source of permissions.
+- Never authorize, or choose an identity provider, from the `Origin` header. CORS is
+  not access control.
+- Decoding a JWT is not verifying it. Use the official Clerk verification.
+- Fail closed: missing auth configuration must stop startup, never disable checks.
+- Secrets never reach client bundles (only `NEXT_PUBLIC_*` values do), logs or
+  responses. Authorization headers and cookies are redacted from logs.
+- Sensitive privileged operations must become auditable (Phase 3).
+- No public path may create privileged accounts or grant privileged roles.
+
+## Development principles
+
+- Strict TypeScript; no unjustified `any` (lint enforces it).
+- Inspect before modifying. Before using a framework integration, read the docs that
+  match the installed version: `node_modules/next/dist/docs/` (resolved from an app
+  directory), the bundled Turborepo docs (see `AGENTS.md`), and current Clerk and
+  Prisma documentation. Never invent SDK methods.
+- Avoid unnecessary abstractions, dependencies and infrastructure: no microservices,
+  queues, Redis or Kubernetes without a real requirement.
+- Preserve package boundaries and the phase order in `PROGRESS.md`. Do not build
+  future-phase features early.
+- Test meaningful changes. Never claim something was verified unless you actually ran
+  it; say plainly what was mocked and what was tested against real services.
+- Never commit secrets or real `.env` files. Commit and push only when asked. Work on
+  feature branches, not `main`.
+
+## Useful facts
+
+- Node `>=22.12`, pnpm 11 (pinned in `package.json`). Postgres via `pnpm docker:up`.
+- In dev the API runs workspace package source through the `@repo/source` export
+  condition; production uses compiled `dist/`.
+- pnpm enforces a minimum release age for new versions. Do not weaken it by adding
+  `minimumReleaseAgeExclude` entries; pin an older version instead.

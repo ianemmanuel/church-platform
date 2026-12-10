@@ -5,8 +5,17 @@ Scripture engagement and reading plans. It is a modular monolith: two separately
 deployed Next.js frontends and one central Express API, all in a Turborepo
 monorepo. Product vision and architecture: [`docs/ChurchPlatform.pdf`](docs/ChurchPlatform.pdf).
 
-**Current state: Phase 1 (infrastructure foundation).** There is no authentication,
-authorization or product feature yet.
+**Current status:** Phase 1 (infrastructure) is complete; Phase 2 (dual Clerk
+authentication) is in progress. There is no authorization or product feature yet.
+See [`PROGRESS.md`](PROGRESS.md) for details.
+
+## Documentation
+
+| Document                                             | Purpose                                                          |
+| ---------------------------------------------------- | ---------------------------------------------------------------- |
+| [`docs/ChurchPlatform.pdf`](docs/ChurchPlatform.pdf) | Product vision, architecture, roadmap                            |
+| [`PROGRESS.md`](PROGRESS.md)                         | Current phase, decisions, verification results, open issues      |
+| [`CLAUDE.md`](CLAUDE.md)                             | Architecture and security rules for contributors and AI sessions |
 
 ## Repository layout
 
@@ -39,8 +48,8 @@ docker-compose.yml   Local PostgreSQL 18
 
 ## Prerequisites
 
-- Node.js `>=22.12` (developed on 22.15)
-- pnpm 11 (`corepack enable` picks up the pinned version from `package.json`)
+- Node.js `>=22.12` (developed on 22.15; Node 24 LTS recommended)
+- pnpm 11.25 (`corepack enable` picks up the pinned version from `package.json`)
 - Docker Desktop
 
 ## First-time setup
