@@ -35,8 +35,8 @@ export function NoteView({ id }: { id: string }) {
       {(note) =>
         editing ? (
           <NoteForm
-            key={note.version}
             note={note}
+            onLatest={setData}
             onCancel={() => setEditing(false)}
             onSaved={(saved) => {
               setData(saved);

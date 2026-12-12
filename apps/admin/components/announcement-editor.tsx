@@ -3,6 +3,7 @@
 import { ANNOUNCEMENT_LIMITS } from "@repo/content";
 import type { AdminAnnouncement } from "@repo/types";
 import { useRouter } from "next/navigation";
+import { useUnsavedWarning } from "@repo/ui/hooks/use-unsaved-warning";
 import { useState, useSyncExternalStore, useTransition } from "react";
 import {
   createAnnouncementAction,
@@ -45,6 +46,7 @@ function Editor({ initial }: { initial: AdminAnnouncement | null }) {
   const [status, setStatus] = useState<{ error: boolean; text: string }>();
   const [confirmArchive, setConfirmArchive] = useState(false);
   const [pending, startTransition] = useTransition();
+  useUnsavedWarning(dirty);
   const readOnly = item !== null && !item.canEdit;
 
   const edit = (set: (value: string) => void) => (value: string) => {

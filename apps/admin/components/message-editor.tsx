@@ -3,8 +3,9 @@
 import type { MessageAction, MessageDetail } from "@repo/types";
 import { MessageBody } from "@repo/ui/components/message-body";
 import { ScriptureEditor } from "@repo/ui/components/scripture-editor";
+import { useUnsavedWarning } from "@repo/ui/hooks/use-unsaved-warning";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import {
   createMessageAction,
   saveMessageAction,
@@ -79,12 +80,7 @@ export function MessageEditor({
   const hasProblems = Object.keys(problems).length > 0;
 
   // Unsaved text is the one thing the browser cannot get back.
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  useUnsavedWarning(dirty);
 
   const set = (patch: Partial<FormState>) =>
     setForm((current) => ({ ...current, ...patch }));

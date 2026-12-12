@@ -26,9 +26,9 @@ export function useMemberResource<T>(path: `/v1/public/${string}` | null) {
   const { isLoaded, isSignedIn, userId, getToken } = useAuth();
   // Tagged with its owner: after an account switch in the same tab, the
   // previous member's data is never shown, not even while loading.
-  const [state, setState] = useState<Resource<T> & { owner?: string }>({
-    status: "loading",
-  });
+  const [state, setState] = useState<
+    Resource<T> & { owner?: string; path?: string }
+  >({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
   // Clerk hands out a new function on each render: keep it out of the effect.
   const token = useRef(getToken);
@@ -42,10 +42,19 @@ export function useMemberResource<T>(path: `/v1/public/${string}` | null) {
     void (async () => {
       try {
         const data = await apiGet<T>(path, await token.current());
-        if (!stale) setState({ status: "ready", data, owner: userId });
+        if (!stale) {
+          setState({ status: "ready", data, owner: userId, path });
+        }
       } catch (error) {
         if (!stale) {
-          setState({ status: "error", ...failure(error), owner: userId });
+          // A failed background refresh keeps what this member already sees.
+          setState((previous) =>
+            previous.status === "ready" &&
+            previous.owner === userId &&
+            previous.path === path
+              ? previous
+              : { status: "error", ...failure(error), owner: userId, path },
+          );
         }
       }
     })();
@@ -59,10 +68,18 @@ export function useMemberResource<T>(path: `/v1/public/${string}` | null) {
     setAttempt((n) => n + 1);
   }, []);
 
+  /** Fetches again while the current data stays on screen, forms included. */
+  const refresh = useCallback(() => setAttempt((n) => n + 1), []);
+
   const setData = useCallback(
     (data: T) =>
-      setState({ status: "ready", data, ...(userId ? { owner: userId } : {}) }),
-    [userId],
+      setState({
+        status: "ready",
+        data,
+        ...(userId ? { owner: userId } : {}),
+        ...(path ? { path } : {}),
+      }),
+    [userId, path],
   );
 
   const resource: Resource<T> =
@@ -71,7 +88,7 @@ export function useMemberResource<T>(path: `/v1/public/${string}` | null) {
       : state.status !== "loading" && state.owner !== userId
         ? { status: "loading" }
         : state;
-  return { resource, reload, setData };
+  return { resource, reload, refresh, setData };
 }
 
 /** One change at a time, with the failure kept for display. */
@@ -79,6 +96,7 @@ export function useMemberAction() {
   const { getToken } = useAuth();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [errorCode, setErrorCode] = useState<string | null>(null);
 
   const run = useCallback(
     async <T>(
@@ -88,12 +106,15 @@ export function useMemberAction() {
     ): Promise<{ data: T } | null> => {
       setPending(true);
       setError(null);
+      setErrorCode(null);
       try {
         return {
           data: await apiSend<T>(method, path, await getToken(), body),
         };
       } catch (caught) {
-        setError(failure(caught).message);
+        const failed = failure(caught);
+        setError(failed.message);
+        setErrorCode(failed.code);
         return null;
       } finally {
         setPending(false);
@@ -102,5 +123,5 @@ export function useMemberAction() {
     [getToken],
   );
 
-  return { run, pending, error, setError };
+  return { run, pending, error, errorCode, setError };
 }

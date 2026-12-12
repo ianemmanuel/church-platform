@@ -1,7 +1,10 @@
 "use client";
 
 import { NOTE_LIMITS, normalizeTags } from "@repo/content";
+import { useAuth } from "@clerk/nextjs";
 import type { StudyNote } from "@repo/types";
+import { useUnsavedWarning } from "@repo/ui/hooks/use-unsaved-warning";
+import { scriptureLabel } from "@repo/ui/lib/scripture";
 import { ScriptureEditor } from "@repo/ui/components/scripture-editor";
 import {
   referenceFromRow,
@@ -14,6 +17,7 @@ import {
   ErrorText,
   secondaryButtonClass,
 } from "@/components/member-state";
+import { apiGet } from "@/lib/api";
 import { useMemberAction } from "@/lib/member-api";
 
 const field =
@@ -30,12 +34,20 @@ export function NoteForm({
   context = {},
   onSaved,
   onCancel,
+  onLatest,
 }: {
   note: StudyNote | null;
   context?: NoteContext;
   onSaved: (note: StudyNote) => void;
   onCancel?: () => void;
+  /** The server's copy, once fetched to settle a conflict. */
+  onLatest?: (note: StudyNote) => void;
 }) {
+  // The version this form is editing; it moves only when the member decides.
+  const [base, setBase] = useState(note);
+  const [latest, setLatest] = useState<StudyNote | null>(null);
+  const [loadingLatest, setLoadingLatest] = useState(false);
+  const { getToken } = useAuth();
   const [title, setTitle] = useState(note?.title ?? "");
   const [body, setBody] = useState(note?.body ?? "");
   const [tags, setTags] = useState(note?.tags.join(", ") ?? "");
@@ -45,7 +57,19 @@ export function NoteForm({
   // Links are only sent when the member changes them.
   const [keepSermon, setKeepSermon] = useState(true);
   const [keepPlan, setKeepPlan] = useState(true);
-  const { run, pending, error, setError } = useMemberAction();
+  const { run, pending, error, errorCode, setError } = useMemberAction();
+
+  const dirty =
+    title !== (base?.title ?? "") ||
+    body !== (base?.body ?? "") ||
+    tags !== (base?.tags.join(", ") ?? "") ||
+    JSON.stringify(rows.map(referenceFromRow)) !==
+      JSON.stringify(
+        (base?.scripture.map(rowFromReference) ?? []).map(referenceFromRow),
+      ) ||
+    !keepSermon ||
+    !keepPlan;
+  useUnsavedWarning(dirty);
 
   const sermonLabel = note
     ? note.sermon &&
@@ -73,7 +97,7 @@ export function NoteForm({
     const result = note
       ? await run<StudyNote>("PATCH", `/v1/public/notes/${note.id}`, {
           ...fields,
-          expectedVersion: note.version,
+          expectedVersion: base?.version,
           ...(keepSermon ? {} : { sermonSlug: null }),
           ...(keepPlan ? {} : { planSlug: null }),
         })
@@ -90,6 +114,41 @@ export function NoteForm({
             : {}),
         });
     if (result) onSaved(result.data);
+  }
+
+  async function loadLatest() {
+    if (note === null) return;
+    setLoadingLatest(true);
+    try {
+      const found = await apiGet<StudyNote>(
+        `/v1/public/notes/${note.id}`,
+        await getToken(),
+      );
+      setLatest(found);
+      onLatest?.(found);
+      setError(null);
+    } catch {
+      setError("The latest version could not be loaded. Please try again.");
+    } finally {
+      setLoadingLatest(false);
+    }
+  }
+
+  function keepMine() {
+    setBase(latest);
+    setLatest(null);
+  }
+
+  function takeLatest() {
+    if (latest === null) return;
+    setTitle(latest.title);
+    setBody(latest.body);
+    setTags(latest.tags.join(", "));
+    setRows(latest.scripture.map(rowFromReference));
+    setKeepSermon(true);
+    setKeepPlan(true);
+    setBase(latest);
+    setLatest(null);
   }
 
   const link = (label: string, what: string, remove: () => void) => (
@@ -155,8 +214,64 @@ export function NoteForm({
         />
       </label>
       {error !== null && <ErrorText>{error}</ErrorText>}
+      {errorCode === "VERSION_CONFLICT" && latest === null && (
+        <button
+          type="button"
+          className={secondaryButtonClass}
+          disabled={loadingLatest}
+          onClick={() => void loadLatest()}
+        >
+          {loadingLatest ? "Loading…" : "Show the latest version"}
+        </button>
+      )}
+      {latest !== null && (
+        <section
+          aria-labelledby="latest-version"
+          className="space-y-3 rounded-xl border bg-card p-4"
+        >
+          <h2 id="latest-version" className="font-semibold">
+            The latest saved version
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            What you wrote is still in the form above. Nothing has been
+            overwritten.
+          </p>
+          <p className="font-medium">{latest.title}</p>
+          <p className="text-sm break-words whitespace-pre-wrap">
+            {latest.body}
+          </p>
+          <p className="text-sm text-muted-foreground">
+            {[
+              latest.scripture.map(scriptureLabel).join(" · "),
+              latest.tags.join(", "),
+            ]
+              .filter(Boolean)
+              .join(" — ")}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              className={secondaryButtonClass}
+              onClick={keepMine}
+            >
+              Keep my text (saving will replace this version)
+            </button>
+            <button
+              type="button"
+              className={secondaryButtonClass}
+              onClick={takeLatest}
+            >
+              Discard my changes and use this version
+            </button>
+          </div>
+        </section>
+      )}
       <div className="flex gap-2">
-        <button type="submit" className={buttonClass} disabled={pending}>
+        <button
+          type="submit"
+          className={buttonClass}
+          disabled={pending || latest !== null}
+        >
           {pending ? "Saving…" : "Save note"}
         </button>
         {onCancel && (

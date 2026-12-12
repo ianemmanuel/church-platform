@@ -273,7 +273,7 @@ export function Discussion({ slug }: { slug: string }) {
     `/v1/public/sermons/${slug}/comments/mine`,
   );
   const post = useMemberAction();
-  const { reload } = me;
+  const { refresh } = me;
 
   useEffect(() => {
     let stale = false;
@@ -281,7 +281,14 @@ export function Discussion({ slug }: { slug: string }) {
       `/v1/content/messages/${slug}/comments?page=${page}`,
     ).then(
       (data) => !stale && setList(data),
-      () => !stale && setList("failed"),
+      // Keep the comments (and any reply being written) if a refresh fails.
+      () =>
+        !stale &&
+        setList((previous) =>
+          previous && previous !== "failed" && previous.page === page
+            ? previous
+            : "failed",
+        ),
     );
     return () => {
       stale = true;
@@ -290,8 +297,21 @@ export function Discussion({ slug }: { slug: string }) {
 
   const changed = useCallback(() => {
     setVersion((n) => n + 1);
-    reload();
-  }, [reload]);
+    refresh();
+  }, [refresh]);
+
+  /** New comments go last: show the page that now ends the discussion. */
+  async function showNewest() {
+    try {
+      const fresh = await apiGetPublic<PublicCommentListResponse>(
+        `/v1/content/messages/${slug}/comments?page=1`,
+      );
+      setPage(Math.max(1, Math.ceil(fresh.total / fresh.pageSize)));
+    } catch {
+      // The comment is posted; stay on this page.
+    }
+    changed();
+  }
 
   const mine = me.resource.status === "ready" ? me.resource.data : null;
   const pages =
@@ -393,7 +413,7 @@ export function Discussion({ slug }: { slug: string }) {
                   `/v1/public/sermons/${slug}/comments`,
                   { body },
                 );
-                if (result !== null) changed();
+                if (result !== null) await showNewest();
                 return result !== null;
               }}
             />

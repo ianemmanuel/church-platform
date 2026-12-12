@@ -11,6 +11,7 @@ import {
   type ScriptureRow,
 } from "@repo/ui/lib/scripture-rows";
 import { useRouter } from "next/navigation";
+import { useUnsavedWarning } from "@repo/ui/hooks/use-unsaved-warning";
 import { useState, useTransition } from "react";
 import {
   createPlanAction,
@@ -77,6 +78,7 @@ export function PlanEditor({
   const [confirmArchive, setConfirmArchive] = useState(false);
   const [pending, startTransition] = useTransition();
 
+  useUnsavedWarning(dirty);
   const frozen = plan?.structureFrozen ?? false;
   const readOnly = plan !== null && !plan.canEdit;
 

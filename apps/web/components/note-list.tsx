@@ -23,6 +23,8 @@ export type NoteFilters = {
 export function NoteList({ initial }: { initial: NoteFilters }) {
   const [filters, setFilters] = useState(initial);
   const [page, setPage] = useState(1);
+  // The inputs are uncontrolled: a new key is what empties them.
+  const [cleared, setCleared] = useState(0);
   const query = new URLSearchParams({ page: String(page) });
   for (const [key, value] of Object.entries(filters)) {
     if (value) query.set(key, value);
@@ -35,6 +37,7 @@ export function NoteList({ initial }: { initial: NoteFilters }) {
   return (
     <div className="space-y-5">
       <form
+        key={cleared}
         role="search"
         aria-label="Search your notes"
         className="flex flex-wrap items-end gap-3"
@@ -57,14 +60,14 @@ export function NoteList({ initial }: { initial: NoteFilters }) {
           Words
           <input
             name="q"
-            defaultValue={initial.q}
+            defaultValue={filters.q}
             maxLength={100}
             className={field}
           />
         </label>
         <label className="flex flex-col gap-1 text-sm font-medium">
           Book
-          <select name="book" defaultValue={initial.book} className={field}>
+          <select name="book" defaultValue={filters.book} className={field}>
             <option value="">Any</option>
             {BIBLE_BOOKS.map((book) => (
               <option key={book.id} value={book.id}>
@@ -78,7 +81,7 @@ export function NoteList({ initial }: { initial: NoteFilters }) {
           <input
             name="tag"
             list="note-tags"
-            defaultValue={initial.tag}
+            defaultValue={filters.tag}
             maxLength={30}
             className={field}
           />
@@ -97,6 +100,7 @@ export function NoteList({ initial }: { initial: NoteFilters }) {
             onClick={() => {
               setFilters({});
               setPage(1);
+              setCleared((n) => n + 1);
             }}
           >
             Clear
