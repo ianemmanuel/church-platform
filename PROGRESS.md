@@ -21,7 +21,8 @@ vision.
 | 3B. Roles, permissions, SUPER_ADMIN, routes | COMPLETE (owner reports Clerk flow works)              |
 | 3C. Phase 3 finalization                    | COMPLETE: see "Phase 3 finalization"                   |
 | 4. Content platform (sermons, media)        | IMPLEMENTED: storage adapter verified vs real Supabase |
-| 5+. Community modules, contributor workflow | NOT STARTED                                            |
+| 5. Discipleship and engagement              | IMPLEMENTED: AWAITING MANUAL ACCEPTANCE                |
+| 6+. Contributor workflow, auditing          | NOT STARTED                                            |
 
 Phase 2 is not complete until every item of the manual checklist
 (`docs/authentication.md` §8, including webhook checks W1–W10) passes with the
@@ -29,32 +30,53 @@ real Clerk applications and real webhook deliveries from both.
 
 ## Git
 
-- Branch `feature/phase-4-content` (from `main` at `3b258e6`, which holds Phases 1 to
-  3). Not pushed and not merged: that needs separate authorization. The remote is
-  `github.com/ianemmanuel/church-platform`.
-- Commits, oldest first:
-  - `35ae337` chore: establish monorepo infrastructure foundation
-  - `2e6ad17` docs: add project guidance and development tracking
-  - `ed5223a` feat(auth): integrate dual Clerk authentication
-  - `fdb4d32` feat(security): harden authentication and add API rate limiting
-  - `c763872` docs: record hardening commit in PROGRESS
-  - `d443cea` feat(webhooks): sync Clerk identities via webhooks and simplify
-    rate limiting
-  - `18e9098` docs: record Phase 2 finalization commit in PROGRESS
-  - `6837f89` feat(admin): add CLI to invite the first root administrator
-  - `5f7feea` docs: record root-admin CLI commit in PROGRESS
-  - `f988022` feat(identity): add internal users, Pastor office and
-    backend-owned invitations (Phase 3A)
-  - `0591a6a` docs: record Phase 3A commit in PROGRESS
-  - `f603510` feat(authz): add roles, permission pools, authorization and
-    SUPER_ADMIN bootstrap (Phase 3B)
-  - `a257842` docs: record Phase 3B commit in PROGRESS
-  - `3b258e6` fix(phase3): finalize Phase 3 (on `main`)
-  - Phase 4, on `feature/phase-4-content`: `3a5d102` content domain, contracts and
-    schema; `6a66c18` API workflow, storage and public reading; then the web
-    pages, admin UI and docs commits (`git log --oneline main..HEAD`)
-- `apps/admin/.env.example` has two blank lines added by the owner. That change is
-  deliberately left uncommitted; no keys are in it.
+- `main` = `origin/main` = `4592383`: Phases 1 to 4.
+- Phase 5 is on `feature/phase-5-discipleship` (from `4592383`), **not pushed
+  and not merged**. `git log --oneline main..HEAD` lists its commits: member
+  foundations, discovery, reading plans, study notes, community, analytics,
+  web integration, a member-cache fix and docs.
+
+## Phase 5: discipleship and engagement
+
+Details: `docs/discipleship.md`. Built: reading plans, private study notes,
+full-text and Scripture-reference search, comments with moderation,
+announcements, anonymous analytics, their public, member and staff screens, and
+four PASTOR-pool permissions.
+
+**Decisions**
+
+- One member layer (`members/`): resolve per request, write under the member
+  lock, erase in the deletion webhook transaction.
+- Search: generated weighted `tsvector` plus revision reference rows; live
+  revisions only.
+- Frozen plan days, one-level replies and same-plan completion are enforced by
+  PostgreSQL as well as by services.
+- Member screens call the API from the browser with the public token; public
+  pages stay free of member data.
+- The `/account` page replaced the development API check.
+- Scoped `search_path` in `createDatabaseClient` when a schema is given, so raw
+  SQL works in isolated test schemas.
+
+**Defects fixed on the way:** archive order now follows first publication;
+invalid search filters no longer show the outage page; explicit request body
+limits; a deleted member's report wording is erased; member views are scoped to
+the signed-in account.
+
+**Verification (2026-12-12), all actually run**
+
+| Check                                                                   | Result                                        |
+| ----------------------------------------------------------------------- | --------------------------------------------- |
+| `pnpm check-types`, `pnpm lint` (11 tasks each)                         | pass                                          |
+| `pnpm format:check`, `pnpm check-boundaries`, `prisma validate`         | pass                                          |
+| `pnpm test`                                                             | api 306, content 27, admin 22, web 10, 0 fail |
+| `pnpm build` (7 tasks)                                                  | pass                                          |
+| All migrations on a scratch schema of `<db>_test`: deploy, status, diff | up to date, no drift, schema dropped          |
+| Smoke: built web against a seeded throwaway API, public pages over HTTP | pages render their content                    |
+
+**Not verified:** anything signed in with real Clerk (member screens, staff
+screens), any browser interaction (discussion, note editor, plan progress,
+mobile menu, keyboard use, narrow screens), real webhooks, and deployment. The
+Phase 5 migrations have **not** been applied to the development database.
 
 ## Key technical decisions
 
@@ -440,6 +462,11 @@ delivery from Clerk has been received yet.
 - **JPEG dimensions** are not read at finalization (PNG and WebP are).
 - **Admin identity rate limit** (30/min default) is easy to reach with several
   API calls per page; raise it (must stay ≤ the public one) if staff see 429s.
+- **Prisma/pg deprecation warning** (`client.query()` while busy) appears in
+  content, community and analytics tests, from Prisma loading relations inside
+  a transaction. Harmless on pg 8; recheck before pg 9.
+- **Public engagement endpoint** can be inflated by scripted requests.
+- **Home and sermon pages** render per request; API reads are cached 60 s.
 - **No browser/e2e tests** for the editor or the public pages (logic is in unit-tested
   helpers; the pages are linted, type-checked and built).
 - **Admin UI** has inline confirmation for publish, unpublish and archive and
@@ -456,40 +483,35 @@ delivery from Clerk has been received yet.
 
 ## Remaining manual checks
 
-1. Tick off the real-Clerk checklist in `docs/authentication.md` §8 by hand
-   (#1–#12, W1–W10, I1–I4, A1–A4) and record the results here. The owner
-   reports the flows work; nothing here was re-run by Claude.
-2. Phase 2 stays "implemented" until that checklist is recorded.
-3. **Supabase** (`docs/content.md` §5.4): setup is done; walk the in-app checks (upload
-   from the editor, SVG and size refusal, publish with a cover, cleanup dry run).
-4. Look at `/sermons` and the admin editor in a browser (keyboard, narrow screen).
+1. `pnpm db:deploy` (applies the six Phase 5 migrations), then `pnpm dev`.
+2. As SUPER_ADMIN: make and publish a reading plan and an announcement; check
+   Comments and Analytics. Assign the Pastor the four new permissions if wanted.
+3. As a member: start a plan and complete days; write, search and delete a
+   note; comment, reply, edit, report; change the display name.
+4. Check narrow screens and keyboard use.
+5. The real-Clerk checklist (`docs/authentication.md` §8) and webhooks,
+   including that `user.deleted` removes a member's notes and progress.
+6. **Supabase** in-app checks (`docs/content.md` §5.4).
 
 ## Next actions
 
-- Owner: run the in-app checks above.
-- Push `feature/phase-4-content`, open a pull request and merge (needs separate
-  authorization); schedule `pnpm storage:cleanup` hourly.
-- Then: auditing design (still deferred), announcements, comments and bookmarks.
+- Owner: run the checks above; then push the branch and open a pull request
+  (needs separate authorization).
+- Schedule `pnpm storage:cleanup` (hourly) and `pnpm engagement:cleanup`
+  (daily). Neither is scheduled today.
+- Later: auditing design, contributor workflow.
 
 ## Session handoff
 
-- **State:** Phases 1–3 are on `main`. Phase 4 is implemented and committed on
-  `feature/phase-4-content` (not pushed). `apps/admin/.env.example` still carries the
-  owner's two stray blank lines in the working tree; my Supabase placeholder lines
-  were committed on top of the committed version without them.
-- **Roles:** SUPER_ADMIN (`super_admin_grants`, terminal only), PASTOR (the
-  ACTIVE `pastor_appointments` row) and CONTRIBUTOR (`contributor_memberships`),
-  each with individually assigned permissions from the 12-key catalogue in
-  `apps/api/src/authorization/permissions.ts`. Details: `docs/authorization.md`.
-- **Development database:** it holds one intentional SUPER_ADMIN grant (the
-  existing administrator). Do not revoke, recreate or reset it. Never run tests
-  or migrations destructively against it. It now has the Phase 4 migration.
-- **Local state:** the owner's real Clerk values are in the local env files;
-  never print, populate or overwrite them. `ADMIN_APP_ORIGIN` is unset locally
-  and defaults to `http://localhost:3001`. Supabase values are set in `apps/api/.env` and `apps/admin/.env.local` (do not print).
-- **Dev requirements:** PostgreSQL on `localhost:5432` (`pnpm docker:up`) and
-  `pnpm db:deploy` (8 migrations) before `pnpm dev`. `pnpm test` needs the same
-  server and creates its own `<database>_test` database.
-- **CLIs:** `pnpm admin:invite-root`, `admin:grant-super-admin [--additional]`,
+- **State:** Phases 1–4 are on `main`. Phase 5 is committed on
+  `feature/phase-5-discipleship`, awaiting manual acceptance.
+- **Roles:** SUPER_ADMIN, PASTOR and CONTRIBUTOR; 16-key permission catalogue
+  in `apps/api/src/authorization/permissions.ts`.
+- **Development database:** holds one intentional SUPER_ADMIN grant and a
+  published test sermon. Do not revoke, recreate or reset. It is at the Phase 4
+  schema until `pnpm db:deploy`.
+- **Local state:** real Clerk and Supabase values are in local env files; never
+  print or overwrite them.
+- **CLIs:** `pnpm admin:invite-root`, `admin:grant-super-admin`,
   `admin:revoke-super-admin`, `admin:reconcile-invitations`, `storage:setup`,
-  `storage:cleanup [--dry-run]`.
+  `storage:cleanup`, `engagement:cleanup`.

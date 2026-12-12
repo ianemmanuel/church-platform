@@ -40,7 +40,7 @@ Express API, one PostgreSQL database accessed only through Prisma.
 | `apps/api`         | Central backend. Verifies tokens from both Clerk instances independently, owns authorization and business rules, and is the **only runtime DB consumer**. |
 | `packages/db`      | Prisma schema, migrations, client factory. Tagged `server-only`; only `apps/api` may depend on it (`pnpm check-boundaries`).                              |
 | `packages/types`   | Wire contracts shared by the API and the frontends.                                                                                                       |
-| `packages/content` | Pure content rules shared by the API and both apps: Bible books, Scripture references, the Markdown subset, slugs. No I/O.                                |
+| `packages/content` | Pure content rules shared by the API and both apps: Bible books, Scripture references, the Markdown subset, slugs, limits and workflows. No I/O.          |
 | `packages/ui`      | Tailwind v4 tokens, shadcn/ui components, `cn()`.                                                                                                         |
 | `packages/config`  | ESLint configs. `packages/tsconfig`: strict TS presets.                                                                                                   |
 
@@ -160,6 +160,18 @@ person may hold one account in each, and the two are never linked automatically
   Lock order for content: message → media.
 - Lock order: identity → invitation → pastor office → roles(user) →
   super-admin.
+- Members (`docs/discipleship.md`): resolve the member from the verified
+  PUBLIC identity (`loadMember`); never accept a user id. Every member change
+  goes through `memberWrite`, and new member data must be handled in
+  `purgeMemberData`.
+- Study notes are private: ownership in every query, no staff endpoint, never
+  logged, always `no-store`.
+- Comments are plain text; hidden, removed and deleted text never leaves the
+  API publicly, and public responses carry public ids only.
+- Analytics stays anonymous and aggregate: no account, IP, user agent, search
+  query or per-person history.
+- Published reading-plan days are frozen (database trigger).
+- Phase 5 route modules never query the database (lint); services do.
 - No public path may create privileged accounts or grant privileged roles.
 
 ## Development principles

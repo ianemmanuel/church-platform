@@ -5,16 +5,15 @@ Scripture engagement and reading plans. It is a modular monolith: two separately
 deployed Next.js frontends and one central Express API, all in a Turborepo
 monorepo. Product vision and architecture: [`docs/ChurchPlatform.pdf`](docs/ChurchPlatform.pdf).
 
-**Current status:** Phases 1 to 3 (infrastructure, dual Clerk authentication with
-webhook identity sync, internal identities, Pastor office, invitations, roles and
-permissions) are implemented. Phase 4, the content platform (sermons with
-Scripture references, an editorial workflow, Supabase-backed cover images, an
-admin editor and the public sermon pages), is implemented on the
-`feature/phase-4-content` branch; it has **not been run against a real Supabase
-project** yet ([`docs/content.md`](docs/content.md) lists the setup and manual
-checks). The Clerk flows still await the owner's recorded real-credential
-checklist ([`docs/authentication.md`](docs/authentication.md#8-manual-verification-checklist-requires-real-credentials)).
-See [`PROGRESS.md`](PROGRESS.md) for details.
+**Current status:** Phases 1 to 4 (infrastructure, dual Clerk authentication
+with webhook identity sync, roles and permissions, and the sermon content
+platform with Supabase-backed covers) are on `main`. Phase 5, discipleship and
+engagement (reading plans, private study notes, Scripture-aware search, comments,
+announcements and anonymous analytics), is implemented on
+`feature/phase-5-discipleship` and awaits manual acceptance. The real-Clerk
+checklist
+([`docs/authentication.md`](docs/authentication.md#8-manual-verification-checklist-requires-real-credentials))
+has not been recorded as complete. See [`PROGRESS.md`](PROGRESS.md).
 
 ## Documentation
 
@@ -24,6 +23,7 @@ See [`PROGRESS.md`](PROGRESS.md) for details.
 | [`docs/authentication.md`](docs/authentication.md)   | Auth, webhooks, credentials map, rate limits, manual checklist   |
 | [`docs/authorization.md`](docs/authorization.md)     | Roles, permission pools, SUPER_ADMIN, authorization rules        |
 | [`docs/content.md`](docs/content.md)                 | Sermons, editorial workflow, Supabase Storage setup, cleanup     |
+| [`docs/discipleship.md`](docs/discipleship.md)       | Plans, notes, search, comments, announcements, analytics         |
 | [`PROGRESS.md`](PROGRESS.md)                         | Current phase, decisions, verification results, open issues      |
 | [`CLAUDE.md`](CLAUDE.md)                             | Architecture and security rules for contributors and AI sessions |
 
@@ -37,7 +37,7 @@ apps/
 packages/
   db/          Prisma schema, migrations, server-only DB client factory
   types/       API wire contracts shared by api, web and admin
-  content/     Pure content rules: Bible books, Scripture references, Markdown subset
+  content/     Pure content rules: Bible books, Scripture references, Markdown subset, limits and workflows
   ui/          Tailwind v4 theme tokens, shadcn/ui config, cn() helper
   config/      Shared ESLint configs (typescript-eslint, Next, Node)
   tsconfig/    Shared strict TypeScript configs
@@ -103,6 +103,7 @@ All commands run from the repository root.
 | Format / check formatting          | `pnpm format` · `pnpm format:check`                                        |
 | Create the private media bucket    | `pnpm storage:setup`                                                       |
 | Remove orphaned uploads            | `pnpm storage:cleanup [--dry-run] [--limit N]`                             |
+| Expire analytics dedup rows        | `pnpm engagement:cleanup` (schedule daily; nothing does it for you)        |
 
 ### Database
 
@@ -225,7 +226,7 @@ Two Clerk instances are separate identity domains:
 - Admin sign-up is blocked by **Clerk's Invite-only access mode**; the missing
   `/sign-up` route only hides the UI
   ([who enforces what](docs/authentication.md#4-admin-invite-only-who-enforces-what)).
-- Signed in to admin ≠ authorized. Roles and permissions arrive in Phase 3.
+- Signed in to admin ≠ authorized. The API decides from roles and permissions.
 
 Full design and rationale: [`docs/authentication.md`](docs/authentication.md).
 
@@ -318,6 +319,8 @@ Layered `express-rate-limit` middleware in the API
 - **Per verified identity (`issuer + subject`):** public 60/min, admin
   30/min, so one user or administrator cannot use up another's quota, even
   behind the same Next.js server IP.
+- **Member changes, comments and engagement records** have their own tighter
+  limits ([`docs/discipleship.md`](docs/discipleship.md#9-rate-limits)).
 - **Webhooks:** each endpoint has its own per-IP limit (300/min) and is
   excluded from the global limit, so browsing traffic cannot block Clerk's
   deliveries.
@@ -355,11 +358,10 @@ Layered `express-rate-limit` middleware in the API
 ## Roadmap
 
 1. Infrastructure foundation (done)
-2. Authentication: two Clerk instances, verified independently by the API, plus
-   rate limiting, webhook identity sync (implemented; awaiting real-Clerk
-   verification)
-3. Internal identities, roles/permissions, platform-owner bootstrap, audit log
-4. Content platform: sermons, editorial workflow, Supabase media, public reading
-   (implemented; see [`docs/content.md`](docs/content.md))
-5. Community modules: comments, announcements, reading plans, bookmarks
-6. Contributor workflow
+2. Authentication: two Clerk instances, rate limiting, webhook identity sync
+   (implemented; awaiting the recorded real-Clerk checklist)
+3. Internal identities, roles, permissions, SUPER_ADMIN bootstrap (done; audit
+   log deferred)
+4. Content platform: sermons, editorial workflow, Supabase media (done)
+5. Discipleship and engagement (implemented; awaiting manual acceptance)
+6. Contributor workflow, auditing and later modules

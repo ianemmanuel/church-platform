@@ -16,7 +16,7 @@ pool.
 
 | Role          | Where it is recorded                      | How it is obtained                                                                                    | Ends when                                                 |
 | ------------- | ----------------------------------------- | ----------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
-| `SUPER_ADMIN` | `super_admin_grants` (one row per user)   | Only `pnpm admin:grant-super-admin` (terminal), keyed by privileged issuer + Clerk user ID            | Not revocable from the app (a future terminal operation)  |
+| `SUPER_ADMIN` | `super_admin_grants` (one row per user)   | Only `pnpm admin:grant-super-admin` (terminal), keyed by privileged issuer + Clerk user ID            | Only `pnpm admin:revoke-super-admin` (terminal)           |
 | `PASTOR`      | The `ACTIVE` row of `pastor_appointments` | An accepted Pastor invitation, or direct appointment of an existing account, both by `pastor.appoint` | Appointment ended, replaced, or the Clerk account deleted |
 | `CONTRIBUTOR` | `contributor_memberships` (`ACTIVE`)      | An accepted Contributor invitation, or `users.manage` adding an existing account                      | Membership suspended (temporarily) or removed (finally)   |
 
@@ -47,6 +47,10 @@ permission belongs to exactly one pool.
 | `contributors.view`     | PASTOR      | See Contributors, their status and permissions, and pending Contributor invitations                                                                         |
 | `contributors.invite`   | PASTOR      | Invite Contributors; revoke pending Contributor invitations                                                                                                 |
 | `contributors.manage`   | PASTOR      | Suspend, reactivate or remove Contributors; assign their permissions                                                                                        |
+| `plans.manage`          | PASTOR      | Create, edit, publish and archive reading plans                                                                                                             |
+| `announcements.manage`  | PASTOR      | Create, edit, publish and archive announcements                                                                                                             |
+| `comments.moderate`     | PASTOR      | Moderate comments; stop or allow a member commenting                                                                                                        |
+| `analytics.view`        | PASTOR      | See anonymous, aggregate engagement                                                                                                                         |
 | `pastor.appoint`        | SUPER_ADMIN | Invite, appoint, replace and end the Pastor; revoke Pastor invitations                                                                                      |
 | `users.view`            | SUPER_ADMIN | See all privileged accounts, their status and roles                                                                                                         |
 | `users.manage`          | SUPER_ADMIN | Suspend or reactivate privileged accounts; make an existing account a Contributor. Never creates SUPER_ADMIN                                                |

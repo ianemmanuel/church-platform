@@ -92,8 +92,8 @@ row and sets `live_revision_id`. Consequences:
 Public routes (`/v1/content`, **no account, no token**; rate limited per IP by
 `RATE_LIMIT_CONTENT_PER_MINUTE`):
 
-- `GET /messages?page&pageSize&q&topic&book`: newest first; `q` searches
-  title, summary, text and author name (LIKE wildcards escaped); `pageSize` ≤ 30.
+- `GET /messages?page&pageSize&q&topic&book&chapter&verse&sort`: full-text and
+  Scripture-reference search (see `docs/discipleship.md` §5); `pageSize` ≤ 30.
 - `GET /messages/:slug`: 404 unless a live revision exists.
 - `GET /facets`: topics and books of published messages.
 
@@ -289,7 +289,7 @@ Request bodies are strict: unknown keys such as `status`, `slug`, `authorId` or
 - Rate limits are per API process. Each admin page load makes several API
   calls and `RATE_LIMIT_ADMIN_IDENTITY_PER_MINUTE` defaults to 30 per identity;
   raise it (it must stay ≤ the public identity limit) if staff hit 429s.
-- Public search is a case-insensitive substring match, adequate for a church's
-  catalogue. Move to PostgreSQL full-text search if the catalogue grows large.
+- Full-text search uses the English configuration; other languages are not
+  stemmed.
 - The admin editor is exercised by unit tests of its pure helpers, lint, type
   checks and a production build; there is no automated browser test.
