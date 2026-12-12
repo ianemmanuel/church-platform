@@ -180,6 +180,12 @@ export function PlanReader({ slug }: { slug: string }) {
                   >
                     Leave plan
                   </button>
+                  <Link
+                    href={`/account/notes?plan=${slug}`}
+                    className="underline underline-offset-4"
+                  >
+                    Your notes on this plan
+                  </Link>
                   {plan.isListed && (
                     <Link
                       href={`/plans/${slug}`}

@@ -8,11 +8,19 @@ export function AddNoteLink({ sermon }: { sermon: string }) {
   const { isSignedIn } = useAuth();
   if (!isSignedIn) return null;
   return (
-    <Link
-      href={`/account/notes/new?sermon=${sermon}`}
-      className="inline-block rounded-md border px-3 py-1.5 text-sm font-medium hover:bg-accent"
-    >
-      Add a private note
-    </Link>
+    <p className="flex flex-wrap items-center gap-4">
+      <Link
+        href={`/account/notes/new?sermon=${sermon}`}
+        className="rounded-md border px-3 py-1.5 text-sm font-medium hover:bg-accent"
+      >
+        Add a private note
+      </Link>
+      <Link
+        href={`/account/notes?sermon=${sermon}`}
+        className="text-sm underline underline-offset-4"
+      >
+        Your notes on this sermon
+      </Link>
+    </p>
   );
 }

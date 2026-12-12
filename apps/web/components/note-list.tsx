@@ -104,6 +104,13 @@ export function NoteList({ initial }: { initial: NoteFilters }) {
         )}
       </form>
 
+      {(filters.sermon || filters.plan) && (
+        <p className="text-sm">
+          Showing notes linked to one{" "}
+          {filters.sermon ? "sermon" : "reading plan"}.
+        </p>
+      )}
+
       <MemberState resource={resource} onRetry={reload}>
         {(list) => {
           const pages = Math.max(1, Math.ceil(list.total / list.pageSize));

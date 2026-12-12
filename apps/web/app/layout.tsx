@@ -3,6 +3,7 @@ import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import "./globals.css";
+import { SiteNav } from "@/components/site-nav";
 
 export const metadata: Metadata = {
   title: {
@@ -24,36 +25,35 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <body className="min-h-dvh">
         {/* Public Clerk instance, configured from apps/web/.env.local only. */}
         <ClerkProvider>
-          <header className="flex h-16 items-center justify-between border-b px-6">
+          <header className="relative flex h-16 items-center justify-between border-b px-6">
             <Link href="/" className="font-semibold tracking-tight">
               Church Platform
             </Link>
-            <nav className="flex items-center gap-4 text-sm">
-              <Link href="/sermons" className="font-medium hover:underline">
-                Sermons
-              </Link>
-              <Link href="/plans" className="font-medium hover:underline">
-                Plans
-              </Link>
-              <Suspense>
-                <Show when="signed-out">
-                  <SignInButton>
-                    <button
-                      type="button"
+            <SiteNav
+              account={
+                <Suspense>
+                  <Show when="signed-out">
+                    <SignInButton>
+                      <button
+                        type="button"
+                        className="font-medium hover:underline"
+                      >
+                        Sign in
+                      </button>
+                    </SignInButton>
+                  </Show>
+                  <Show when="signed-in">
+                    <Link
+                      href="/account"
                       className="font-medium hover:underline"
                     >
-                      Sign in
-                    </button>
-                  </SignInButton>
-                </Show>
-                <Show when="signed-in">
-                  <Link href="/account" className="font-medium hover:underline">
-                    Account
-                  </Link>
-                  <UserButton />
-                </Show>
-              </Suspense>
-            </nav>
+                      Account
+                    </Link>
+                    <UserButton />
+                  </Show>
+                </Suspense>
+              }
+            />
           </header>
           {children}
         </ClerkProvider>

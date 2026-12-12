@@ -310,6 +310,21 @@ describe("community", { skip: databaseSkip }, () => {
     assert.equal(gone.status, 403);
   });
 
+  it("erases a deleted member's report wording but keeps the report", async () => {
+    const slug = await sermon();
+    const id = await post(alice, slug, "Reported words");
+    const gus = await h.member("Gus");
+    await member(gus, "POST", `/comments/${id}/reports`, {
+      reason: "I am Gus and I object",
+    });
+    await h.deleteMember(gus);
+    const reports = await h.db.commentReport.findMany({
+      where: { reporterId: gus.userId },
+    });
+    assert.equal(reports.length, 1);
+    assert.equal(reports[0]?.reason, null);
+  });
+
   it("lets a member choose a safe display name", async () => {
     const slug = await sermon();
     const fay = await h.member("Fay");
