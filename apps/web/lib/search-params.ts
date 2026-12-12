@@ -19,8 +19,16 @@ export interface SermonSearch {
 
 const SORTS = ["relevance", "newest", "oldest"] as const;
 
-const one = (value: string | string[] | undefined): string | undefined =>
-  typeof value === "string" && value.trim() !== "" ? value.trim() : undefined;
+// The API refuses these (all controls but tab and line breaks), so drop them.
+const CONTROLS =
+  // eslint-disable-next-line no-control-regex -- matching them is the point
+  /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
+
+const one = (value: string | string[] | undefined): string | undefined => {
+  const text =
+    typeof value === "string" ? value.replace(CONTROLS, "").trim() : "";
+  return text === "" ? undefined : text;
+};
 
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 

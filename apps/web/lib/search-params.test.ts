@@ -33,6 +33,11 @@ describe("sermon search parameters", () => {
     assert.equal(parseSermonSearch({ q: "x".repeat(300) }).q?.length, 100);
   });
 
+  it("drops characters the API would refuse", () => {
+    assert.equal(parseSermonSearch({ q: "a\u0000b\u001b" }).q, "ab");
+    assert.equal(parseSermonSearch({ q: "\u0000" }).q, undefined);
+  });
+
   it("accepts only known sort orders", () => {
     assert.equal(parseSermonSearch({ sort: "oldest" }).sort, "oldest");
     assert.equal(parseSermonSearch({ sort: "views" }).sort, undefined);

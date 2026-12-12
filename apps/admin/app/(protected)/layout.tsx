@@ -26,8 +26,8 @@ export default async function ProtectedLayout({
 
   return (
     <div className="min-h-dvh">
-      <header className="flex h-16 items-center justify-between border-b bg-card px-6">
-        <nav className="flex items-center gap-5 text-sm">
+      <header className="flex min-h-16 flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b bg-card px-6 py-3">
+        <nav className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
           <span className="font-semibold tracking-tight">Administration</span>
           {sections.map((s) => (
             <Link key={s.href} href={s.href} className="hover:underline">
