@@ -35,6 +35,8 @@ export interface IsolatedDatabase {
   schema: string;
   /** Connection string of the dedicated test database (never the dev one). */
   testDatabaseUrl: string;
+  /** Applies the migrations held back by `before`. */
+  applyRemainingMigrations(): Promise<void>;
   drop(): Promise<void>;
 }
 
@@ -91,6 +93,8 @@ async function ensureDatabase(testUrl: string): Promise<void> {
 
 export async function createIsolatedDatabase(
   developmentUrl: string,
+  /** `before`: stop before this migration (to test a data backfill). */
+  options: { before?: string } = {},
 ): Promise<IsolatedDatabase> {
   const testDatabaseUrl = testDatabaseUrlFor(developmentUrl);
   const schema = `test_${randomBytes(6).toString("hex")}`;
@@ -104,14 +108,19 @@ export async function createIsolatedDatabase(
     await db.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
     await db.$disconnect();
   };
-  try {
-    await db.$executeRawUnsafe(`CREATE SCHEMA "${schema}"`);
-    for (const migration of migrationFiles()) {
+  const all = migrationFiles();
+  const cut =
+    options.before === undefined
+      ? all.length
+      : all.findIndex((m) => m.name === options.before);
+  if (cut === -1) throw new Error(`Unknown migration ${options.before}.`);
+
+  const apply = async (migrations: typeof all) => {
+    for (const migration of migrations) {
       try {
         // No bind parameters: pg uses the simple query protocol, which allows
         // a whole migration file (many statements) in one call. The explicit
-        // transaction + SET LOCAL pins unqualified names to this schema (the
-        // client's `schema` option only affects Prisma's own queries) and
+        // transaction + SET LOCAL pins unqualified names to this schema and
         // makes a failing migration leave nothing behind.
         await db.$executeRawUnsafe(
           `BEGIN;\nSET LOCAL search_path TO "${schema}";\n${migration.sql}\nCOMMIT;`,
@@ -125,9 +134,19 @@ export async function createIsolatedDatabase(
         );
       }
     }
+  };
+  try {
+    await db.$executeRawUnsafe(`CREATE SCHEMA "${schema}"`);
+    await apply(all.slice(0, cut));
   } catch (error) {
     await drop().catch(() => undefined);
     throw error;
   }
-  return { db, schema, testDatabaseUrl, drop };
+  return {
+    db,
+    schema,
+    testDatabaseUrl,
+    applyRemainingMigrations: () => apply(all.slice(cut)),
+    drop,
+  };
 }

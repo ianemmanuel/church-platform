@@ -50,6 +50,7 @@ export interface SermonQuery {
   q?: string | undefined;
   topic?: string | undefined;
   book?: string | undefined;
+  sort?: string | undefined;
   page: number;
 }
 
@@ -60,6 +61,7 @@ export async function listSermons(
   if (query.q) params.set("q", query.q);
   if (query.topic) params.set("topic", query.topic);
   if (query.book) params.set("book", query.book);
+  if (query.sort) params.set("sort", query.sort);
   const result = await read<PublicMessageListResponse>(
     `/messages?${params.toString()}`,
   );

@@ -24,10 +24,10 @@ export default async function SermonsPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
-  const { q, topic, book, page } = parseSermonSearch(await searchParams);
+  const { q, topic, book, sort, page } = parseSermonSearch(await searchParams);
 
   const [list, facets] = await Promise.all([
-    listSermons({ q, topic, book, page }),
+    listSermons({ q, topic, book, sort, page }),
     getFacets(),
   ]);
   const pages = Math.max(1, Math.ceil(list.total / PAGE_SIZE));
@@ -40,8 +40,8 @@ export default async function SermonsPage({
       <header className="space-y-2">
         <h1 className="text-4xl font-semibold tracking-tight">Sermons</h1>
         <p className="text-lg text-muted-foreground">
-          Read the messages, search them, or browse by topic and book of the
-          Bible.
+          Search by words or by a passage such as “Romans 8:28” or “John 3”, or
+          browse by topic and book of the Bible.
         </p>
       </header>
 
@@ -57,7 +57,7 @@ export default async function SermonsPage({
             name="q"
             defaultValue={q}
             maxLength={100}
-            placeholder="Title, summary or text"
+            placeholder="Words or a passage, e.g. Rom 8:28"
             className={field}
           />
         </label>
@@ -83,6 +83,14 @@ export default async function SermonsPage({
             ))}
           </select>
         </label>
+        <label className="flex flex-col gap-1 text-sm font-medium">
+          Sort
+          <select name="sort" defaultValue={sort ?? ""} className={field}>
+            <option value="">Best match</option>
+            <option value="newest">Newest first</option>
+            <option value="oldest">Oldest first</option>
+          </select>
+        </label>
         <button
           type="submit"
           className="h-10 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none"
@@ -103,7 +111,27 @@ export default async function SermonsPage({
         {list.total === 0
           ? "No sermons found."
           : `${list.total} ${list.total === 1 ? "sermon" : "sermons"}${filtered ? " match" : ""}`}
+        {list.reference !== null && ` · Passage: ${list.reference}`}
       </p>
+
+      {list.total === 0 && filtered && (
+        <p className="text-muted-foreground">
+          Try fewer words, a wider passage (for example “Romans 8”), or clear
+          the filters.
+        </p>
+      )}
+
+      {list.total > 0 && list.items.length === 0 && (
+        <p>
+          There is nothing on this page.{" "}
+          <Link
+            href={href({ q, topic, book, sort })}
+            className="underline underline-offset-4"
+          >
+            Go to the first page
+          </Link>
+        </p>
+      )}
 
       {list.items.length > 0 && (
         <ul className="space-y-5">
@@ -113,7 +141,7 @@ export default async function SermonsPage({
         </ul>
       )}
 
-      {pages > 1 && (
+      {pages > 1 && page <= pages && (
         <nav
           aria-label="Pagination"
           className="flex items-center justify-between"
@@ -121,10 +149,10 @@ export default async function SermonsPage({
           {page > 1 ? (
             <Link
               rel="prev"
-              href={href({ q, topic, book, page: page - 1 })}
+              href={href({ q, topic, book, sort, page: page - 1 })}
               className="rounded-md border px-4 py-2 text-sm font-medium hover:bg-accent"
             >
-              ← Newer
+              ← Previous
             </Link>
           ) : (
             <span />
@@ -135,10 +163,10 @@ export default async function SermonsPage({
           {page < pages ? (
             <Link
               rel="next"
-              href={href({ q, topic, book, page: page + 1 })}
+              href={href({ q, topic, book, sort, page: page + 1 })}
               className="rounded-md border px-4 py-2 text-sm font-medium hover:bg-accent"
             >
-              Older →
+              Next →
             </Link>
           ) : (
             <span />

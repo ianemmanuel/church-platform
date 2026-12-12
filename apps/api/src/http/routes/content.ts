@@ -73,6 +73,9 @@ const publicListQuery = z.object({
     .string()
     .regex(/^[0-9A-Z]{3}$/)
     .optional(),
+  chapter: z.coerce.number().int().min(1).max(150).optional(),
+  verse: z.coerce.number().int().min(1).max(176).optional(),
+  sort: z.enum(["relevance", "newest", "oldest"]).optional(),
   page: z.coerce.number().int().min(1).max(10_000).default(1),
   pageSize: z.coerce.number().int().min(1).max(30).default(12),
 });
@@ -237,7 +240,17 @@ export function createPublicContentRouter(content: ContentService): Router {
   const cache = "public, max-age=30, stale-while-revalidate=60";
   router.get(
     "/messages",
-    wrap((req) => content.publicList(parse(publicListQuery, req.query)), cache),
+    wrap((req) => {
+      const query = parse(publicListQuery, req.query);
+      // A chapter needs its book, and a verse its chapter.
+      if (
+        (query.chapter !== undefined && query.book === undefined) ||
+        (query.verse !== undefined && query.chapter === undefined)
+      ) {
+        throw new AppError(400, "INVALID_REQUEST", "The request is not valid.");
+      }
+      return content.publicList(query);
+    }, cache),
   );
   router.get(
     "/messages/:slug",

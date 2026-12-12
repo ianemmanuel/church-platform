@@ -68,6 +68,8 @@ import {
   type MessageFields,
   type RawFields,
 } from "./fields.js";
+import { searchRevisions, type PublicListParams } from "./search.js";
+import { escapeLike } from "./search.js";
 import {
   allowedActions,
   APPROVAL_INVALIDATED_BY_EDIT,
@@ -117,14 +119,6 @@ export interface ListParams {
   pageSize: number;
 }
 
-export interface PublicListParams {
-  q?: string | undefined;
-  topic?: string | undefined;
-  book?: string | undefined;
-  page: number;
-  pageSize: number;
-}
-
 export interface ContentService {
   overview(actor: Principal): Promise<ContentOverviewResponse>;
   list(actor: Principal, params: ListParams): Promise<MessageListResponse>;
@@ -157,8 +151,6 @@ export interface ContentServiceDeps {
 // ---- helpers -----------------------------------------------------------------
 
 const NOTE_MAX = 2000;
-
-const escapeLike = (term: string): string => term.replace(/[\\%_]/g, "\\$&");
 
 const conflict = () =>
   new AppError(
@@ -860,6 +852,13 @@ export function createContentService(deps: ContentServiceDeps): ContentService {
                 publishedAt: at,
               },
             });
+            await tx.messageRevisionReference.createMany({
+              data: fields.scripture.map((s, position) => ({
+                revisionId: revision.id,
+                position,
+                ...s,
+              })),
+            });
             await tx.message.update({
               where: { id },
               data: {
@@ -916,44 +915,13 @@ export function createContentService(deps: ContentServiceDeps): ContentService {
 
     // ---- public ------------------------------------------------------------------
     async publicList(params) {
-      const filters: Prisma.MessageRevisionWhereInput[] = [
-        { liveFor: { isNot: null } },
-      ];
-      const q = params.q?.trim();
-      if (q !== undefined && q !== "") {
-        const contains = {
-          contains: escapeLike(q.slice(0, 100)),
-          mode: "insensitive",
-        } as const;
-        filters.push({
-          OR: [
-            { title: contains },
-            { excerpt: contains },
-            { body: contains },
-            { authorName: contains },
-          ],
-        });
-      }
-      if (params.topic !== undefined) {
-        filters.push({ topicSlugs: { has: params.topic } });
-      }
-      if (params.book !== undefined) {
-        filters.push({ scriptureBooks: { has: params.book } });
-      }
-      const where: Prisma.MessageRevisionWhereInput = { AND: filters };
-      const [total, rows] = await Promise.all([
-        db.messageRevision.count({ where }),
-        db.messageRevision.findMany({
-          where,
-          include: publicInclude,
-          orderBy: [
-            { message: { firstPublishedAt: "desc" } },
-            { messageId: "desc" },
-          ],
-          skip: (params.page - 1) * params.pageSize,
-          take: params.pageSize,
-        }),
-      ]);
+      const { ids, total, sort, reference } = await searchRevisions(db, params);
+      const found = await db.messageRevision.findMany({
+        where: { id: { in: ids } },
+        include: publicInclude,
+      });
+      const byId = new Map(found.map((r) => [r.id, r]));
+      const rows = ids.flatMap((id) => byId.get(id) ?? []);
       const urls = await media.readUrls(
         rows.flatMap((r) => (r.coverMedia === null ? [] : [r.coverMedia])),
       );
@@ -962,6 +930,8 @@ export function createContentService(deps: ContentServiceDeps): ContentService {
         page: params.page,
         pageSize: params.pageSize,
         total,
+        sort,
+        reference,
       };
     },
 

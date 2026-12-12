@@ -28,3 +28,9 @@ export {
   validateTopicName,
   type TopicValidation,
 } from "./text.js";
+export {
+  formatScriptureQuery,
+  parseScriptureQuery,
+  referencesFromQuery,
+  type ScriptureQuery,
+} from "./reference-parser.js";

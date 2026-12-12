@@ -445,6 +445,7 @@ model Message {
   @@index([status, updatedAt(sort: Desc)])
   @@index([authorId, updatedAt(sort: Desc)])
   @@index([coverMediaId])
+  @@index([firstPublishedAt(sort: Desc), id(sort: Desc)])
   @@map("messages")
 }
 
@@ -491,44 +492,64 @@ model MessageTopic {
 /// trigger (migration SQL) refuses UPDATE and DELETE. The public site reads
 /// only the revision a message points at with `live_revision_id`.
 model MessageRevision {
-  id             String       @id @default(uuid(7)) @db.Uuid
-  messageId      String       @map("message_id") @db.Uuid
-  message        Message      @relation("MessageRevisions", fields: [messageId], references: [id], onDelete: Restrict)
+  id             String                     @id @default(uuid(7)) @db.Uuid
+  messageId      String                     @map("message_id") @db.Uuid
+  message        Message                    @relation("MessageRevisions", fields: [messageId], references: [id], onDelete: Restrict)
   /// 1, 2, 3 ... per message.
   number         Int
   title          String
   excerpt        String
   body           String
-  readingMinutes Int          @map("reading_minutes")
-  coverMediaId   String?      @map("cover_media_id") @db.Uuid
-  coverMedia     MediaUpload? @relation("RevisionCover", fields: [coverMediaId], references: [id], onDelete: Restrict)
-  coverAlt       String?      @map("cover_alt")
+  readingMinutes Int                        @map("reading_minutes")
+  coverMediaId   String?                    @map("cover_media_id") @db.Uuid
+  coverMedia     MediaUpload?               @relation("RevisionCover", fields: [coverMediaId], references: [id], onDelete: Restrict)
+  coverAlt       String?                    @map("cover_alt")
   /// [{book, chapter, verseStart, verseEnd}] in Bible order.
   scripture      Json
   /// Distinct book ids, for filtering.
-  scriptureBooks String[]     @map("scripture_books")
+  scriptureBooks String[]                   @map("scripture_books")
   /// [{slug, name}]
   topics         Json
-  topicSlugs     String[]     @map("topic_slugs")
+  topicSlugs     String[]                   @map("topic_slugs")
   /// The author's name at publication (attribution survives renames).
-  authorName     String       @map("author_name")
-  authorId       String       @map("author_id") @db.Uuid
-  author         User         @relation("RevisionAuthor", fields: [authorId], references: [id], onDelete: Restrict)
-  approvedById   String       @map("approved_by_id") @db.Uuid
-  approvedBy     User         @relation("RevisionApprover", fields: [approvedById], references: [id], onDelete: Restrict)
-  approvedAt     DateTime     @map("approved_at") @db.Timestamptz(6)
-  publishedById  String       @map("published_by_id") @db.Uuid
-  publishedBy    User         @relation("RevisionPublisher", fields: [publishedById], references: [id], onDelete: Restrict)
-  publishedAt    DateTime     @map("published_at") @db.Timestamptz(6)
-  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
-  liveFor        Message?     @relation("MessageLive")
+  authorName     String                     @map("author_name")
+  authorId       String                     @map("author_id") @db.Uuid
+  author         User                       @relation("RevisionAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+  approvedById   String                     @map("approved_by_id") @db.Uuid
+  approvedBy     User                       @relation("RevisionApprover", fields: [approvedById], references: [id], onDelete: Restrict)
+  approvedAt     DateTime                   @map("approved_at") @db.Timestamptz(6)
+  publishedById  String                     @map("published_by_id") @db.Uuid
+  publishedBy    User                       @relation("RevisionPublisher", fields: [publishedById], references: [id], onDelete: Restrict)
+  publishedAt    DateTime                   @map("published_at") @db.Timestamptz(6)
+  createdAt      DateTime                   @default(now()) @map("created_at") @db.Timestamptz(6)
+  liveFor        Message?                   @relation("MessageLive")
+  /// Full-text index data: a GENERATED column (migration SQL), never written.
+  searchVector   Unsupported("tsvector")?   @default(dbgenerated()) @map("search_vector")
+  /// `scripture` as rows, for chapter and verse search.
+  references     MessageRevisionReference[]
 
   @@unique([messageId, number])
   @@index([publishedAt(sort: Desc)])
   @@index([scriptureBooks], type: Gin)
   @@index([topicSlugs], type: Gin)
   @@index([coverMediaId])
+  @@index([searchVector], type: Gin)
   @@map("message_revisions")
+}
+
+/// Derived from a revision's `scripture` snapshot when it is published.
+model MessageRevisionReference {
+  revisionId String          @map("revision_id") @db.Uuid
+  revision   MessageRevision @relation(fields: [revisionId], references: [id], onDelete: Cascade)
+  position   Int
+  book       String
+  chapter    Int
+  verseStart Int?            @map("verse_start")
+  verseEnd   Int?            @map("verse_end")
+
+  @@id([revisionId, position])
+  @@index([book, chapter])
+  @@map("message_revision_references")
 }
 
 enum MessageReviewDecision {

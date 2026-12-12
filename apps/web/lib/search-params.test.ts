@@ -11,7 +11,7 @@ describe("sermon search parameters", () => {
         book: "rom",
         page: "3",
       }),
-      { q: "grace", topic: "new-life", book: "ROM", page: 3 },
+      { q: "grace", topic: "new-life", book: "ROM", sort: undefined, page: 3 },
     );
   });
 
@@ -31,6 +31,15 @@ describe("sermon search parameters", () => {
     }
     assert.equal(parseSermonSearch({ page: "999999999" }).page, 10_000);
     assert.equal(parseSermonSearch({ q: "x".repeat(300) }).q?.length, 100);
+  });
+
+  it("accepts only known sort orders", () => {
+    assert.equal(parseSermonSearch({ sort: "oldest" }).sort, "oldest");
+    assert.equal(parseSermonSearch({ sort: "views" }).sort, undefined);
+    assert.equal(
+      sermonsHref({ q: "Rom 8:28", sort: "newest" }),
+      "/sermons?q=Rom+8%3A28&sort=newest",
+    );
   });
 
   it("builds shareable URLs and omits defaults", () => {

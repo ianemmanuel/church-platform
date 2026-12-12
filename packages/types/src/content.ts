@@ -175,11 +175,17 @@ export interface PublicMessage extends PublicMessageListItem {
   body: string;
 }
 
+export type SermonSort = "relevance" | "newest" | "oldest";
+
 export interface PublicMessageListResponse {
   items: PublicMessageListItem[];
   page: number;
   pageSize: number;
   total: number;
+  /** The order actually applied. */
+  sort: SermonSort;
+  /** Set when the search text was read as a Scripture reference. */
+  reference: string | null;
 }
 
 export interface PublicFacetsResponse {

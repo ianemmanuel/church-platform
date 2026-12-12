@@ -37,6 +37,7 @@ export type {
   PublicMessage,
   PublicMessageListItem,
   PublicMessageListResponse,
+  SermonSort,
   ReviewDto,
   ScriptureReferenceDto,
   TopicDto,

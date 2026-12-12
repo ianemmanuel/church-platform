@@ -4,6 +4,7 @@
  * would refuse it and look like an outage).
  */
 import { isBookId } from "@repo/content";
+import type { SermonSort } from "@repo/types";
 
 export type SearchParams = Record<string, string | string[] | undefined>;
 
@@ -11,8 +12,12 @@ export interface SermonSearch {
   q?: string | undefined;
   topic?: string | undefined;
   book?: string | undefined;
+  /** Unset: the API chooses (relevance for text, otherwise newest). */
+  sort?: SermonSort | undefined;
   page: number;
 }
+
+const SORTS = ["relevance", "newest", "oldest"] as const;
 
 const one = (value: string | string[] | undefined): string | undefined =>
   typeof value === "string" && value.trim() !== "" ? value.trim() : undefined;
@@ -34,6 +39,7 @@ export function parseSermonSearch(raw: SearchParams): SermonSearch {
         ? topic
         : undefined,
     book: book !== undefined && isBookId(book) ? book : undefined,
+    sort: SORTS.find((s) => s === one(raw["sort"])),
     page: parsePage(raw["page"]),
   };
 }
@@ -43,6 +49,7 @@ export function sermonsHref(search: Partial<SermonSearch>): string {
   if (search.q) query.set("q", search.q);
   if (search.topic) query.set("topic", search.topic);
   if (search.book) query.set("book", search.book);
+  if (search.sort) query.set("sort", search.sort);
   if (search.page && search.page > 1) query.set("page", String(search.page));
   const text = query.toString();
   return text === "" ? "/sermons" : `/sermons?${text}`;
