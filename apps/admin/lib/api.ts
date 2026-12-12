@@ -93,7 +93,7 @@ export async function apiGet<T>(
  * nothing here (or in the UI that calls it) decides access.
  */
 export async function apiSend<T>(
-  method: "POST" | "PUT",
+  method: "POST" | "PUT" | "PATCH" | "DELETE",
   path: `/${string}`,
   token: string | null,
   body?: unknown,

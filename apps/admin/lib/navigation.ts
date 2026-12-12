@@ -6,27 +6,39 @@ import type { PermissionKey } from "@repo/types";
  * authorized again by the API, so a hidden link is never the protection.
  */
 export interface AdminSection {
-  href: "/" | "/pastor" | "/contributors" | "/users";
+  href: "/" | "/content" | "/pastor" | "/contributors" | "/users";
   label: string;
 }
 
-const SECTIONS: readonly (AdminSection & { requires: PermissionKey | null })[] =
-  [
-    { href: "/", label: "Overview", requires: null },
-    { href: "/pastor", label: "Pastor", requires: "pastor.appoint" },
-    {
-      href: "/contributors",
-      label: "Contributors",
-      requires: "contributors.view",
-    },
-    { href: "/users", label: "Accounts", requires: "users.view" },
-  ];
+/** `requires`: null (everyone), or ANY of the listed permissions. */
+const SECTIONS: readonly (AdminSection & {
+  requires: readonly PermissionKey[] | null;
+})[] = [
+  { href: "/", label: "Overview", requires: null },
+  {
+    href: "/content",
+    label: "Messages",
+    requires: [
+      "content.submit",
+      "content.edit_own",
+      "content.review",
+      "content.publish",
+    ],
+  },
+  { href: "/pastor", label: "Pastor", requires: ["pastor.appoint"] },
+  {
+    href: "/contributors",
+    label: "Contributors",
+    requires: ["contributors.view"],
+  },
+  { href: "/users", label: "Accounts", requires: ["users.view"] },
+];
 
 export function visibleSections(
   permissions: readonly PermissionKey[],
 ): AdminSection[] {
   const held = new Set(permissions);
   return SECTIONS.filter(
-    (s) => s.requires === null || held.has(s.requires),
+    (s) => s.requires === null || s.requires.some((p) => held.has(p)),
   ).map(({ href, label }) => ({ href, label }));
 }

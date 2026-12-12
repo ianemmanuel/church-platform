@@ -13,7 +13,7 @@ describe("administration navigation (presentation only)", () => {
       visibleSections(["contributors.view", "content.submit"]).map(
         (s) => s.href,
       ),
-      ["/", "/contributors"],
+      ["/", "/content", "/contributors"],
     );
     assert.deepEqual(
       visibleSections([
@@ -22,6 +22,28 @@ describe("administration navigation (presentation only)", () => {
         "contributors.view",
       ]).map((s) => s.href),
       ["/", "/pastor", "/contributors", "/users"],
+    );
+  });
+});
+
+describe("content navigation", () => {
+  it("shows Messages to any content permission, and only then", () => {
+    for (const key of [
+      "content.submit",
+      "content.edit_own",
+      "content.review",
+      "content.publish",
+    ] as const) {
+      assert.deepEqual(
+        visibleSections([key]).map((s) => s.href),
+        ["/", "/content"],
+        key,
+      );
+    }
+    // edit_assigned grants nothing, so it opens nothing.
+    assert.deepEqual(
+      visibleSections(["content.edit_assigned"]).map((s) => s.href),
+      ["/"],
     );
   });
 });
