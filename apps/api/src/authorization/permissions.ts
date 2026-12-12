@@ -97,7 +97,7 @@ const definitions = {
   "users.manage": {
     pool: "SUPER_ADMIN",
     description:
-      "Suspend or reactivate privileged accounts and make an existing account a Contributor. Never creates SUPER_ADMIN.",
+      "Suspend or reactivate privileged accounts and public members, and make an existing privileged account a Contributor. Never creates SUPER_ADMIN.",
   },
   "permissions.manage": {
     pool: "SUPER_ADMIN",

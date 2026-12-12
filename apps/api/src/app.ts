@@ -10,6 +10,7 @@ import {
   errorHandler,
   notFoundHandler,
 } from "./http/middleware/error-handler.js";
+import { rejectControlCharacters } from "./http/middleware/reject-control-characters.js";
 import { createHealthRouter } from "./http/routes/health.js";
 import {
   createRateLimiters,
@@ -220,6 +221,7 @@ export function createApp({
 
   // Baseline per-IP limit for everything else, before any body parsing.
   app.use(limiters.global);
+  app.use(rejectControlCharacters);
   // Privileged bodies are parsed only AFTER authentication (below): some are
   // allowed to be large, and an anonymous caller must not make us parse them.
   app.use("/v1/admin", (_req, res, next) => {

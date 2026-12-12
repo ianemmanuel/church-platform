@@ -9,6 +9,7 @@ import {
   planTransition,
   slugify,
 } from "@repo/content";
+import { titleConflict } from "../infrastructure/title-conflict.js";
 import { ReadingPlanStatus, type DatabaseClient, type Prisma } from "@repo/db";
 import type {
   AdminPlanDetail,
@@ -284,7 +285,7 @@ export function createPlanManagement(db: DatabaseClient) {
         });
         await createDays(tx, plan.id, days);
         return plan.id;
-      });
+      }).catch(titleConflict);
       return detail(await load(db, id));
     },
 
@@ -335,7 +336,7 @@ export function createPlanManagement(db: DatabaseClient) {
                 }),
           },
         });
-      });
+      }).catch(titleConflict);
       return detail(await load(db, id));
     },
 

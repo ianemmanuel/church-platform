@@ -184,6 +184,33 @@ describe("sermon discovery", { skip: databaseSkip }, () => {
     await act(m, "unpublish");
     assert.deepEqual(await titles("?q=justified"), []);
   });
+
+  it("refuses control characters instead of failing", async () => {
+    for (const path of [
+      "/v1/content/messages?q=a%00b",
+      "/v1/content/messages?q=%1b",
+      "/v1/content/messages?topic=%00",
+      "/v1/content/messages/a%00b",
+      "/v1/content/announcements/a%00b",
+    ]) {
+      const reply = await h.request("GET", path, null);
+      assert.equal(reply.status, 400, path);
+      assert.equal(reply.code, "INVALID_REQUEST", path);
+    }
+    const member = await h.member("Nul");
+    const notes = await h.request(
+      "GET",
+      "/v1/public/notes?q=a%00b",
+      h.memberToken(member),
+    );
+    assert.equal(notes.status, 400);
+    const ordinary = await h.request(
+      "GET",
+      "/v1/content/messages?q=a%20b%0Ac%09",
+      null,
+    );
+    assert.equal(ordinary.status, 200);
+  });
 });
 
 describe("reference backfill", { skip: databaseSkip }, () => {

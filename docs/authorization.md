@@ -53,7 +53,7 @@ permission belongs to exactly one pool.
 | `analytics.view`        | PASTOR      | See anonymous, aggregate engagement                                                                                                                         |
 | `pastor.appoint`        | SUPER_ADMIN | Invite, appoint, replace and end the Pastor; revoke Pastor invitations                                                                                      |
 | `users.view`            | SUPER_ADMIN | See all privileged accounts, their status and roles                                                                                                         |
-| `users.manage`          | SUPER_ADMIN | Suspend or reactivate privileged accounts; make an existing account a Contributor. Never creates SUPER_ADMIN                                                |
+| `users.manage`          | SUPER_ADMIN | Suspend or reactivate privileged accounts and public members; make an existing privileged account a Contributor. Never creates SUPER_ADMIN                  |
 | `permissions.manage`    | SUPER_ADMIN | Assign the active Pastor's permissions                                                                                                                      |
 
 **Consolidated from the proposed list:**
@@ -189,6 +189,7 @@ them.
 | `POST /pastor/end`                  | `pastor.appoint`                                                                       |
 | `PUT /pastor/permissions`           | `permissions.manage`                                                                   |
 | `GET /users`                        | `users.view`                                                                           |
+| `GET /users/suspended-members`      | `users.manage`                                                                         |
 | `POST /users/:id/status`            | `users.manage`                                                                         |
 | `POST /users/:id/contributor`       | `users.manage`                                                                         |
 | `GET /contributors`                 | `contributors.view`                                                                    |

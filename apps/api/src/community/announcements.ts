@@ -21,6 +21,7 @@ import {
   type Principal,
 } from "../authorization/principal.js";
 import { AppError, NotFoundError } from "../http/errors.js";
+import { titleConflict } from "../infrastructure/title-conflict.js";
 import { lock, LockKeys } from "../infrastructure/advisory-locks.js";
 import { invalidField, lineField, textField } from "../infrastructure/input.js";
 
@@ -199,18 +200,20 @@ export function createAnnouncementService(db: DatabaseClient) {
         throw invalidField("title", "A title is required.");
       }
       assertWindow(fields.publishAt ?? null, fields.expiresAt ?? null);
-      return db.$transaction(async (tx) =>
-        adminDto(
-          await tx.announcement.create({
-            data: {
-              ...fields,
-              title,
-              slug: await uniqueSlug(tx, title),
-              createdById: actor.userId,
-            },
-          }),
-        ),
-      );
+      return db
+        .$transaction(async (tx) =>
+          adminDto(
+            await tx.announcement.create({
+              data: {
+                ...fields,
+                title,
+                slug: await uniqueSlug(tx, title),
+                createdById: actor.userId,
+              },
+            }),
+          ),
+        )
+        .catch(titleConflict);
     },
 
     async update(
@@ -221,41 +224,46 @@ export function createAnnouncementService(db: DatabaseClient) {
     ): Promise<AdminAnnouncement> {
       assertPermission(actor, "announcements.manage");
       const fields = normalize(input);
-      return db.$transaction(async (tx) => {
-        const row = await locked(tx, id, expectedVersion);
-        if (row.status === AnnouncementStatus.ARCHIVED) {
-          throw new AppError(
-            409,
-            "NOT_EDITABLE",
-            "Archived announcements cannot be edited.",
+      return db
+        .$transaction(async (tx) => {
+          const row = await locked(tx, id, expectedVersion);
+          if (row.status === AnnouncementStatus.ARCHIVED) {
+            throw new AppError(
+              409,
+              "NOT_EDITABLE",
+              "Archived announcements cannot be edited.",
+            );
+          }
+          const publishAt =
+            fields.publishAt === undefined ? row.publishAt : fields.publishAt;
+          const expiresAt =
+            fields.expiresAt === undefined ? row.expiresAt : fields.expiresAt;
+          if (row.status === AnnouncementStatus.PUBLISHED) {
+            if (publishAt === null) {
+              throw invalidField(
+                "publishAt",
+                "A publication time is required.",
+              );
+            }
+            if ((fields.body ?? row.body) === "") {
+              throw invalidField("body", "Add the announcement text.");
+            }
+          }
+          assertWindow(publishAt, expiresAt);
+          return adminDto(
+            await tx.announcement.update({
+              where: { id },
+              data: {
+                ...fields,
+                version: { increment: 1 },
+                ...(row.status === AnnouncementStatus.DRAFT && fields.title
+                  ? { slug: await uniqueSlug(tx, fields.title, id) }
+                  : {}),
+              },
+            }),
           );
-        }
-        const publishAt =
-          fields.publishAt === undefined ? row.publishAt : fields.publishAt;
-        const expiresAt =
-          fields.expiresAt === undefined ? row.expiresAt : fields.expiresAt;
-        if (row.status === AnnouncementStatus.PUBLISHED) {
-          if (publishAt === null) {
-            throw invalidField("publishAt", "A publication time is required.");
-          }
-          if ((fields.body ?? row.body) === "") {
-            throw invalidField("body", "Add the announcement text.");
-          }
-        }
-        assertWindow(publishAt, expiresAt);
-        return adminDto(
-          await tx.announcement.update({
-            where: { id },
-            data: {
-              ...fields,
-              version: { increment: 1 },
-              ...(row.status === AnnouncementStatus.DRAFT && fields.title
-                ? { slug: await uniqueSlug(tx, fields.title, id) }
-                : {}),
-            },
-          }),
-        );
-      });
+        })
+        .catch(titleConflict);
     },
 
     async transition(
