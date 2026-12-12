@@ -1,0 +1,31 @@
+{
+  "name": "@repo/content",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Pure content-domain rules shared by the API, the admin app and the public app: Bible books, Scripture references, the safe Markdown subset and reading time. No I/O, no framework.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "@repo/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "check-types": "tsc --noEmit",
+    "lint": "eslint . --max-warnings 0",
+    "test": "tsx --test --test-reporter=spec \"src/**/*.test.ts\""
+  },
+  "devDependencies": {
+    "@repo/config": "workspace:*",
+    "@repo/tsconfig": "workspace:*",
+    "@types/node": "22.20.7",
+    "eslint": "10.16.0",
+    "tsx": "4.23.15",
+    "typescript": "6.0.3"
+  }
+}

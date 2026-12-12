@@ -12,7 +12,12 @@
 // appointment or a Contributor membership; the permission catalogue and its
 // pools live in apps/api/src/authorization/permissions.ts, and CHECK
 // constraints (migration SQL) keep every assignment inside its pool.
-// Content models are designed in Phase 4.
+//
+// Content (Phase 4): `messages` hold the editable working copy and the
+// workflow state; publishing writes an immutable `message_revisions` snapshot
+// and points `messages.live_revision_id` at it. Public reads use ONLY the live
+// revision. Uploaded media (`media_uploads`) are canonical storage references
+// (bucket + object path), never URLs.
 
 generator client {
   provider               = "prisma-client"
@@ -163,6 +168,13 @@ model User {
   acceptedInvitations Invitation[]
   superAdminGrant     SuperAdminGrant?
   contributorships    ContributorMembership[]
+  authoredMessages    Message[]               @relation("MessageAuthor")
+  approvedMessages    Message[]               @relation("MessageApprover")
+  messageReviews      MessageReview[]
+  mediaUploads        MediaUpload[]
+  authoredRevisions   MessageRevision[]       @relation("RevisionAuthor")
+  approvedRevisions   MessageRevision[]       @relation("RevisionApprover")
+  publishedRevisions  MessageRevision[]       @relation("RevisionPublisher")
 
   @@index([domain])
   @@map("users")
@@ -366,4 +378,251 @@ model PermissionAssignment {
   @@unique([pastorAppointmentId, permission])
   @@unique([contributorMembershipId, permission])
   @@map("permission_assignments")
+}
+
+// ---------------------------------------------------------------------------
+// Content: messages (sermons), revisions, Scripture, topics, reviews, media.
+// ---------------------------------------------------------------------------
+
+/// Where the WORKING COPY of a message is in the editorial workflow. Allowed
+/// transitions live in apps/api/src/content/workflow.ts. A message that has a
+/// live revision stays publicly readable (that revision) while its working
+/// copy is edited and re-reviewed.
+enum MessageStatus {
+  DRAFT
+  SUBMITTED
+  CHANGES_REQUESTED
+  APPROVED
+  PUBLISHED
+  UNPUBLISHED
+  ARCHIVED
+
+  @@map("message_status")
+}
+
+/// A Bible-based message (sermon): identity, workflow state and the editable
+/// working copy. Never deleted (archived instead) so attribution survives.
+model Message {
+  id               String                      @id @default(uuid(7)) @db.Uuid
+  /// URL slug. Derived from the title while the message has never been
+  /// published; frozen from the first publication on so public URLs are stable.
+  slug             String                      @unique
+  title            String
+  excerpt          String                      @default("")
+  /// Body in the safe Markdown subset of @repo/content (never HTML).
+  body             String                      @default("")
+  /// Derived by the server from the body; never trusted from clients.
+  readingMinutes   Int                         @default(1) @map("reading_minutes")
+  coverMediaId     String?                     @map("cover_media_id") @db.Uuid
+  coverMedia       MediaUpload?                @relation("MessageCover", fields: [coverMediaId], references: [id], onDelete: Restrict)
+  coverAlt         String?                     @map("cover_alt")
+  status           MessageStatus               @default(DRAFT)
+  authorId         String                      @map("author_id") @db.Uuid
+  author           User                        @relation("MessageAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+  /// Increments on every change; writers send the version they read
+  /// (optimistic concurrency).
+  version          Int                         @default(1)
+  /// Latest submission. Never cleared: once submitted, reviewers may see the
+  /// message even after it returns to DRAFT.
+  submittedAt      DateTime?                   @map("submitted_at") @db.Timestamptz(6)
+  /// Approval of the CURRENT working copy; cleared by any content edit.
+  approvedAt       DateTime?                   @map("approved_at") @db.Timestamptz(6)
+  approvedById     String?                     @map("approved_by_id") @db.Uuid
+  approvedBy       User?                       @relation("MessageApprover", fields: [approvedById], references: [id], onDelete: Restrict)
+  firstPublishedAt DateTime?                   @map("first_published_at") @db.Timestamptz(6)
+  /// The publicly readable revision; null: nothing public.
+  liveRevisionId   String?                     @unique @map("live_revision_id") @db.Uuid
+  liveRevision     MessageRevision?            @relation("MessageLive", fields: [liveRevisionId], references: [id], onDelete: Restrict)
+  archivedAt       DateTime?                   @map("archived_at") @db.Timestamptz(6)
+  createdAt        DateTime                    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime                    @updatedAt @map("updated_at") @db.Timestamptz(6)
+  scripture        MessageScriptureReference[]
+  topics           MessageTopic[]
+  revisions        MessageRevision[]           @relation("MessageRevisions")
+  reviews          MessageReview[]
+  media            MediaUpload[]               @relation("MediaMessage")
+
+  @@index([status, updatedAt(sort: Desc)])
+  @@index([authorId, updatedAt(sort: Desc)])
+  @@index([coverMediaId])
+  @@map("messages")
+}
+
+/// Working-copy Scripture references (structured; ordered by `position`).
+/// CHECK constraints (migration SQL) keep chapters and verses sane.
+model MessageScriptureReference {
+  id         String  @id @default(uuid(7)) @db.Uuid
+  messageId  String  @map("message_id") @db.Uuid
+  message    Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  position   Int
+  /// USFM book id from @repo/content (e.g. "ROM").
+  book       String
+  chapter    Int
+  verseStart Int?    @map("verse_start")
+  verseEnd   Int?    @map("verse_end")
+
+  @@unique([messageId, position])
+  @@index([book])
+  @@map("message_scripture_references")
+}
+
+model Topic {
+  id        String         @id @default(uuid(7)) @db.Uuid
+  slug      String         @unique
+  name      String
+  createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  messages  MessageTopic[]
+
+  @@map("topics")
+}
+
+model MessageTopic {
+  messageId String  @map("message_id") @db.Uuid
+  message   Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  topicId   String  @map("topic_id") @db.Uuid
+  topic     Topic   @relation(fields: [topicId], references: [id], onDelete: Restrict)
+
+  @@id([messageId, topicId])
+  @@index([topicId])
+  @@map("message_topics")
+}
+
+/// An immutable snapshot of a message as it was approved and published. A
+/// trigger (migration SQL) refuses UPDATE and DELETE. The public site reads
+/// only the revision a message points at with `live_revision_id`.
+model MessageRevision {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  messageId      String       @map("message_id") @db.Uuid
+  message        Message      @relation("MessageRevisions", fields: [messageId], references: [id], onDelete: Restrict)
+  /// 1, 2, 3 ... per message.
+  number         Int
+  title          String
+  excerpt        String
+  body           String
+  readingMinutes Int          @map("reading_minutes")
+  coverMediaId   String?      @map("cover_media_id") @db.Uuid
+  coverMedia     MediaUpload? @relation("RevisionCover", fields: [coverMediaId], references: [id], onDelete: Restrict)
+  coverAlt       String?      @map("cover_alt")
+  /// [{book, chapter, verseStart, verseEnd}] in Bible order.
+  scripture      Json
+  /// Distinct book ids, for filtering.
+  scriptureBooks String[]     @map("scripture_books")
+  /// [{slug, name}]
+  topics         Json
+  topicSlugs     String[]     @map("topic_slugs")
+  /// The author's name at publication (attribution survives renames).
+  authorName     String       @map("author_name")
+  authorId       String       @map("author_id") @db.Uuid
+  author         User         @relation("RevisionAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+  approvedById   String       @map("approved_by_id") @db.Uuid
+  approvedBy     User         @relation("RevisionApprover", fields: [approvedById], references: [id], onDelete: Restrict)
+  approvedAt     DateTime     @map("approved_at") @db.Timestamptz(6)
+  publishedById  String       @map("published_by_id") @db.Uuid
+  publishedBy    User         @relation("RevisionPublisher", fields: [publishedById], references: [id], onDelete: Restrict)
+  publishedAt    DateTime     @map("published_at") @db.Timestamptz(6)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  liveFor        Message?     @relation("MessageLive")
+
+  @@unique([messageId, number])
+  @@index([publishedAt(sort: Desc)])
+  @@index([scriptureBooks], type: Gin)
+  @@index([topicSlugs], type: Gin)
+  @@index([coverMediaId])
+  @@map("message_revisions")
+}
+
+enum MessageReviewDecision {
+  CHANGES_REQUESTED
+  APPROVED
+
+  @@map("message_review_decision")
+}
+
+/// A reviewer's decision about one version of the working copy. Workflow
+/// record (what the author needs to see), not an audit log.
+model MessageReview {
+  id             String                @id @default(uuid(7)) @db.Uuid
+  messageId      String                @map("message_id") @db.Uuid
+  message        Message               @relation(fields: [messageId], references: [id], onDelete: Restrict)
+  reviewerId     String                @map("reviewer_id") @db.Uuid
+  reviewer       User                  @relation(fields: [reviewerId], references: [id], onDelete: Restrict)
+  decision       MessageReviewDecision
+  /// Required (CHECK) when changes are requested.
+  note           String?
+  messageVersion Int                   @map("message_version")
+  createdAt      DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([messageId, createdAt(sort: Desc)])
+  @@map("message_reviews")
+}
+
+enum StorageProvider {
+  SUPABASE
+
+  @@map("storage_provider")
+}
+
+enum MediaPurpose {
+  MESSAGE_COVER
+
+  @@map("media_purpose")
+}
+
+/// Lifecycle of an uploaded object (operational state, not an audit log):
+///   PENDING_UPLOAD  intent issued, nothing verified yet
+///   UPLOADED        the object exists and was verified against the intent
+///   ATTACHED        bound to a message (cover)
+///   CLEANUP_PENDING the object must be removed from storage (retried)
+///   DELETED         removed from storage; the row remains
+enum MediaUploadStatus {
+  PENDING_UPLOAD
+  UPLOADED
+  ATTACHED
+  CLEANUP_PENDING
+  DELETED
+
+  @@map("media_upload_status")
+}
+
+/// An upload intent and, once verified, the media record. The canonical
+/// identity of the object is (provider, bucket, objectPath); URLs are derived.
+model MediaUpload {
+  id               String            @id @default(uuid(4)) @db.Uuid
+  purpose          MediaPurpose
+  provider         StorageProvider   @default(SUPABASE)
+  bucket           String
+  /// Server-generated, immutable, never supplied by a client.
+  objectPath       String            @map("object_path")
+  uploaderId       String            @map("uploader_id") @db.Uuid
+  uploader         User              @relation(fields: [uploaderId], references: [id], onDelete: Restrict)
+  expectedMimeType String            @map("expected_mime_type")
+  maxBytes         Int               @map("max_bytes")
+  /// Last moment the upload may be finalized (the signed upload URL itself
+  /// is valid for 2 hours).
+  expiresAt        DateTime          @map("expires_at") @db.Timestamptz(6)
+  status           MediaUploadStatus @default(PENDING_UPLOAD)
+  verifiedSize     Int?              @map("verified_size")
+  verifiedMimeType String?           @map("verified_mime_type")
+  verifiedWidth    Int?              @map("verified_width")
+  verifiedHeight   Int?              @map("verified_height")
+  /// The one message this media is bound to (set when first attached).
+  messageId        String?           @map("message_id") @db.Uuid
+  message          Message?          @relation("MediaMessage", fields: [messageId], references: [id], onDelete: Restrict)
+  attachedAt       DateTime?         @map("attached_at") @db.Timestamptz(6)
+  /// Why the object is (or was) scheduled for removal; short, fixed codes.
+  cleanupReason    String?           @map("cleanup_reason")
+  cleanupAttempts  Int               @default(0) @map("cleanup_attempts")
+  lastCleanupError String?           @map("last_cleanup_error")
+  nextCleanupAt    DateTime?         @map("next_cleanup_at") @db.Timestamptz(6)
+  deletedAt        DateTime?         @map("deleted_at") @db.Timestamptz(6)
+  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+  coverOf          Message[]         @relation("MessageCover")
+  revisionCoverOf  MessageRevision[] @relation("RevisionCover")
+
+  @@unique([bucket, objectPath])
+  @@index([status, expiresAt])
+  @@index([status, nextCleanupAt])
+  @@index([uploaderId, status])
+  @@map("media_uploads")
 }
