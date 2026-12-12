@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseClient } from "@repo/db";
 import cors from "cors";
-import express, { type Express } from "express";
+import express, { Router, type Express } from "express";
 import helmet from "helmet";
 import { pinoHttp } from "pino-http";
 import type { ClerkSessionVerifier } from "./auth/clerk-verifier.js";
@@ -23,6 +23,10 @@ import {
   type AdministrationService,
 } from "./authorization/administration.js";
 import { createAdministrationRouter } from "./http/routes/administration.js";
+import {
+  errorForLog,
+  requestForLog,
+} from "./infrastructure/log-serializers.js";
 import { createMemberRouter } from "./http/routes/member.js";
 import { createAnnouncementService } from "./community/announcements.js";
 import { createCommentService } from "./community/comments.js";
@@ -93,6 +97,18 @@ export interface ClerkWebhookEndpointConfig {
 const WEBHOOK_BODY_LIMIT = "256kb";
 
 /**
+ * Sermon bodies (100,000 characters) and reading plans (up to 366 days) can
+ * encode to far more than 100 KB. The first parser to run wins.
+ */
+function adminBodyParser(): Router {
+  const router = Router();
+  router.use(["/content", "/announcements"], express.json({ limit: "700kb" }));
+  router.use("/plans", express.json({ limit: "2mb" }));
+  router.use(express.json({ limit: "100kb" }));
+  return router;
+}
+
+/**
  * Builds the Express application. Pure construction: no listening, no
  * process handlers, no environment access. That keeps it usable from tests
  * and keeps startup and shutdown concerns in server.ts.
@@ -130,6 +146,8 @@ export function createApp({
   app.use(
     pinoHttp({
       logger,
+      // Path only, allowlisted headers, scrubbed errors.
+      serializers: { req: requestForLog, err: errorForLog },
       // Request IDs are always generated server-side; client-supplied values
       // are not trusted for log correlation.
       genReqId: (_req, res) => {
@@ -202,15 +220,17 @@ export function createApp({
 
   // Baseline per-IP limit for everything else, before any body parsing.
   app.use(limiters.global);
-  // Sermon bodies (100,000 characters) and reading plans (up to 366 days) can
-  // encode to far more than 100 KB, so those privileged prefixes allow more.
-  // Everything else keeps the small default. The first parser to run wins.
-  app.use(
-    ["/v1/admin/content", "/v1/admin/announcements"],
-    express.json({ limit: "700kb" }),
-  );
-  app.use("/v1/admin/plans", express.json({ limit: "2mb" }));
-  app.use(express.json({ limit: "100kb" }));
+  // Privileged bodies are parsed only AFTER authentication (below): some are
+  // allowed to be large, and an anonymous caller must not make us parse them.
+  app.use("/v1/admin", (_req, res, next) => {
+    res.locals["parseBodyAfterAuthentication"] = true;
+    next();
+  });
+  const smallJson = express.json({ limit: "100kb" });
+  app.use((req, res, next) => {
+    if (res.locals["parseBodyAfterAuthentication"] === true) next();
+    else smallJson(req, res, next);
+  });
 
   // Each identity domain is mounted with the verifier of exactly one Clerk
   // instance. The URL prefix (server-defined) selects the trusted instance.
@@ -252,7 +272,7 @@ export function createApp({
       "privileged",
       {
         beforeAuthentication: [limiters.adminAuthFailures],
-        afterAuthentication: [limiters.adminIdentity],
+        afterAuthentication: [limiters.adminIdentity, adminBodyParser()],
       },
       // Permission-checked administration (roles and permissions from the
       // database, per request).

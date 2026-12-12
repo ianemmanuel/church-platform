@@ -184,4 +184,18 @@ describe("engagement analytics", { skip: databaseSkip }, () => {
     assert.equal(await h.db.engagementDaily.count(), counters);
     assert.equal(await cleanupEngagement(h.db), 0);
   });
+
+  it("does not let one visitor's sermons be joined", async () => {
+    const visitorId = randomUUID();
+    const first = await sermon("Joined one");
+    const second = await sermon("Joined two");
+    for (const slug of [first, second, first]) {
+      await record(slug, { kind: "VIEW", visitorId });
+    }
+    const rows = await h.db.engagementDedup.findMany({
+      where: { message: { slug: { in: [first, second] } } },
+    });
+    assert.equal(rows.length, 2, "one row per sermon, repeats ignored");
+    assert.notEqual(rows[0]?.visitorHash, rows[1]?.visitorHash);
+  });
 });

@@ -5,6 +5,7 @@ import {
   type LoggerOptions,
 } from "pino";
 import type { Env } from "../config/env.js";
+import { rawErrorForLog } from "./log-serializers.js";
 
 export type { Logger };
 
@@ -23,6 +24,7 @@ export function createLogger(
   const options: LoggerOptions = {
     level: env.LOG_LEVEL,
     base: { service: "api" },
+    serializers: { err: rawErrorForLog },
     redact: {
       paths: [
         "req.headers.authorization",

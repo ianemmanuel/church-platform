@@ -2,8 +2,9 @@
  * Anonymous engagement counting and the aggregate staff dashboard.
  *
  * A visitor sends a random identifier that their browser replaces daily. Only
- * its hash (salted with the day) is kept, only to count a sermon once per
- * visitor per day, and only for about two days. No account, address or user
+ * a hash of (day, sermon, identifier) is kept, so one visitor's rows cannot be
+ * joined across sermons. It serves to count a sermon once per visitor per day
+ * and is deleted by the cleanup command after about two days. No account, address or user
  * agent is involved, so figures are approximate by design.
  */
 import { createHash } from "node:crypto";
@@ -38,7 +39,7 @@ export function createEngagementService(
       if (sermon === null) throw new NotFoundError();
       const day = isoDay(now());
       const hash = createHash("sha256")
-        .update(`${day}:${input.visitorId.toLowerCase()}`)
+        .update(`${day}:${sermon.id}:${input.visitorId.toLowerCase()}`)
         .digest("base64url");
       // One statement: the counter moves only if the dedup row is new, so
       // concurrent repeats cannot count twice.
