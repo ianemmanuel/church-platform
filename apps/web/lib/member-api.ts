@@ -23,8 +23,12 @@ const failure = (error: unknown) => {
 
 /** Loads one member resource; `send` performs a change. */
 export function useMemberResource<T>(path: `/v1/public/${string}` | null) {
-  const { isLoaded, isSignedIn, getToken } = useAuth();
-  const [state, setState] = useState<Resource<T>>({ status: "loading" });
+  const { isLoaded, isSignedIn, userId, getToken } = useAuth();
+  // Tagged with its owner: after an account switch in the same tab, the
+  // previous member's data is never shown, not even while loading.
+  const [state, setState] = useState<Resource<T> & { owner?: string }>({
+    status: "loading",
+  });
   const [attempt, setAttempt] = useState(0);
   // Clerk hands out a new function on each render: keep it out of the effect.
   const token = useRef(getToken);
@@ -38,15 +42,17 @@ export function useMemberResource<T>(path: `/v1/public/${string}` | null) {
     void (async () => {
       try {
         const data = await apiGet<T>(path, await token.current());
-        if (!stale) setState({ status: "ready", data });
+        if (!stale) setState({ status: "ready", data, owner: userId });
       } catch (error) {
-        if (!stale) setState({ status: "error", ...failure(error) });
+        if (!stale) {
+          setState({ status: "error", ...failure(error), owner: userId });
+        }
       }
     })();
     return () => {
       stale = true;
     };
-  }, [isLoaded, isSignedIn, path, attempt]);
+  }, [isLoaded, isSignedIn, userId, path, attempt]);
 
   const reload = useCallback(() => {
     setState({ status: "loading" });
@@ -54,12 +60,17 @@ export function useMemberResource<T>(path: `/v1/public/${string}` | null) {
   }, []);
 
   const setData = useCallback(
-    (data: T) => setState({ status: "ready", data }),
-    [],
+    (data: T) =>
+      setState({ status: "ready", data, ...(userId ? { owner: userId } : {}) }),
+    [userId],
   );
 
   const resource: Resource<T> =
-    isLoaded && !isSignedIn ? { status: "signed-out" } : state;
+    isLoaded && !isSignedIn
+      ? { status: "signed-out" }
+      : state.status !== "loading" && state.owner !== userId
+        ? { status: "loading" }
+        : state;
   return { resource, reload, setData };
 }
 
