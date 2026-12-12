@@ -51,6 +51,8 @@ export {
   announcementTransition,
   COMMENT_LIMITS,
   DISPLAY_NAME_LIMITS,
+  hasVisibleText,
+  publicName,
   isAnnouncementAction,
   isModerationAction,
   validateDisplayName,

@@ -249,6 +249,143 @@ describe("community", { skip: databaseSkip }, () => {
     assert.equal(row.body, "");
   });
 
+  it("never shows a reserved or invisible name, from either source", async () => {
+    const slug = await sermon();
+    const titled = await h.member("Pastor");
+    const run = await h.member("Kemi");
+    await post(titled, slug, "From a titled first name");
+    await h.db.user.update({
+      where: { id: run.userId },
+      data: { displayName: "PastorJohn" },
+    });
+    await post(run, slug, "From a stored title");
+    const list = await read(slug);
+    assert.deepEqual(
+      list.items.map((c) => c.author),
+      ["Member", "Kemi"],
+    );
+    const me = await member<{ displayName: string | null }>(run, "GET", "/me");
+    assert.equal(me.body.displayName, null);
+    for (const displayName of ["PastorJohn", "Pas\u200btor", "\u200b\u200b"]) {
+      const reply = await member(run, "PATCH", "/me", { displayName });
+      assert.equal(reply.status, 400, JSON.stringify(displayName));
+    }
+  });
+
+  it("refuses comments that show nothing", async () => {
+    const slug = await sermon();
+    for (const body of ["\u200b", "  \u2060\n \u3164 ", "\u2800\u2800"]) {
+      const reply = await member(alice, "POST", `/sermons/${slug}/comments`, {
+        body,
+      });
+      assert.equal(reply.status, 400, JSON.stringify(body));
+    }
+    const id = await post(alice, slug, "Visible");
+    const emptied = await member(alice, "PATCH", `/comments/${id}`, {
+      body: "\u200b",
+    });
+    assert.equal(emptied.status, 400);
+    assert.equal((await read(slug)).total, 1);
+  });
+
+  const openReports = async (id: string) => {
+    const queue = await admin<ModerationListResponse>(
+      "GET",
+      "/comments?pageSize=30",
+    );
+    return queue.body.items.find((c) => c.id === id)?.openReports ?? 0;
+  };
+  const allReports = (id: string) =>
+    h.db.commentReport.findMany({
+      where: { comment: { publicId: id } },
+      orderBy: { createdAt: "asc" },
+    });
+
+  it("closes open reports when the author deletes the comment", async () => {
+    const slug = await sermon();
+    const id = await post(alice, slug, "Deleted after a report");
+    await member(bob, "POST", `/comments/${id}/reports`, { reason: "r" });
+    assert.equal(await openReports(id), 1);
+    await member(alice, "DELETE", `/comments/${id}`);
+    assert.equal(await openReports(id), 0);
+    const [report] = await allReports(id);
+    assert.ok(report?.resolvedAt);
+    assert.equal(report.resolvedById, alice.userId);
+  });
+
+  it("orders the queue by report time, not comment age", async () => {
+    const slug = await sermon();
+    const older = await post(alice, slug, "Older comment");
+    const newer = await post(alice, slug, "Newer comment");
+    const report = (id: string) =>
+      member(bob, "POST", `/comments/${id}/reports`, {});
+    await report(newer);
+    await report(older);
+    const queue = await admin<ModerationListResponse>(
+      "GET",
+      "/comments?pageSize=2",
+    );
+    assert.deepEqual(
+      queue.body.items.map((c) => c.id),
+      [older, newer],
+    );
+  });
+
+  it("lets a changed comment be reported again, keeping history", async () => {
+    const slug = await sermon();
+    const id = await post(alice, slug, "First wording");
+    const report = () =>
+      member(bob, "POST", `/comments/${id}/reports`, { reason: "r" });
+    await report();
+    await admin("POST", `/comments/${id}/actions/dismiss`);
+
+    // Unchanged, including a save of the same text: the dismissal stands.
+    await report();
+    await member(alice, "PATCH", `/comments/${id}`, { body: "First wording" });
+    await report();
+    assert.equal(await openReports(id), 0);
+    assert.equal((await allReports(id)).length, 1);
+
+    await member(alice, "PATCH", `/comments/${id}`, { body: "Worse wording" });
+    await report();
+    await report();
+    assert.equal(await openReports(id), 1);
+    const rows = await allReports(id);
+    assert.equal(rows.length, 2);
+    assert.ok(rows[0]?.resolvedAt, "the dismissal is still on record");
+
+    // An edit while a report is open adds no second one.
+    await member(alice, "PATCH", `/comments/${id}`, { body: "Third wording" });
+    await report();
+    assert.equal(await openReports(id), 1);
+  });
+
+  it("refuses the reply past the limit instead of hiding it", async () => {
+    const slug = await sermon();
+    const top = await post(alice, slug, "A busy thread");
+    const parent = await h.db.comment.findUniqueOrThrow({
+      where: { publicId: top },
+    });
+    await h.db.comment.createMany({
+      data: Array.from({ length: 99 }, (_, i) => ({
+        messageId: parent.messageId,
+        authorId: bob.userId,
+        parentId: parent.id,
+        body: `Reply ${i}`,
+      })),
+    });
+    const send = (who: TestAccount, body: string) =>
+      member(who, "POST", `/sermons/${slug}/comments`, { body, replyTo: top });
+    // Two members race for the last place.
+    const last = await Promise.all([send(alice, "a"), send(bob, "b")]);
+    assert.deepEqual(last.map((r) => r.status).sort(), [201, 409]);
+    assert.equal(last.find((r) => r.status === 409)?.code, "REPLY_LIMIT");
+    assert.equal((await read(slug)).items[0]?.replies.length, 100);
+
+    await member(alice, "DELETE", `/comments/${top}`);
+    assert.equal((await send(alice, "after delete")).status, 404);
+  });
+
   it("requires comments.moderate and announcements.manage", async () => {
     const outsider = await h.contributor();
     for (const path of ["/comments", "/announcements"]) {

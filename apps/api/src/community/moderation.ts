@@ -49,13 +49,33 @@ export function createModerationService(db: DatabaseClient) {
     ): Promise<ModerationListResponse> {
       assertPermission(actor, "comments.moderate");
       const where = views[params.view];
-      const [total, rows] = await Promise.all([
+      const page = {
+        skip: (params.page - 1) * params.pageSize,
+        take: params.pageSize,
+      };
+      // Reported comments are queued by their newest open report, so a fresh
+      // report on an old comment is not buried under newer comments.
+      const queued =
+        params.view === "reported"
+          ? (
+              await db.commentReport.groupBy({
+                by: ["commentId"],
+                where: { resolvedAt: null },
+                _max: { createdAt: true },
+                orderBy: [
+                  { _max: { createdAt: "desc" } },
+                  { commentId: "desc" },
+                ],
+                ...page,
+              })
+            ).map((group) => group.commentId)
+          : null;
+      const [total, found] = await Promise.all([
         db.comment.count({ where }),
         db.comment.findMany({
-          where,
+          where: queued === null ? where : { id: { in: queued } },
           orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-          skip: (params.page - 1) * params.pageSize,
-          take: params.pageSize,
+          ...(queued === null ? page : {}),
           include: {
             author: {
               select: {
@@ -78,6 +98,12 @@ export function createModerationService(db: DatabaseClient) {
           },
         }),
       ]);
+      const rows =
+        queued === null
+          ? found
+          : found.toSorted(
+              (a, b) => queued.indexOf(a.id) - queued.indexOf(b.id),
+            );
       return {
         items: rows.map((row) => ({
           id: row.publicId,

@@ -3,7 +3,7 @@
  * are moderated afterwards. Hidden, removed and deleted text is never sent.
  * Only public identifiers leave this module.
  */
-import { COMMENT_LIMITS } from "@repo/content";
+import { COMMENT_LIMITS, hasVisibleText } from "@repo/content";
 import { CommentStatus, type DatabaseClient, type Prisma } from "@repo/db";
 import type {
   MyCommentsResponse,
@@ -11,7 +11,8 @@ import type {
   PublicCommentListResponse,
 } from "@repo/types";
 import { AppError, NotFoundError } from "../http/errors.js";
-import { textField } from "../infrastructure/input.js";
+import { lock, LockKeys } from "../infrastructure/advisory-locks.js";
+import { invalidField, textField } from "../infrastructure/input.js";
 import type { Member } from "../members/principal.js";
 import { memberWrite } from "../members/write.js";
 import { memberName, nameSelect } from "./names.js";
@@ -22,8 +23,13 @@ const MINUTE = 60_000;
 const editableUntil = (createdAt: Date) =>
   new Date(createdAt.getTime() + COMMENT_LIMITS.editWindowMinutes * MINUTE);
 
-const commentBody = (value: unknown) =>
-  textField(value, "body", { min: 1, max: COMMENT_LIMITS.body });
+function commentBody(value: unknown): string {
+  const body = textField(value, "body", { min: 1, max: COMMENT_LIMITS.body });
+  if (!hasVisibleText(body)) {
+    throw invalidField("body", "A comment needs some visible text.");
+  }
+  return body;
+}
 
 type Row = Prisma.CommentGetPayload<{
   include: { author: { select: typeof nameSelect } };
@@ -78,7 +84,7 @@ export function createCommentService(db: DatabaseClient) {
         status: CommentStatus.VISIBLE,
         message: { liveRevisionId: { not: null } },
       },
-      select: { id: true, authorId: true },
+      select: { id: true, authorId: true, createdAt: true, editedAt: true },
     });
     if (comment === null) throw new NotFoundError();
     return comment;
@@ -110,7 +116,8 @@ export function createCommentService(db: DatabaseClient) {
             replies: {
               where: { status: CommentStatus.VISIBLE },
               orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-              take: 100,
+              // create() never lets a thread grow past this.
+              take: COMMENT_LIMITS.replies,
               include: { author: { select: nameSelect } },
             },
           },
@@ -189,6 +196,22 @@ export function createCommentService(db: DatabaseClient) {
               "Replies cannot be replied to.",
             );
           }
+          // Members are locked one at a time, so the count needs its own lock.
+          // Hidden replies count: a moderator may restore them.
+          await lock(tx, LockKeys.comment(parent.id));
+          const replies = await tx.comment.count({
+            where: {
+              parentId: parent.id,
+              status: { in: [CommentStatus.VISIBLE, CommentStatus.HIDDEN] },
+            },
+          });
+          if (replies >= COMMENT_LIMITS.replies) {
+            throw new AppError(
+              409,
+              "REPLY_LIMIT",
+              "This thread is full. Start a new comment instead.",
+            );
+          }
           parentId = parent.id;
         }
         // The member lock makes this check safe against double submission.
@@ -239,7 +262,7 @@ export function createCommentService(db: DatabaseClient) {
             authorId: member.userId,
             status: CommentStatus.VISIBLE,
           },
-          select: { id: true, createdAt: true },
+          select: { id: true, createdAt: true, body: true },
         });
         if (comment === null) throw new NotFoundError();
         if (editableUntil(comment.createdAt) <= new Date()) {
@@ -249,6 +272,8 @@ export function createCommentService(db: DatabaseClient) {
             `Comments can be edited for ${COMMENT_LIMITS.editWindowMinutes} minutes.`,
           );
         }
+        // Saving the same text is not an edit (nor grounds for a new report).
+        if (comment.body === body) return;
         const { count } = await tx.comment.updateMany({
           where: { id: comment.id, status: CommentStatus.VISIBLE },
           data: { body, editedAt: new Date() },
@@ -260,19 +285,33 @@ export function createCommentService(db: DatabaseClient) {
     /** Erases the text. A removed comment stays as the moderator left it. */
     async remove(member: Member, publicId: string): Promise<void> {
       await memberWrite(db, member, async (tx) => {
+        const comment = await tx.comment.findFirst({
+          where: { publicId, authorId: member.userId },
+          select: { id: true },
+        });
+        if (comment === null) throw new NotFoundError();
+        await lock(tx, LockKeys.comment(comment.id));
         const { count } = await tx.comment.updateMany({
           where: {
-            publicId,
-            authorId: member.userId,
+            id: comment.id,
             status: { in: [CommentStatus.VISIBLE, CommentStatus.HIDDEN] },
           },
           data: { status: CommentStatus.DELETED, body: "" },
         });
         if (count === 0) throw new NotFoundError();
+        // Nothing is left to review. The author is recorded as the resolver.
+        await tx.commentReport.updateMany({
+          where: { commentId: comment.id, resolvedAt: null },
+          data: { resolvedAt: new Date(), resolvedById: member.userId },
+        });
       });
     },
 
-    /** Reporting the same comment again changes nothing. */
+    /**
+     * One report per member per version of the text. Repeating it changes
+     * nothing; after an edit, a dismissed comment can be reported again, and
+     * the earlier report stays as history.
+     */
     async report(
       member: Member,
       publicId: string,
@@ -285,6 +324,9 @@ export function createCommentService(db: DatabaseClient) {
               max: COMMENT_LIMITS.reason,
             }) || null;
       await memberWrite(db, member, async (tx) => {
+        const found = await visible(tx, publicId);
+        // Held against deletion and moderation; then read again.
+        await lock(tx, LockKeys.comment(found.id));
         const comment = await visible(tx, publicId);
         if (comment.authorId === member.userId) {
           throw new AppError(
@@ -293,8 +335,24 @@ export function createCommentService(db: DatabaseClient) {
             "You cannot report your own comment.",
           );
         }
+        const open = await tx.commentReport.findFirst({
+          where: {
+            commentId: comment.id,
+            reporterId: member.userId,
+            resolvedAt: null,
+          },
+          select: { id: true },
+        });
+        if (open !== null) return;
         await tx.commentReport.createMany({
-          data: [{ commentId: comment.id, reporterId: member.userId, reason }],
+          data: [
+            {
+              commentId: comment.id,
+              reporterId: member.userId,
+              reason,
+              contentAt: comment.editedAt ?? comment.createdAt,
+            },
+          ],
           skipDuplicates: true,
         });
       });

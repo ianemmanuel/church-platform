@@ -863,12 +863,15 @@ model CommentReport {
   reporterId   String    @map("reporter_id") @db.Uuid
   reporter     User      @relation("CommentReporter", fields: [reporterId], references: [id], onDelete: Restrict)
   reason       String?
+  /// When the reported text was written (created or last edited): a changed
+  /// comment can be reported again without losing the earlier report.
+  contentAt    DateTime  @map("content_at") @db.Timestamptz(6)
   createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   resolvedAt   DateTime? @map("resolved_at") @db.Timestamptz(6)
   resolvedById String?   @map("resolved_by_id") @db.Uuid
   resolvedBy   User?     @relation("ReportResolver", fields: [resolvedById], references: [id], onDelete: Restrict)
 
-  @@unique([commentId, reporterId])
+  @@unique([commentId, reporterId, contentAt])
   @@index([resolvedAt])
   @@map("comment_reports")
 }

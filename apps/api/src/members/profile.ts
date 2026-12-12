@@ -1,4 +1,4 @@
-import { validateDisplayName } from "@repo/content";
+import { validateDisplayName, publicName } from "@repo/content";
 import type { DatabaseClient } from "@repo/db";
 import type { MemberMeResponse } from "@repo/types";
 import { invalidField } from "../infrastructure/input.js";
@@ -28,7 +28,10 @@ export function createProfileService(db: DatabaseClient) {
         where: { id: member.userId },
         select: { displayName: true, firstName: true },
       });
-      return { displayName: user.displayName, firstName: user.firstName };
+      return {
+        displayName: publicName(user.displayName),
+        firstName: publicName(user.firstName),
+      };
     },
   };
 }
