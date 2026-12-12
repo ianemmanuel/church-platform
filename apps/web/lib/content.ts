@@ -1,0 +1,85 @@
+import "server-only";
+import type {
+  PublicFacetsResponse,
+  PublicMessage,
+  PublicMessageListResponse,
+} from "@repo/types";
+
+/**
+ * Reads PUBLISHED sermons from the Express API (`/v1/content`). These routes
+ * need no account: this app never holds a privileged credential, and a draft
+ * or unpublished message simply does not exist as far as this client can see.
+ *
+ * Responses are cached for a minute (the API sets the same freshness hint),
+ * far less than the lifetime of the signed cover-image URLs they contain.
+ */
+const REVALIDATE_SECONDS = 60;
+
+export class ContentUnavailableError extends Error {
+  constructor() {
+    super("The content service is unavailable.");
+    this.name = "ContentUnavailableError";
+  }
+}
+
+function baseUrl(): string {
+  const url = process.env["NEXT_PUBLIC_API_URL"];
+  if (url === undefined || url === "") {
+    throw new ContentUnavailableError();
+  }
+  return url.replace(/\/+$/, "");
+}
+
+async function read<T>(path: string): Promise<T | null> {
+  let response: Response;
+  try {
+    response = await fetch(`${baseUrl()}/v1/content${path}`, {
+      headers: { Accept: "application/json" },
+      next: { revalidate: REVALIDATE_SECONDS },
+      signal: AbortSignal.timeout(10_000),
+    });
+  } catch {
+    throw new ContentUnavailableError();
+  }
+  if (response.status === 404) return null;
+  if (!response.ok) throw new ContentUnavailableError();
+  return (await response.json()) as T;
+}
+
+export interface SermonQuery {
+  q?: string | undefined;
+  topic?: string | undefined;
+  book?: string | undefined;
+  page: number;
+}
+
+export async function listSermons(
+  query: SermonQuery,
+): Promise<PublicMessageListResponse> {
+  const params = new URLSearchParams({ page: String(query.page) });
+  if (query.q) params.set("q", query.q);
+  if (query.topic) params.set("topic", query.topic);
+  if (query.book) params.set("book", query.book);
+  const result = await read<PublicMessageListResponse>(
+    `/messages?${params.toString()}`,
+  );
+  if (result === null) throw new ContentUnavailableError();
+  return result;
+}
+
+export async function getSermon(slug: string): Promise<PublicMessage | null> {
+  return read<PublicMessage>(`/messages/${encodeURIComponent(slug)}`);
+}
+
+export async function getFacets(): Promise<PublicFacetsResponse> {
+  const result = await read<PublicFacetsResponse>("/facets");
+  if (result === null) throw new ContentUnavailableError();
+  return result;
+}
+
+const dateFormat = new Intl.DateTimeFormat("en", {
+  dateStyle: "long",
+  timeZone: "UTC",
+});
+export const formatDate = (iso: string): string =>
+  dateFormat.format(new Date(iso));

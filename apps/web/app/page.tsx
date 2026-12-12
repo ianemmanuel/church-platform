@@ -1,4 +1,5 @@
 import { BookOpen } from "lucide-react";
+import Link from "next/link";
 
 export default function HomePage() {
   return (
@@ -14,6 +15,14 @@ export default function HomePage() {
         <p className="text-lg leading-relaxed text-muted-foreground">
           Sermons, announcements and Bible reading plans for visitors and
           members will live here.
+        </p>
+        <p>
+          <Link
+            href="/sermons"
+            className="font-medium underline underline-offset-4"
+          >
+            Read the sermons →
+          </Link>
         </p>
       </div>
     </main>

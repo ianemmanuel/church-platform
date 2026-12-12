@@ -29,6 +29,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
               Church Platform
             </Link>
             <nav className="flex items-center gap-4 text-sm">
+              <Link href="/sermons" className="font-medium hover:underline">
+                Sermons
+              </Link>
               <Suspense>
                 <Show when="signed-out">
                   <SignInButton>
