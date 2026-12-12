@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Card, Page, Unavailable } from "@/components/admin-ui";
 import { MessageEditor } from "@/components/message-editor";
 import { loadAdmin } from "@/lib/admin-data";
+import { supabasePublicConfig } from "@/lib/supabase-config";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -42,8 +43,10 @@ export default async function MessagePage({
           topics.ok ? topics.data.topics.map((t) => t.name) : []
         }
         uploadsEnabled={
-          Boolean(process.env["NEXT_PUBLIC_SUPABASE_URL"]) &&
-          Boolean(process.env["NEXT_PUBLIC_SUPABASE_ANON_KEY"])
+          supabasePublicConfig(
+            process.env["NEXT_PUBLIC_SUPABASE_URL"],
+            process.env["NEXT_PUBLIC_SUPABASE_ANON_KEY"],
+          ) !== null
         }
       />
     </Page>

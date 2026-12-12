@@ -146,7 +146,11 @@ backtracking).
    Optionally `SUPABASE_STORAGE_BUCKET` (default `message-media`) and
    `MEDIA_SIGNED_READ_TTL_SECONDS`.
 3. `apps/admin/.env.local`: set `NEXT_PUBLIC_SUPABASE_URL` and
-   `NEXT_PUBLIC_SUPABASE_ANON_KEY` (same URL, the anon key). **Never** put the
+   `NEXT_PUBLIC_SUPABASE_ANON_KEY` (same URL, the publishable key).
+   Both key styles work: the new `sb_publishable_…` / `sb_secret_…` keys, or the
+   legacy `anon` / `service_role` JWTs. The API refuses a publishable key in
+   `SUPABASE_SERVICE_ROLE_KEY`, and the admin app ignores (disables uploads for)
+   a secret key in `NEXT_PUBLIC_SUPABASE_ANON_KEY`. **Never** put the
    service-role key here. Blank disables the upload UI.
 4. Run `pnpm storage:setup`. It creates the bucket as **private** with a 5 MiB
    limit and JPEG/PNG/WebP only, or aligns an existing bucket with that policy.
@@ -240,9 +244,17 @@ shows it, and is removed only after nothing uses it.
 
 Automated tests use an in-memory fake storage (`test-support/fake-storage.ts`)
 and a fake of the Supabase client (`storage/supabase-storage.test.ts`); they
-never contact Supabase. The real SDK surface used by the adapter was checked
-against `@supabase/supabase-js` 2.120.0's type definitions, but the adapter has
-**not been run against a real project**. After setup, check by hand (use a
+never contact Supabase. The adapter itself was exercised once against a real
+project (signed upload, browser-style upload with the anon key, no overwrite,
+object info, header read, signed read, public URL denied, anon cannot list or
+read, removal: all passed). An opt-in test, `pnpm --filter api test:real-supabase`
+(run with the variable `REAL_SUPABASE_TESTS=1` set, e.g. `REAL_SUPABASE_TESTS=1 pnpm --filter api test:real-supabase` in bash or `$env:REAL_SUPABASE_TESTS=1` in PowerShell; uses a throwaway database schema
+and removes its own objects), runs the full service lifecycle against the real
+project, including HEAD and Range reads of a signed URL, wrong-user and repeated
+finalization, expiry, cleanup retries and referenced-media protection. The admin
+flow (create, upload, review, publish, public page) was also driven by hand in a
+browser; see `PROGRESS.md`. Paste only the project **origin** (`https://<ref>.supabase.co`)
+into the URL variables; the admin app strips a pasted `/rest/v1/` path. Check by hand (use a
 throwaway project or a dedicated bucket, never production data):
 
 1. `pnpm storage:setup` prints `created`; in the Supabase dashboard the bucket is

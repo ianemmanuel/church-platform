@@ -165,14 +165,30 @@ const envSchema = z
     // key bypasses all row-level security and must never reach a browser, a
     // log or a response. Both unset: uploads answer 503 and the rest of the
     // API works. Setting only one of them stops startup.
-    SUPABASE_URL: optionalString.refine(
+    SUPABASE_URL: optionalString
+      .refine(
+        (value) =>
+          value === undefined ||
+          /^https:\/\/[a-z0-9-]+\.supabase\.(co|in)\/?$/.test(value) ||
+          /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/?$/.test(value),
+        { message: "must be the project URL, https://<ref>.supabase.co" },
+      )
+      // A trailing slash would build `//storage/v1/...` and be routed to the
+      // wrong Supabase service; store the URL without it.
+      .transform((value) => value?.replace(/\/+$/, "")),
+    // The secret key: a new `sb_secret_…` key or the legacy `service_role`
+    // JWT. A publishable/anon key here would silently break uploads, so it is
+    // refused by name.
+    SUPABASE_SERVICE_ROLE_KEY: optionalString.refine(
       (value) =>
         value === undefined ||
-        /^https:\/\/[a-z0-9-]+\.supabase\.(co|in)\/?$/.test(value) ||
-        /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/?$/.test(value),
-      { message: "must be the project URL, https://<ref>.supabase.co" },
+        value.startsWith("sb_secret_") ||
+        /^eyJ[\w-]+\.[\w-]+\.[\w-]+$/.test(value),
+      {
+        message:
+          "must be the SECRET key (sb_secret_…) or the legacy service_role JWT, not the publishable/anon key",
+      },
     ),
-    SUPABASE_SERVICE_ROLE_KEY: optionalString,
     // Private bucket for message media (created by `pnpm storage:setup`).
     SUPABASE_STORAGE_BUCKET: z
       .string()

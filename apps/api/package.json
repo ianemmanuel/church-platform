@@ -10,6 +10,7 @@
     "start": "node --env-file-if-exists=.env --enable-source-maps dist/server.js",
     "check-types": "tsc --noEmit",
     "lint": "eslint . --max-warnings 0",
+    "test:real-supabase": "tsx --env-file-if-exists=.env --env-file-if-exists=../admin/.env.local --test --test-reporter=spec src/media/real-supabase.test.ts",
     "test": "tsx --env-file-if-exists=.env --test --test-reporter=spec \"src/**/*.test.ts\"",
     "invite-root-admin": "tsx --conditions=@repo/source --env-file-if-exists=.env src/cli/invite-root-admin.ts",
     "reconcile-invitations": "tsx --conditions=@repo/source --env-file-if-exists=.env src/cli/reconcile-invitations.ts",

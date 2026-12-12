@@ -269,7 +269,7 @@ describe("ADMIN_APP_ORIGIN (invitation redirect)", () => {
 });
 
 describe("Supabase Storage configuration", () => {
-  const SECRET = "service-role-secret-value-never-echoed";
+  const SECRET = "sb_secret_value-never-echoed-0123456789";
   const URL_OK = "https://abcdefgh.supabase.co";
 
   it("is optional: unset means uploads are unavailable, not a startup failure", () => {
@@ -322,5 +322,43 @@ describe("Supabase Storage configuration", () => {
       errorOf({ ...complete, MEDIA_SIGNED_READ_TTL_SECONDS: "5" }),
       /MEDIA_SIGNED_READ_TTL_SECONDS/,
     );
+  });
+});
+
+describe("Supabase key kinds", () => {
+  const URL_OK = "https://abcdefgh.supabase.co";
+  const legacy = `eyJhbGciOiJIUzI1NiJ9.${Buffer.from('{"role":"service_role"}').toString("base64url")}.sig`;
+
+  it("accepts the new secret key and the legacy service_role JWT", () => {
+    for (const key of ["sb_secret_abcdef123456", legacy]) {
+      const env = loadEnv({
+        ...complete,
+        SUPABASE_URL: URL_OK,
+        SUPABASE_SERVICE_ROLE_KEY: key,
+      });
+      assert.equal(env.SUPABASE_SERVICE_ROLE_KEY, key);
+    }
+  });
+
+  it("refuses a publishable key in the secret slot, without echoing it", () => {
+    const key = "sb_publishable_neverEchoThis123";
+    const message = errorOf({
+      ...complete,
+      SUPABASE_URL: URL_OK,
+      SUPABASE_SERVICE_ROLE_KEY: key,
+    });
+    assert.match(message, /SUPABASE_SERVICE_ROLE_KEY/);
+    assert.doesNotMatch(message, /neverEchoThis/);
+  });
+});
+
+describe("Supabase URL normalisation", () => {
+  it("drops trailing slashes so Storage paths are never doubled", () => {
+    const env = loadEnv({
+      ...complete,
+      SUPABASE_URL: "https://abcdefgh.supabase.co/",
+      SUPABASE_SERVICE_ROLE_KEY: "sb_secret_0123456789abcdef",
+    });
+    assert.equal(env.SUPABASE_URL, "https://abcdefgh.supabase.co");
   });
 });

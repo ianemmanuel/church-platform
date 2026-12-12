@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Card, Page, Unavailable } from "@/components/admin-ui";
 import { MessageEditor } from "@/components/message-editor";
 import { loadAdmin } from "@/lib/admin-data";
+import { supabasePublicConfig } from "@/lib/supabase-config";
 
 export default async function NewMessagePage() {
   await auth.protect();
@@ -49,7 +50,9 @@ export default async function NewMessagePage() {
 
 function uploadsConfigured(): boolean {
   return (
-    Boolean(process.env["NEXT_PUBLIC_SUPABASE_URL"]) &&
-    Boolean(process.env["NEXT_PUBLIC_SUPABASE_ANON_KEY"])
+    supabasePublicConfig(
+      process.env["NEXT_PUBLIC_SUPABASE_URL"],
+      process.env["NEXT_PUBLIC_SUPABASE_ANON_KEY"],
+    ) !== null
   );
 }

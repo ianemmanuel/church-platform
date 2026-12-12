@@ -13,15 +13,15 @@ vision.
 
 ## Phase status
 
-| Phase                                       | Status                                               |
-| ------------------------------------------- | ---------------------------------------------------- |
-| 1. Monorepo and infrastructure foundation   | COMPLETE                                             |
-| 2. Dual Clerk auth, rate limits, webhooks   | IMPLEMENTED: AWAITING REAL-CLERK CHECKS              |
-| 3A. Identity, Pastor office, invitations    | COMPLETE (owner reports Clerk flow works)            |
-| 3B. Roles, permissions, SUPER_ADMIN, routes | COMPLETE (owner reports Clerk flow works)            |
-| 3C. Phase 3 finalization                    | COMPLETE: see "Phase 3 finalization"                 |
-| 4. Content platform (sermons, media)        | IMPLEMENTED: see "Phase 4"; NOT RUN vs real Supabase |
-| 5+. Community modules, contributor workflow | NOT STARTED                                          |
+| Phase                                       | Status                                                 |
+| ------------------------------------------- | ------------------------------------------------------ |
+| 1. Monorepo and infrastructure foundation   | COMPLETE                                               |
+| 2. Dual Clerk auth, rate limits, webhooks   | IMPLEMENTED: AWAITING REAL-CLERK CHECKS                |
+| 3A. Identity, Pastor office, invitations    | COMPLETE (owner reports Clerk flow works)              |
+| 3B. Roles, permissions, SUPER_ADMIN, routes | COMPLETE (owner reports Clerk flow works)              |
+| 3C. Phase 3 finalization                    | COMPLETE: see "Phase 3 finalization"                   |
+| 4. Content platform (sermons, media)        | IMPLEMENTED: storage adapter verified vs real Supabase |
+| 5+. Community modules, contributor workflow | NOT STARTED                                            |
 
 Phase 2 is not complete until every item of the manual checklist
 (`docs/authentication.md` §8, including webhook checks W1–W10) passes with the
@@ -313,10 +313,42 @@ editor and review UI; public `/sermons` list and detail pages.
 | Browser bundles searched for the service-role key                     | absent from `.next/static` (both apps)                 |
 
 The content HTTP tests (39) run the real Express app, real token verification and
-real PostgreSQL (isolated schema) with an **in-memory fake storage**; the Supabase
-adapter is tested against a fake client. **Nothing was run against a real Supabase
-project, and the Next.js pages were built but not exercised in a browser.** The
-development database has not had the migration applied: run `pnpm db:deploy`.
+real PostgreSQL (isolated schema) with an **in-memory fake storage**.
+
+**Real Supabase (2026-12-12, owner's project, legacy JWT keys):** `pnpm storage:setup`
+created the private `message-media` bucket (5 MB, JPEG/PNG/WebP, confirmed by reading
+it back). A throwaway round trip with the real adapter passed 10/10 and left no object:
+signed upload token; browser-style upload with the anon key; overwrite refused; object
+info; 64-byte header read and PNG sniff; signed read URL; unsigned public URL denied;
+anon key cannot list or download; remove. The migration was applied to the development
+database with `pnpm db:deploy` (8 migrations, up to date).
+
+**Real-Supabase integration test** (`REAL_SUPABASE_TESTS=1 pnpm --filter api test:real-supabase`, opt-in,
+throwaway DB schema, removes its own objects): 7/7 passed. Covers intent, browser-style
+upload with the anon key + token, finalize, canonical (provider, bucket, path) row with
+no URL, signed read (HEAD 200 with exact content-length, `accept-ranges: bytes`,
+`cache-control: private, no-cache`; Range `bytes=0-15` gives 206 with
+`content-range: bytes 0-15/64`), unsigned URL denied, unpublished/published/unpublished
+visibility, wrong-user finalize (404), early/repeated finalize, non-image rejected, no
+overwrite, SVG refused by the bucket policy, expired/abandoned cleanup with an injected
+removal failure then retry, referenced media never removed.
+
+**Browser verification** (Claude in Chrome, real Clerk sign-in, real Supabase, local
+servers): admin Messages overview; create draft with Scripture (Romans 8:28-30), three
+topics and a real PNG cover uploaded straight to Supabase; invalid file refused; unsaved
+changes guard ("Leave site?"); changes-requested refused without a note; request changes,
+resubmit, approve, two-step publish; admin API returns 401 without/with a bad token.
+Public site: list shows only after publish (approved was not public), cover from a signed
+URL, search/topic/book filters, empty and not-found states, detail page, safe rendering of
+`<script>` and `javascript:` text, OG/description metadata. **Defects found and fixed:**
+a `NEXT_PUBLIC_SUPABASE_URL` ending in `/rest/v1/` broke uploads (PGRST125): the admin
+now reduces the URL to its origin; API URL drops a trailing slash.
+**Not verified:** mobile viewport (the window resize did not change the page viewport),
+pagination (1 message only), loading/error states, a second privileged role (owner is
+SUPER_ADMIN, so separation of duties and denied-action UI were not exercised; API-level
+denial is covered by automated tests). `og:image` is a signed URL that expires with the
+read TTL, so link-preview caches may go stale. The test sermon remains published in the
+dev database.
 
 ## Security review (Phase 2 hardening): findings and fixes
 
@@ -428,14 +460,13 @@ delivery from Clerk has been received yet.
    (#1–#12, W1–W10, I1–I4, A1–A4) and record the results here. The owner
    reports the flows work; nothing here was re-run by Claude.
 2. Phase 2 stays "implemented" until that checklist is recorded.
-3. **Supabase** (`docs/content.md` §5): create or pick a project, set the API and admin
-   variables, `pnpm storage:setup`, `pnpm db:deploy`, then walk the manual
-   checks in §5.4 (upload, SVG and size refusal, publish with a cover, cleanup dry run).
+3. **Supabase** (`docs/content.md` §5.4): setup is done; walk the in-app checks (upload
+   from the editor, SVG and size refusal, publish with a cover, cleanup dry run).
 4. Look at `/sermons` and the admin editor in a browser (keyboard, narrow screen).
 
 ## Next actions
 
-- Owner: apply the migration, configure Supabase, run the manual checks above.
+- Owner: run the in-app checks above.
 - Push `feature/phase-4-content`, open a pull request and merge (needs separate
   authorization); schedule `pnpm storage:cleanup` hourly.
 - Then: auditing design (still deferred), announcements, comments and bookmarks.
@@ -452,10 +483,10 @@ delivery from Clerk has been received yet.
   `apps/api/src/authorization/permissions.ts`. Details: `docs/authorization.md`.
 - **Development database:** it holds one intentional SUPER_ADMIN grant (the
   existing administrator). Do not revoke, recreate or reset it. Never run tests
-  or migrations destructively against it. It does not have the Phase 4 migration yet.
+  or migrations destructively against it. It now has the Phase 4 migration.
 - **Local state:** the owner's real Clerk values are in the local env files;
   never print, populate or overwrite them. `ADMIN_APP_ORIGIN` is unset locally
-  and defaults to `http://localhost:3001`. No Supabase values exist locally.
+  and defaults to `http://localhost:3001`. Supabase values are set in `apps/api/.env` and `apps/admin/.env.local` (do not print).
 - **Dev requirements:** PostgreSQL on `localhost:5432` (`pnpm docker:up`) and
   `pnpm db:deploy` (8 migrations) before `pnpm dev`. `pnpm test` needs the same
   server and creates its own `<database>_test` database.

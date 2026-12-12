@@ -9,6 +9,22 @@ import {
 } from "@/app/(protected)/content/actions";
 import { secondaryButtonClass } from "@/components/admin-ui";
 import { contentErrorMessage } from "@/lib/content-messages";
+import { supabasePublicConfig } from "@/lib/supabase-config";
+
+/** One client per page: a new one per upload triggers GoTrue duplicate warnings. */
+type StorageClient = ReturnType<typeof createClient>;
+let browserClient: { key: string; client: StorageClient } | null = null;
+function storageClient(url: string, key: string): StorageClient {
+  if (browserClient?.key !== `${url}|${key}`) {
+    browserClient = {
+      key: `${url}|${key}`,
+      client: createClient(url, key, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      }),
+    };
+  }
+  return browserClient.client;
+}
 
 const ACCEPT = "image/jpeg,image/png,image/webp";
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -58,9 +74,11 @@ export function CoverUploader({
       );
       return;
     }
-    const url = process.env["NEXT_PUBLIC_SUPABASE_URL"];
-    const key = process.env["NEXT_PUBLIC_SUPABASE_ANON_KEY"];
-    if (!enabled || url === undefined || key === undefined) {
+    const config = supabasePublicConfig(
+      process.env["NEXT_PUBLIC_SUPABASE_URL"],
+      process.env["NEXT_PUBLIC_SUPABASE_ANON_KEY"],
+    );
+    if (!enabled || config === null) {
       setError(contentErrorMessage("STORAGE_NOT_CONFIGURED"));
       return;
     }
@@ -76,16 +94,24 @@ export function CoverUploader({
       if (!started.ok) throw new Error(started.code);
       uploadId = started.data.uploadId;
 
-      const storage = createClient(url, key, {
-        auth: { persistSession: false, autoRefreshToken: false },
-      }).storage.from(started.data.bucket);
+      const storage = storageClient(config.url, config.key).storage.from(
+        started.data.bucket,
+      );
       const sent = await storage.uploadToSignedUrl(
         started.data.path,
         started.data.token,
         file,
         { contentType: started.data.contentType },
       );
-      if (sent.error !== null) throw new Error("NOT_UPLOADED");
+      if (sent.error !== null) {
+        // Diagnostics only: provider message and status, never the token.
+        console.error(
+          "Supabase upload refused:",
+          sent.error.message,
+          (sent.error as { statusCode?: string }).statusCode ?? "",
+        );
+        throw new Error("NOT_UPLOADED");
+      }
 
       const finished = await finishUploadAction(started.data.uploadId);
       if (!finished.ok) throw new Error(finished.code);
