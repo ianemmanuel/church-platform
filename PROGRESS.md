@@ -21,7 +21,7 @@ vision.
 | 3B. Roles, permissions, SUPER_ADMIN, routes | COMPLETE (owner reports Clerk flow works)              |
 | 3C. Phase 3 finalization                    | COMPLETE: see "Phase 3 finalization"                   |
 | 4. Content platform (sermons, media)        | IMPLEMENTED: storage adapter verified vs real Supabase |
-| 5. Discipleship and engagement              | IMPLEMENTED: AWAITING MANUAL ACCEPTANCE                |
+| 5. Discipleship and engagement              | IMPLEMENTED: ONE SECOND-MEMBER CHECK LEFT              |
 | 6+. Contributor workflow, auditing          | NOT STARTED                                            |
 
 Phase 2 is not complete until every item of the manual checklist
@@ -71,21 +71,30 @@ conflicts and comment actions. One additive migration
 `docs/discipleship.md`. Component tests use `node:test` with `jsdom` and module
 mocks (`apps/*/test`).
 
-**Verification (2026-12-12), all actually run**
+**Acceptance (2026-12-12).** A second, single-reviewer pass found four issues
+(words typed during a save were lost, plus three minor ones), all fixed. The
+seven Phase 5 migrations are **applied to the development database**, after a
+test-restored backup kept outside the repository. Browser acceptance with real
+Clerk sessions covered the public pages, one member's plan, note, comment and
+display-name flows, and SUPER_ADMIN plans, announcements, moderation,
+suspension, reactivation and analytics. It found three small defects, fixed.
 
-| Check                                                                   | Result                                        |
-| ----------------------------------------------------------------------- | --------------------------------------------- |
-| `turbo run check-types lint test build --force` (25 tasks)              | pass                                          |
-| Tests                                                                   | api 323, content 31, admin 27, web 19, 0 fail |
-| `pnpm format:check`, `pnpm check-boundaries`, `prisma validate`         | pass                                          |
-| All migrations on a scratch schema of `<db>_test`: deploy, status, diff | up to date, no drift, schema dropped          |
-| Smoke (before the remediation): built web against a throwaway API       | public pages render their content             |
+| Check                                                           | Result                                        |
+| --------------------------------------------------------------- | --------------------------------------------- |
+| `turbo run check-types lint test build --force` (25 tasks)      | pass                                          |
+| Tests                                                           | api 324, content 31, admin 27, web 22, 0 fail |
+| `pnpm format:check`, `pnpm check-boundaries`, `prisma validate` | pass                                          |
+| Development database: migration status and drift                | up to date, no drift                          |
+| `pnpm engagement:cleanup`; `pnpm storage:cleanup --dry-run`     | run; real storage removal not run             |
 
-**Not verified:** anything signed in with real Clerk (member screens, staff
-screens), any real-browser interaction (discussion, note editor and its
-conflict view, leave-page prompts, plan progress, mobile menu, keyboard use,
-narrow screens), real webhooks, and deployment. The Phase 5 migrations have
-**not** been applied to the development database.
+**Still open before merging to `main`:** with a second member, report a comment,
+dismiss the report as staff, and confirm another member's note is not readable.
+Not checked in a browser: a staff account without a permission, a real
+narrow-screen device (pages were checked in a 375 px frame), the browser's own
+leave-page dialog, real webhooks for deletion, and deployment.
+
+**Before production:** schedule `engagement:cleanup` daily and `storage:cleanup`
+hourly, keep one API instance, and drop query strings from proxy and host logs.
 
 ## Key technical decisions
 
