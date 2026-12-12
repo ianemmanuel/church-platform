@@ -18,8 +18,12 @@ A **member** is an active account of the **public** Clerk application.
 No route accepts a user id from the client. Every member change goes through
 `memberWrite`: one transaction, under the `member(userId)` advisory lock, which
 checks again that the account is active. Account deletion takes the same lock,
-so a late write cannot recreate erased data. `users.manage` suspends public
-accounts as well as privileged ones.
+so a late write cannot recreate erased data.
+
+`users.manage` suspends and reactivates public accounts as well as privileged
+ones. A member is suspended from the moderation queue; **Accounts** lists
+suspended members (name and join date only) with a way to reactivate them.
+Suspension deletes nothing, so reactivation gives the member everything back.
 
 ### When a public account is deleted (`user.deleted` webhook)
 
@@ -62,10 +66,16 @@ again by the service.
   references and 10 tags, optionally linked to a published sermon and a plan
   or plan day the member can see. At most 2,000 notes per member.
 - Ownership is part of **every query**. Another member's note is `404`. There
-  is no staff endpoint, note text is not logged, responses are `no-store`.
+  is no staff endpoint, responses are `no-store`.
+- Neither note text nor note searches are logged (see "Logging" below).
 - Notes are **not end-to-end encrypted**: database operators can technically
   read them, and the app says so.
-- Edits carry `expectedVersion`; deletion is permanent.
+- Edits carry `expectedVersion`; deletion is permanent. After a conflict the
+  editor keeps the member's draft, shows the latest saved version beside it and
+  overwrites neither until the member chooses.
+- The editor warns before the page is left with unsaved work, as the sermon,
+  plan and announcement editors do. Like them, it covers closing and reloading,
+  not navigation by a link inside the app.
 
 ## 5. Discovery
 
@@ -80,24 +90,38 @@ again by the service.
 - `chapter` needs `book`; `verse` needs `chapter`.
 - `sort`: `relevance` (default with words), `newest`, `oldest`, by first
   publication. Only live revisions are searched.
+- Because book abbreviations are accepted, a short query such as `is 5` is read
+  as Isaiah 5. The response's `reference` shows that this happened.
 
 ## 6. Community
 
 - Plain-text comments (2,000) on published sermons, shown at once and moderated
   afterwards. Links are not clickable. One level of replies.
 - The author may edit for 15 minutes and delete at any time. An identical
-  comment within 10 minutes is refused. Reporting twice counts once.
+  comment within 10 minutes is refused, as is one with nothing visible in it.
+  A top-level comment takes at most 100 replies; the next is refused
+  (`REPLY_LIMIT`) rather than stored and hidden.
+- A member reports a given version of a comment once. After an edit, a
+  dismissed comment can be reported again; the earlier report stays on record.
+  Deleting a comment closes its open reports, recording its author as the
+  resolver. The reported queue is ordered by the newest open report.
 - Moderators hide (reversible), restore, remove (erases the text), dismiss
   reports, and stop a member commenting. Hidden, removed and deleted text is
   never sent publicly; a removed comment with replies shows "Removed".
-- Public names are the display name, else the first name. Display names are 2
-  to 50 characters, without links or the words pastor, admin, administrator or
-  moderator.
+- Public names are the display name, else the Clerk first name, else
+  "Member". Both are checked before they are shown: invisible characters are
+  removed, and links and names that read as pastor, admin, administrator or
+  moderator are refused (also run together, as in "PastorJohn"). Chosen display
+  names are 2 to 50 characters. Look-alike letters from other alphabets and
+  digit spellings are **not** detected, and a surname that begins "Pastor…" and
+  is followed by three or more letters is refused when it comes first.
 - Pastors do not reply publicly in this version (their privileged account is
   deliberately not linked to any member account).
 - Announcements: `DRAFT → PUBLISHED → ARCHIVED`, visible from `publishAt`
   until `expiresAt`. Published ones can be corrected in place. No
   notifications are sent.
+- Comments by a suspended or banned member **stay visible**: suspension stops
+  the account, and moderators decide about each comment.
 
 ## 7. Analytics
 
@@ -107,9 +131,10 @@ Figures are **anonymous, aggregate and approximate**.
   has been visible for 40% of its reading time (at least 20 s) **and** the end
   of the text was reached.
 - The browser holds a random identifier that changes daily. The API stores only
-  a hash of (day, identifier), to count once per visitor, sermon, kind and UTC
-  day. No account, IP address, user agent or search query is recorded. The
-  in-memory rate limiter sees IP addresses, as it does for every request.
+  a hash of (day, sermon, identifier), to count once per visitor, sermon, kind
+  and UTC day; one visitor's rows cannot be joined across sermons. No account,
+  IP address, user agent or search query is recorded or logged. The in-memory
+  rate limiter sees IP addresses, as it does for every request.
 - Anyone can call the recording endpoint, so the numbers can be inflated by a
   determined person. Do not treat them as audited.
 - Plan enrollments and completions are counted from current enrollments, so
@@ -118,6 +143,27 @@ Figures are **anonymous, aggregate and approximate**.
 **Cleanup:** `pnpm engagement:cleanup` deletes deduplication rows older than
 yesterday and keeps the counters. **Nothing schedules it**: run it daily from
 your scheduler, as with `pnpm storage:cleanup`.
+
+## Logging
+
+Request records hold the method, the **path without its query string**, the
+`content-type`, `content-length` and `user-agent` headers, the status and the
+caller's address. Credential headers appear only as `[redacted]`. Records for
+the engagement route carry no address or user agent. Database errors are logged
+by type, code and stack, never by message, and request bodies are never
+attached.
+The reverse proxy or host in front of the API keeps its own logs: configure it
+to drop query strings too.
+
+## Known limits, accepted for this version
+
+- Public pages are cached, so an archived announcement or an unpublished plan
+  can stay visible until the page revalidates.
+- Deleting an account keeps the staff-written reason on any commenting
+  restriction, as a moderation record.
+- Public accounts deleted **before** this phase keep their stored names (there
+  is no backfill). They are shown as "Former member".
+- View counts can be inflated, and rate limits assume one API instance.
 
 ## 8. API
 
@@ -142,6 +188,7 @@ Staff (`/v1/admin`, privileged token):
 
 - `/plans` (and `/plans/sermon-options`), `POST /plans/:id/actions/:action`
 - `/announcements`, `POST /announcements/:id/actions/:action`
+- `GET /users/suspended-members` (`users.manage`)
 - `GET /comments`, `POST /comments/:id/actions/:action`,
   `GET|POST /comments/restrictions`, `DELETE /comments/restrictions/:userId`
 - `GET /analytics?days=7|30|90`
@@ -163,4 +210,5 @@ Counters are in memory, per process. One API instance only, as before.
 `20261212200000_phase5_permissions`, `…210000_phase5_discovery` (backfills
 reference rows for existing revisions), `…220000_phase5_reading_plans`,
 `…230000_phase5_study_notes`, `…240000_phase5_community`,
-`…250000_phase5_engagement`. All are additive. Apply with `pnpm db:deploy`.
+`…250000_phase5_engagement`, `…260000_comment_report_versions` (one report per
+comment version). All keep existing data. Apply with `pnpm db:deploy`.

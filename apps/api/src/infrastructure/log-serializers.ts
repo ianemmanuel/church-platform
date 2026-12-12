@@ -8,6 +8,8 @@
 import { pino, type SerializedError } from "pino";
 
 const HEADERS = ["content-type", "content-length", "user-agent"];
+// Recorded as present, never with their values.
+const CREDENTIALS = ["authorization", "cookie"];
 const ENGAGEMENT = /^\/v1\/content\/messages\/[^/]+\/engagement\/?$/i;
 
 interface SerializedRequest {
@@ -27,6 +29,9 @@ export function requestForLog(req: SerializedRequest) {
     const value = req.headers?.[name];
     if (value === undefined || (anonymous && name === "user-agent")) continue;
     headers[name] = value;
+  }
+  for (const name of CREDENTIALS) {
+    if (req.headers?.[name] !== undefined) headers[name] = "[redacted]";
   }
   return {
     id: req.id,

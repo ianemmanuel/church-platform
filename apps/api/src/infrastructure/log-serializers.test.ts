@@ -62,7 +62,8 @@ describe("request logging", { skip: databaseSkip }, () => {
     assert.ok(record?.req);
     assert.equal(record.req.query, undefined);
     assert.equal(record.req.params, undefined);
-    assert.equal(record.req.headers["authorization"], undefined);
+    assert.equal(record.req.headers["authorization"], "[redacted]");
+    assert.ok(!logs.includes(token));
     assert.ok(record.req.remoteAddress, "ordinary requests keep the address");
   });
 

@@ -34,7 +34,7 @@ real Clerk applications and real webhook deliveries from both.
 - Phase 5 is on `feature/phase-5-discipleship` (from `4592383`), **not pushed
   and not merged**. `git log --oneline main..HEAD` lists its commits: member
   foundations, discovery, reading plans, study notes, community, analytics,
-  web integration, a member-cache fix and docs.
+  web integration, a member-cache fix, docs, and the review remediation.
 
 ## Phase 5: discipleship and engagement
 
@@ -62,21 +62,30 @@ invalid search filters no longer show the outage page; explicit request body
 limits; a deleted member's report wording is erased; member views are scoped to
 the signed-in account.
 
+**Review remediation (2026-12-12).** An independent review of the whole diff
+found two high, three medium and ten low issues; all are fixed with regression
+tests. Request logs carry no query strings; suspended members can be listed and
+reactivated; public names are checked from both sources; drafts survive
+conflicts and comment actions. One additive migration
+(`…260000_comment_report_versions`). Accepted limits are listed in
+`docs/discipleship.md`. Component tests use `node:test` with `jsdom` and module
+mocks (`apps/*/test`).
+
 **Verification (2026-12-12), all actually run**
 
 | Check                                                                   | Result                                        |
 | ----------------------------------------------------------------------- | --------------------------------------------- |
-| `pnpm check-types`, `pnpm lint` (11 tasks each)                         | pass                                          |
+| `turbo run check-types lint test build --force` (25 tasks)              | pass                                          |
+| Tests                                                                   | api 323, content 31, admin 27, web 19, 0 fail |
 | `pnpm format:check`, `pnpm check-boundaries`, `prisma validate`         | pass                                          |
-| `pnpm test`                                                             | api 306, content 27, admin 22, web 10, 0 fail |
-| `pnpm build` (7 tasks)                                                  | pass                                          |
 | All migrations on a scratch schema of `<db>_test`: deploy, status, diff | up to date, no drift, schema dropped          |
-| Smoke: built web against a seeded throwaway API, public pages over HTTP | pages render their content                    |
+| Smoke (before the remediation): built web against a throwaway API       | public pages render their content             |
 
 **Not verified:** anything signed in with real Clerk (member screens, staff
-screens), any browser interaction (discussion, note editor, plan progress,
-mobile menu, keyboard use, narrow screens), real webhooks, and deployment. The
-Phase 5 migrations have **not** been applied to the development database.
+screens), any real-browser interaction (discussion, note editor and its
+conflict view, leave-page prompts, plan progress, mobile menu, keyboard use,
+narrow screens), real webhooks, and deployment. The Phase 5 migrations have
+**not** been applied to the development database.
 
 ## Key technical decisions
 

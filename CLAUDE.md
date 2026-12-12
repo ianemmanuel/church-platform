@@ -166,6 +166,8 @@ person may hold one account in each, and the two are never linked automatically
   `purgeMemberData`.
 - Study notes are private: ownership in every query, no staff endpoint, never
   logged, always `no-store`.
+- Request logs carry the path without its query string, never request bodies
+  or database error messages (`infrastructure/log-serializers.ts`).
 - Comments are plain text; hidden, removed and deleted text never leaves the
   API publicly, and public responses carry public ids only.
 - Analytics stays anonymous and aggregate: no account, IP, user agent, search
