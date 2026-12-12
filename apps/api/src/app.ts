@@ -24,6 +24,10 @@ import {
 } from "./authorization/administration.js";
 import { createAdministrationRouter } from "./http/routes/administration.js";
 import { createMemberRouter } from "./http/routes/member.js";
+import { createAnnouncementService } from "./community/announcements.js";
+import { createCommentService } from "./community/comments.js";
+import { createModerationService } from "./community/moderation.js";
+import { createPublicCommunityRouter } from "./http/routes/community.js";
 import { createPublicContentRouter } from "./http/routes/content.js";
 import {
   createContentService,
@@ -117,6 +121,8 @@ export function createApp({
   app.set("trust proxy", trustProxy);
   const limiters = createRateLimiters(rateLimits);
   const planReader = createPlanReader(db);
+  const comments = createCommentService(db);
+  const announcements = createAnnouncementService(db);
 
   app.use(
     pinoHttp({
@@ -212,6 +218,7 @@ export function createApp({
     limiters.contentRoutes,
     createPublicContentRouter(content),
     createPublicPlanRouter(planReader),
+    createPublicCommunityRouter(comments, announcements),
   );
   app.use(
     "/v1/public",
@@ -227,6 +234,8 @@ export function createApp({
         db,
         plans: planReader,
         notes: createNoteService(db),
+        comments,
+        commentLimit: limiters.commentWrite,
         writeLimit: limiters.memberWrite,
       }),
     ),
@@ -248,6 +257,10 @@ export function createApp({
         administration,
         content: { content, media },
         plans: createPlanManagement(db),
+        community: {
+          announcements,
+          moderation: createModerationService(db),
+        },
       }),
     ),
   );

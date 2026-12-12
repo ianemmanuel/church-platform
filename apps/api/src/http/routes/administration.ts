@@ -21,8 +21,14 @@ import { AuthorizationError } from "../../authorization/principal.js";
 import { AppError, NotFoundError } from "../errors.js";
 import { createContentAdminRouter } from "./content.js";
 import type { ContentService } from "../../content/messages.js";
+import type { AnnouncementService } from "../../community/announcements.js";
+import type { ModerationService } from "../../community/moderation.js";
 import type { MediaService } from "../../media/media-service.js";
 import type { PlanManagement } from "../../plans/management.js";
+import {
+  createAdminAnnouncementRouter,
+  createModerationRouter,
+} from "./community.js";
 import { createAdminPlanRouter } from "./plans.js";
 
 /**
@@ -38,6 +44,10 @@ export interface AdministrationRouterDeps {
   /** Content (sermons) and cover uploads; mounted under /content. */
   content: { content: ContentService; media: MediaService };
   plans: PlanManagement;
+  community: {
+    announcements: AnnouncementService;
+    moderation: ModerationService;
+  };
 }
 
 const emailBody = z.strictObject({ email: z.string().max(320) });
@@ -108,6 +118,7 @@ export function createAdministrationRouter({
   administration: admin,
   content,
   plans,
+  community,
 }: AdministrationRouterDeps): Router {
   const router = Router();
   router.use(loadPrincipal(db));
@@ -249,6 +260,11 @@ export function createAdministrationRouter({
   // ---- Content (sermons, editorial workflow, cover uploads) ---------------
   router.use("/content", createContentAdminRouter(content));
   router.use("/plans", createAdminPlanRouter(plans));
+  router.use(
+    "/announcements",
+    createAdminAnnouncementRouter(community.announcements),
+  );
+  router.use("/comments", createModerationRouter(community.moderation));
 
   return router;
 }

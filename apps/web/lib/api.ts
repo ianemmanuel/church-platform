@@ -47,6 +47,31 @@ function isApiErrorResponse(value: unknown): value is ApiErrorResponse {
   );
 }
 
+/** A public read from the browser: no token, never cached. */
+export async function apiGetPublic<T>(path: `/v1/content/${string}`) {
+  let response: Response;
+  try {
+    response = await fetch(`${apiBaseUrl()}${path}`, {
+      headers: { Accept: "application/json" },
+      cache: "no-store",
+    });
+  } catch {
+    throw new ApiRequestError(
+      0,
+      "NETWORK_ERROR",
+      "The API could not be reached.",
+    );
+  }
+  if (!response.ok) {
+    throw new ApiRequestError(
+      response.status,
+      "UNEXPECTED_RESPONSE",
+      `API responded with ${response.status}.`,
+    );
+  }
+  return (await response.json()) as T;
+}
+
 export async function apiGet<T>(
   path: `/${string}`,
   token: string | null,

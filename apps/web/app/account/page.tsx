@@ -1,6 +1,7 @@
 import { SignOutButton } from "@clerk/nextjs";
 import { auth } from "@clerk/nextjs/server";
 import { ContinueReading } from "@/components/continue-reading";
+import { DisplayName } from "@/components/display-name";
 import { secondaryButtonClass } from "@/components/member-state";
 import { RecentNotes } from "@/components/recent-notes";
 
@@ -24,6 +25,12 @@ export default async function AccountPage() {
           Recent notes
         </h2>
         <RecentNotes />
+      </section>
+      <section aria-labelledby="name" className="space-y-3">
+        <h2 id="name" className="text-lg font-semibold">
+          Your name
+        </h2>
+        <DisplayName />
       </section>
       <SignOutButton>
         <button type="button" className={secondaryButtonClass}>

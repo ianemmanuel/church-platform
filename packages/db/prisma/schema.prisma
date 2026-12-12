@@ -178,6 +178,14 @@ model User {
   createdPlans        ReadingPlan[]
   planEnrollments     ReadingPlanEnrollment[]
   studyNotes          StudyNote[]
+  comments            Comment[]               @relation("CommentAuthor")
+  moderatedComments   Comment[]               @relation("CommentModerator")
+  commentReports      CommentReport[]         @relation("CommentReporter")
+  resolvedReports     CommentReport[]         @relation("ReportResolver")
+  commentRestrictions CommentRestriction[]    @relation("RestrictedMember")
+  createdRestrictions CommentRestriction[]    @relation("RestrictionCreator")
+  liftedRestrictions  CommentRestriction[]    @relation("RestrictionLifter")
+  announcements       Announcement[]
 
   @@index([domain])
   @@map("users")
@@ -446,6 +454,7 @@ model Message {
   media            MediaUpload[]               @relation("MediaMessage")
   planDays         ReadingPlanDay[]
   studyNotes       StudyNote[]
+  comments         Comment[]
 
   @@index([status, updatedAt(sort: Desc)])
   @@index([authorId, updatedAt(sort: Desc)])
@@ -797,4 +806,112 @@ model StudyNoteReference {
   @@id([noteId, position])
   @@index([book])
   @@map("study_note_references")
+}
+
+// ---------------------------------------------------------------------------
+// Community: post-moderated sermon comments (one level of replies), reports,
+// commenting restrictions and announcements.
+// ---------------------------------------------------------------------------
+
+enum CommentStatus {
+  VISIBLE
+  /// Hidden by a moderator; can be restored.
+  HIDDEN
+  /// Removed by a moderator; the text is erased.
+  REMOVED
+  /// Deleted by its author; the text is erased.
+  DELETED
+
+  @@map("comment_status")
+}
+
+model Comment {
+  id            String          @id @default(uuid(7)) @db.Uuid
+  /// The only identifier that leaves the API.
+  publicId      String          @unique @default(uuid(4)) @map("public_id") @db.Uuid
+  messageId     String          @map("message_id") @db.Uuid
+  message       Message         @relation(fields: [messageId], references: [id], onDelete: Restrict)
+  authorId      String          @map("author_id") @db.Uuid
+  author        User            @relation("CommentAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+  parentId      String?         @map("parent_id") @db.Uuid
+  /// The composite key keeps a reply on the same sermon as its parent.
+  parent        Comment?        @relation("CommentReplies", fields: [parentId, messageId], references: [id, messageId], onDelete: Restrict, onUpdate: Restrict)
+  replies       Comment[]       @relation("CommentReplies")
+  body          String
+  status        CommentStatus   @default(VISIBLE)
+  editedAt      DateTime?       @map("edited_at") @db.Timestamptz(6)
+  moderatedById String?         @map("moderated_by_id") @db.Uuid
+  moderatedBy   User?           @relation("CommentModerator", fields: [moderatedById], references: [id], onDelete: Restrict)
+  moderatedAt   DateTime?       @map("moderated_at") @db.Timestamptz(6)
+  createdAt     DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  reports       CommentReport[]
+
+  @@unique([id, messageId])
+  @@index([messageId, parentId, createdAt])
+  @@index([parentId])
+  @@index([authorId, createdAt])
+  @@index([createdAt])
+  @@map("comments")
+}
+
+model CommentReport {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  commentId    String    @map("comment_id") @db.Uuid
+  comment      Comment   @relation(fields: [commentId], references: [id], onDelete: Restrict)
+  reporterId   String    @map("reporter_id") @db.Uuid
+  reporter     User      @relation("CommentReporter", fields: [reporterId], references: [id], onDelete: Restrict)
+  reason       String?
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  resolvedAt   DateTime? @map("resolved_at") @db.Timestamptz(6)
+  resolvedById String?   @map("resolved_by_id") @db.Uuid
+  resolvedBy   User?     @relation("ReportResolver", fields: [resolvedById], references: [id], onDelete: Restrict)
+
+  @@unique([commentId, reporterId])
+  @@index([resolvedAt])
+  @@map("comment_reports")
+}
+
+model CommentRestriction {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  user         User      @relation("RestrictedMember", fields: [userId], references: [id], onDelete: Restrict)
+  /// Set only while the restriction applies: at most one per member.
+  activeUserId String?   @unique @map("active_user_id") @db.Uuid
+  reason       String?
+  createdById  String    @map("created_by_id") @db.Uuid
+  createdBy    User      @relation("RestrictionCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  liftedById   String?   @map("lifted_by_id") @db.Uuid
+  liftedBy     User?     @relation("RestrictionLifter", fields: [liftedById], references: [id], onDelete: Restrict)
+  liftedAt     DateTime? @map("lifted_at") @db.Timestamptz(6)
+
+  @@index([userId])
+  @@map("comment_restrictions")
+}
+
+enum AnnouncementStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+
+  @@map("announcement_status")
+}
+
+model Announcement {
+  id          String             @id @default(uuid(7)) @db.Uuid
+  /// Frozen once published.
+  slug        String             @unique
+  title       String
+  body        String             @default("")
+  status      AnnouncementStatus @default(DRAFT)
+  publishAt   DateTime?          @map("publish_at") @db.Timestamptz(6)
+  expiresAt   DateTime?          @map("expires_at") @db.Timestamptz(6)
+  version     Int                @default(1)
+  createdById String             @map("created_by_id") @db.Uuid
+  createdBy   User               @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt   DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([status, publishAt(sort: Desc)])
+  @@map("announcements")
 }

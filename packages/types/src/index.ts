@@ -71,3 +71,18 @@ export type {
   StudyNoteListResponse,
   StudyNoteSummary,
 } from "./notes.js";
+export type {
+  AdminAnnouncement,
+  AdminAnnouncementListResponse,
+  AnnouncementStatusDto,
+  CommentStatusDto,
+  ModerationComment,
+  ModerationListResponse,
+  ModerationView,
+  MyCommentsResponse,
+  PublicAnnouncement,
+  PublicAnnouncementListResponse,
+  PublicComment,
+  PublicCommentListResponse,
+  RestrictionListResponse,
+} from "./community.js";

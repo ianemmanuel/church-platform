@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AddNoteLink } from "@/components/add-note-link";
+import { Discussion } from "@/components/discussion";
 import { formatDate, getSermon } from "@/lib/content";
 
 type Params = Promise<{ slug: string }>;
@@ -111,6 +112,9 @@ export default async function SermonPage({ params }: { params: Params }) {
           </footer>
         )}
       </article>
+      <div className="mt-12 border-t pt-8">
+        <Discussion slug={sermon.slug} />
+      </div>
     </main>
   );
 }

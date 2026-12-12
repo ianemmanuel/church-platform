@@ -24,6 +24,8 @@ export interface RateLimitSettings {
   contentPerMinute: number;
   /** Changes a member makes to their own data (per identity). */
   memberWritePerMinute: number;
+  /** Comments posted, edited or reported (per identity). */
+  commentWritePerMinute: number;
 }
 
 export interface RateLimiters {
@@ -36,6 +38,7 @@ export interface RateLimiters {
   adminIdentity: RequestHandler;
   contentRoutes: RequestHandler;
   memberWrite: RequestHandler;
+  commentWrite: RequestHandler;
   publicWebhook: RequestHandler;
   adminWebhook: RequestHandler;
 }
@@ -120,6 +123,13 @@ export function createRateLimiters(settings: RateLimitSettings): RateLimiters {
       keyGenerator: verifiedIdentityKey,
     }),
     contentRoutes: perIp("content", MINUTE, settings.contentPerMinute),
+    commentWrite: rateLimit({
+      ...common,
+      identifier: "comment-write",
+      windowMs: MINUTE,
+      limit: settings.commentWritePerMinute,
+      keyGenerator: verifiedIdentityKey,
+    }),
     memberWrite: rateLimit({
       ...common,
       identifier: "member-write",

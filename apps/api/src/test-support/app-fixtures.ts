@@ -13,6 +13,7 @@ export const generousRateLimits: RateLimitSettings = {
   webhookPerMinute: 100_000,
   contentPerMinute: 100_000,
   memberWritePerMinute: 100_000,
+  commentWritePerMinute: 100_000,
 };
 
 /** For apps whose test never reaches the webhook processing step. */

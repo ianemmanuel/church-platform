@@ -1,5 +1,7 @@
 import "server-only";
 import type {
+  PublicAnnouncement,
+  PublicAnnouncementListResponse,
   PublicFacetsResponse,
   PublicMessage,
   PublicMessageListResponse,
@@ -94,6 +96,23 @@ export async function listPlans(
 
 export async function getPlan(slug: string): Promise<PublicPlan | null> {
   return read<PublicPlan>(`/plans/${encodeURIComponent(slug)}`);
+}
+
+export async function listAnnouncements(
+  page: number,
+  pageSize = 10,
+): Promise<PublicAnnouncementListResponse> {
+  const result = await read<PublicAnnouncementListResponse>(
+    `/announcements?page=${page}&pageSize=${pageSize}`,
+  );
+  if (result === null) throw new ContentUnavailableError();
+  return result;
+}
+
+export async function getAnnouncement(
+  slug: string,
+): Promise<PublicAnnouncement | null> {
+  return read<PublicAnnouncement>(`/announcements/${encodeURIComponent(slug)}`);
 }
 
 const dateFormat = new Intl.DateTimeFormat("en", {

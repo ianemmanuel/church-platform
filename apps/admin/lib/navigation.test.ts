@@ -54,6 +54,12 @@ describe("discipleship navigation", () => {
       visibleSections(["plans.manage"]).map((s) => s.href),
       ["/", "/plans"],
     );
+    assert.deepEqual(
+      visibleSections(["comments.moderate", "announcements.manage"]).map(
+        (s) => s.href,
+      ),
+      ["/", "/announcements", "/comments"],
+    );
   });
 });
 

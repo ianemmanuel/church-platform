@@ -6,11 +6,14 @@
 import type { DatabaseClient } from "@repo/db";
 import type { MemberMeResponse } from "@repo/types";
 import { Router, type RequestHandler } from "express";
+import { z } from "zod";
+import type { CommentService } from "../../community/comments.js";
 import { getMember, loadMember } from "../../members/middleware.js";
 import { createProfileService } from "../../members/profile.js";
 import type { NoteService } from "../../notes/notes.js";
 import type { PlanReader } from "../../plans/reader.js";
-import { respond } from "../handlers.js";
+import { parse, respond } from "../handlers.js";
+import { registerMemberCommentRoutes } from "./community.js";
 import { registerMemberNoteRoutes } from "./notes.js";
 import { registerMemberPlanRoutes } from "./plans.js";
 
@@ -18,14 +21,21 @@ export interface MemberRouterDeps {
   db: DatabaseClient;
   plans: PlanReader;
   notes: NoteService;
+  comments: CommentService;
+  /** Stricter limit for posting, editing and reporting comments. */
+  commentLimit: RequestHandler;
   /** Identity-keyed limit applied to every request that changes something. */
   writeLimit: RequestHandler;
 }
+
+const profileBody = z.strictObject({ displayName: z.string().nullable() });
 
 export function createMemberRouter({
   db,
   plans,
   notes,
+  comments,
+  commentLimit,
   writeLimit,
 }: MemberRouterDeps): Router {
   const router = Router();
@@ -50,6 +60,16 @@ export function createMemberRouter({
 
   registerMemberPlanRoutes(router, plans);
   registerMemberNoteRoutes(router, notes);
+  registerMemberCommentRoutes(router, comments, commentLimit);
+  router.patch(
+    "/me",
+    respond((req) =>
+      profile.setDisplayName(
+        getMember(req),
+        parse(profileBody, req.body).displayName,
+      ),
+    ),
+  );
 
   return router;
 }

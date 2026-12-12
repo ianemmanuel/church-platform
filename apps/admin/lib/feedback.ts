@@ -16,6 +16,9 @@ const NOTICES: Record<string, string> = {
   "permissions-saved": "Permissions saved.",
   "status-saved": "Status saved.",
   "contributor-added": "The account is now a Contributor.",
+  "comment-updated": "Comment updated.",
+  "restriction-added": "The member can no longer comment.",
+  "restriction-lifted": "The member can comment again.",
 };
 
 const ERRORS: Record<string, string> = {
@@ -45,6 +48,7 @@ const ERRORS: Record<string, string> = {
   ACCOUNT_DEACTIVATED: "This account was deleted in Clerk.",
   ALREADY_CONTRIBUTOR: "This account is already a Contributor.",
   CONTRIBUTOR_REMOVED: "This Contributor was removed.",
+  INVALID_TRANSITION: "This was already changed. Reload the page.",
 };
 
 export function feedbackFor(params: {

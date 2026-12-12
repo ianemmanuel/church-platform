@@ -6,6 +6,8 @@ export {
 } from "./client.js";
 export { Prisma } from "./generated/prisma/client.js";
 export {
+  AnnouncementStatus,
+  CommentStatus,
   ContributorStatus,
   ExternalIdentityStatus,
   IdentityDomain,
