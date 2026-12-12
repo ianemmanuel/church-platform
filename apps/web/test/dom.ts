@@ -32,12 +32,14 @@ Object.assign(globalThis, { React, IS_REACT_ACT_ENVIRONMENT: true });
 process.env["NEXT_PUBLIC_API_URL"] = "https://api.test";
 
 const getToken = () => Promise.resolve("token");
+/** Who is signed in; a test may change it and render again. */
+export const account = { userId: "user_1" };
 mock.module("@clerk/nextjs", {
   namedExports: {
     useAuth: () => ({
       isLoaded: true,
       isSignedIn: true,
-      userId: "user_1",
+      userId: account.userId,
       getToken,
     }),
     SignInButton: ({ children }: { children: ReactNode }) => children,
@@ -194,7 +196,15 @@ export async function render(element: ReactNode) {
     container.remove();
   }
 
+  async function rerender(next: ReactNode) {
+    await act(() => {
+      root.render(next);
+      return Promise.resolve();
+    });
+  }
+
   return {
+    rerender,
     settle,
     text,
     all,
