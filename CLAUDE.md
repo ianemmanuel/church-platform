@@ -132,7 +132,9 @@ person may hold one account in each, and the two are never linked automatically
   compares them).
 - SUPER_ADMIN is granted only by `pnpm admin:grant-super-admin` (privileged
   issuer + Clerk user ID, confirmation, bootstrap once; `--additional` is
-  explicit). Never add an HTTP route, UI action or invitation path to it.
+  explicit). It is removed only by `pnpm admin:revoke-super-admin`, which never
+  removes the last operational SUPER_ADMIN. Never add an HTTP route, UI action or
+  invitation path to either.
   Invitations confer only their backend-fixed role, with no permissions.
 - Auditing is deferred: do not add audit tables, events or middleware
   until it is designed.
@@ -164,8 +166,9 @@ person may hold one account in each, and the two are never linked automatically
 - Auth design, credential map and the manual real-Clerk checklist:
   `docs/authentication.md`. Keep it accurate when auth or limits change.
 - `pnpm test` loads `apps/api/.env`. The database tests use the local Postgres
-  (`pnpm docker:up`, `pnpm db:deploy`) and skip without it. Tests touching
-  global invariants (the Pastor office, invitations) run in a throwaway schema
-  (`test-support/isolated-database.ts`) and never in the development data.
+  (`pnpm docker:up`, `pnpm db:deploy`) and skip without it. Every database test
+  runs in a throwaway schema of a dedicated `<database>_test` database
+  (`test-support/isolated-database.ts`, created on demand, migration SQL applied
+  in-process) and never touches the development database.
 - pnpm enforces a minimum release age for new versions. Do not weaken it by adding
   `minimumReleaseAgeExclude` entries; pin an older version instead.

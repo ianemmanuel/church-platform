@@ -25,6 +25,10 @@ import {
   userEvent,
   type SignedDelivery,
 } from "../test-support/webhook-fixtures.js";
+import {
+  createIsolatedDatabase,
+  type IsolatedDatabase,
+} from "../test-support/isolated-database.js";
 import { createClerkIdentitySync } from "./clerk-identity-sync.js";
 
 const databaseUrl = process.env["DATABASE_URL"];
@@ -46,6 +50,7 @@ const subject = () => {
 };
 
 let db: DatabaseClient;
+let isolated: IsolatedDatabase;
 const servers: Server[] = [];
 
 async function startApp(database: DatabaseClient): Promise<string> {
@@ -116,7 +121,8 @@ const eventRows = (sub: string) =>
 
 describe("Clerk identity synchronisation (real PostgreSQL)", { skip }, () => {
   before(async () => {
-    db = createDatabaseClient({ connectionString: databaseUrl ?? "" });
+    isolated = await createIsolatedDatabase(databaseUrl ?? "");
+    db = isolated.db;
     base = await startApp(db);
   });
 
@@ -126,19 +132,8 @@ describe("Clerk identity synchronisation (real PostgreSQL)", { skip }, () => {
         (s) => new Promise<void>((resolve) => s.close(() => resolve())),
       ),
     );
-    const ours = { issuer: { in: [PUBLIC_ISSUER, ADMIN_ISSUER] } };
-    const userIds = (
-      await db.externalIdentity.findMany({
-        where: ours,
-        select: { userId: true },
-      })
-    ).map((row) => row.userId);
-    await db.externalIdentity.deleteMany({ where: ours });
-    await db.user.deleteMany({ where: { id: { in: userIds } } });
-    await db.clerkWebhookEvent.deleteMany({
-      where: { subject: { in: subjects } },
-    });
-    await db.$disconnect();
+    // The whole throwaway schema goes; development data is never touched.
+    await isolated.drop();
   });
 
   it("public user.created creates a PUBLIC identity keyed by (issuer, subject)", async () => {

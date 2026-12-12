@@ -1,6 +1,6 @@
 /**
- * The Pastor office. Internal services only: there is NO HTTP route for any
- * of this until Phase 3B adds permission checks (SUPER_ADMIN appoints).
+ * The Pastor office. Internal building block: HTTP reaches it only through
+ * the administration service, which requires `pastor.appoint` (SUPER_ADMIN).
  *
  * Invariants (PostgreSQL-enforced, see the migration):
  *   - at most one ACTIVE appointment (UNIQUE office_slot = 'ACTIVE');

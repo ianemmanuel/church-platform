@@ -187,7 +187,7 @@ const PASTOR_FULL = [
 
 describe("Phase 3B authorization (isolated PostgreSQL, HTTP)", { skip }, () => {
   before(async () => {
-    isolated = createIsolatedDatabase(databaseUrl ?? "");
+    isolated = await createIsolatedDatabase(databaseUrl ?? "");
     db = isolated.db;
     const app = createApp({
       logger,

@@ -5,9 +5,9 @@
  *
  * The invitation only lets that person create an account in the privileged
  * Clerk application. It grants NO internal authority: nothing is written to
- * Clerk metadata and nothing is linked by email. SUPER_ADMIN is granted in
- * Phase 3B by an explicit terminal step bound to the account's
- * (issuer, subject).
+ * Clerk metadata and nothing is linked by email. SUPER_ADMIN is granted
+ * afterwards by `pnpm admin:grant-super-admin`, an explicit terminal step
+ * bound to the account's (issuer, subject).
  */
 import { isClerkAPIResponseError } from "@clerk/backend/errors";
 import {
@@ -191,7 +191,7 @@ export async function inviteRootAdministrator(
       "  3. With the admin webhook configured, an ADMIN user and identity are recorded.",
     );
     print(
-      "SUPER_ADMIN authority is granted separately (Phase 3B terminal command).",
+      "SUPER_ADMIN authority is granted separately (`pnpm admin:grant-super-admin`).",
     );
     return "invited";
   } catch (error) {

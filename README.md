@@ -288,7 +288,9 @@ pnpm admin:grant-super-admin user_…
 It confirms before granting, refuses anything but an active, synchronised
 privileged account, and runs once; `--additional` is the explicit
 operation for another SUPER_ADMIN. There is no HTTP or UI path to
-SUPER_ADMIN. Details: [`docs/authorization.md`](docs/authorization.md).
+SUPER_ADMIN. `pnpm admin:revoke-super-admin user_…` removes it, but never
+from the last operational SUPER_ADMIN. Details:
+[`docs/authorization.md`](docs/authorization.md).
 Auditing is deferred to a separate task.
 
 ## Rate limiting

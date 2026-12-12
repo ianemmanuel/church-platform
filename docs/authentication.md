@@ -29,7 +29,7 @@ applications.** That needs the checklist in section 8.
     `cat`), the session must be active (not `pending`) with a `sid`, and on
     the privileged domain there must be no impersonation (`act`).
 - **Identity** is `(issuer, subject)`. A Clerk user ID alone is never treated
-  as a global identifier. No internal user records exist yet (Phase 3).
+  as a global identifier. Each identity owns one internal user (section 6).
 - **Failures:** a bad or missing token returns `401` with
   `WWW-Authenticate: Bearer`. If Clerk's keys can't be obtained, the API
   returns `503 AUTHENTICATION_UNAVAILABLE`. In neither case is anything
@@ -44,8 +44,9 @@ applications.** That needs the checklist in section 8.
   - Keyless mode is disabled.
 - **Authenticated ≠ authorized.** Any account in the privileged Clerk
   application can sign in to admin and call `/v1/admin/identity`, which
-  returns only identity facts. Nothing else is granted until Phase 3 adds
-  roles and permissions.
+  returns only identity facts. Everything else under `/v1/admin` needs
+  permissions that the API computes from the database per request
+  (`docs/authorization.md`).
 
 ### Signing keys (JWKS) and unknown-`kid` protection
 
@@ -247,7 +248,9 @@ What it does:
      `0`. Nothing is sent, so running the command twice is safe.
    - **Any other user or pending invitation exists:** refuses and exits `1`.
      The command only bootstraps the **first** administrator; later
-     administrators are invited by an authorized administrator (Phase 3).
+     Pastors and Contributors are invited by authorized administrators, and
+     further SUPER_ADMINs only come from `pnpm admin:grant-super-admin
+--additional`.
 3. Asks you to type `yes`. Anything else cancels, and nothing is sent.
 4. Creates one Clerk invitation (`invitations.createInvitation`) that:
    - sends Clerk's standard email;
@@ -296,7 +299,9 @@ the account, grant SUPER_ADMIN with `pnpm admin:grant-super-admin`.
 - **SUPER_ADMIN:** `pnpm admin:grant-super-admin <user_…>` grants it to an
   existing, synchronised privileged account, selected by the privileged
   issuer and its Clerk user ID. It is never granted from the UI, an HTTP
-  route, an invitation, an email or Clerk metadata. Usage:
+  route, an invitation, an email or Clerk metadata. It is removed only by
+  `pnpm admin:revoke-super-admin <user_…>`, which never removes the last
+  operational SUPER_ADMIN. Usage:
   [`docs/authorization.md` §6](authorization.md#6-workflows).
 - **Pastor and Contributor invitations:**
   - a SUPER_ADMIN (`pastor.appoint`) invites or appoints the Pastor;

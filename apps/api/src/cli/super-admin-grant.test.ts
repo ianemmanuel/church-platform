@@ -48,8 +48,8 @@ describe(
   "SUPER_ADMIN bootstrap command (isolated PostgreSQL)",
   { skip },
   () => {
-    before(() => {
-      isolated = createIsolatedDatabase(databaseUrl ?? "");
+    before(async () => {
+      isolated = await createIsolatedDatabase(databaseUrl ?? "");
       db = isolated.db;
     });
     after(() => isolated.drop());

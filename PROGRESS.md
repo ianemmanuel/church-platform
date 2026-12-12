@@ -13,14 +13,15 @@ vision.
 
 ## Phase status
 
-| Phase                                       | Status                                      |
-| ------------------------------------------- | ------------------------------------------- |
-| 1. Monorepo and infrastructure foundation   | COMPLETE                                    |
-| 2. Dual Clerk auth, rate limits, webhooks   | IMPLEMENTED: AWAITING REAL-CLERK CHECKS     |
-| 3A. Identity, Pastor office, invitations    | COMPLETE (automated); real-Clerk I1–I4 open |
-| 3B. Roles, permissions, SUPER_ADMIN, routes | COMPLETE (automated); real-Clerk A1–A4 open |
-| 4. Product foundation and sermon module     | NOT STARTED                                 |
-| 5+. Community modules, contributor workflow | NOT STARTED                                 |
+| Phase                                       | Status                                    |
+| ------------------------------------------- | ----------------------------------------- |
+| 1. Monorepo and infrastructure foundation   | COMPLETE                                  |
+| 2. Dual Clerk auth, rate limits, webhooks   | IMPLEMENTED: AWAITING REAL-CLERK CHECKS   |
+| 3A. Identity, Pastor office, invitations    | COMPLETE (owner reports Clerk flow works) |
+| 3B. Roles, permissions, SUPER_ADMIN, routes | COMPLETE (owner reports Clerk flow works) |
+| 3C. Phase 3 finalization                    | COMPLETE: see "Phase 3 finalization"      |
+| 4. Product foundation and sermon module     | NOT STARTED                               |
+| 5+. Community modules, contributor workflow | NOT STARTED                               |
 
 Phase 2 is not complete until every item of the manual checklist
 (`docs/authentication.md` §8, including webhook checks W1–W10) passes with the
@@ -28,23 +29,29 @@ real Clerk applications and real webhook deliveries from both.
 
 ## Git
 
-- Branch `feature/dual-clerk-authentication`. Nothing has been pushed, and there is
-  no remote configured locally. The intended remote is
+- Branch `feature/dual-clerk-authentication`. Check `git status -sb` for the
+  current remote and tracking state; the intended remote is
   `github.com/ianemmanuel/church-platform`.
-- `35ae337` chore: establish monorepo infrastructure foundation
-- `2e6ad17` docs: add project guidance and development tracking
-- `ed5223a` feat(auth): integrate dual Clerk authentication
-- `fdb4d32` feat(security): harden authentication and add API rate limiting
-- `c763872` docs: record hardening commit in PROGRESS
-- `d443cea` feat(webhooks): sync Clerk identities via webhooks and simplify rate
-  limiting
-- `6837f89` feat(admin): add CLI to invite the first root administrator
-- `f988022` feat(identity): add internal users, Pastor office and backend-owned
-  invitations
-- `f603510` feat(authz): add roles, permission pools, authorization and
-  SUPER_ADMIN bootstrap
+- Commits, oldest first:
+  - `35ae337` chore: establish monorepo infrastructure foundation
+  - `2e6ad17` docs: add project guidance and development tracking
+  - `ed5223a` feat(auth): integrate dual Clerk authentication
+  - `fdb4d32` feat(security): harden authentication and add API rate limiting
+  - `c763872` docs: record hardening commit in PROGRESS
+  - `d443cea` feat(webhooks): sync Clerk identities via webhooks and simplify
+    rate limiting
+  - `18e9098` docs: record Phase 2 finalization commit in PROGRESS
+  - `6837f89` feat(admin): add CLI to invite the first root administrator
+  - `5f7feea` docs: record root-admin CLI commit in PROGRESS
+  - `f988022` feat(identity): add internal users, Pastor office and
+    backend-owned invitations (Phase 3A)
+  - `0591a6a` docs: record Phase 3A commit in PROGRESS
+  - `f603510` feat(authz): add roles, permission pools, authorization and
+    SUPER_ADMIN bootstrap (Phase 3B)
+  - `a257842` docs: record Phase 3B commit in PROGRESS
+  - the Phase 3 finalization commit (`git log --oneline -3`)
 - `apps/admin/.env.example` has two blank lines added by the owner. That change is
-  uncommitted and deliberately left alone; no keys are in it.
+  deliberately left uncommitted; no keys are in it.
 
 ## Key technical decisions
 
@@ -125,10 +132,10 @@ release-age gate)
 - It works only while the privileged application has 0 users and 0 pending
   invitations. Running it again for the same address reports "already invited" or
   "already registered" and sends nothing.
-- It grants no authority. `PLATFORM_OWNER` is to be granted in Phase 3 by an
-  explicit server-side step bound to (issuer, subject), never by email or
-  metadata. Pastor invitations depend on Phase 3; the sequence is in
-  `docs/authentication.md` §4.
+- It grants no authority. (Historical note: written before Phase 3, when the
+  role was still called `PLATFORM_OWNER`. It is `SUPER_ADMIN` now, granted by
+  `pnpm admin:grant-super-admin`, bound to (issuer, subject), never by email or
+  metadata. The sequence is in `docs/authentication.md` §4.)
 
 **Client IP**
 
@@ -165,7 +172,8 @@ release-age gate)
 - `/accept-invitation` in apps/admin uses Clerk's `<SignUp/>`/`<SignIn/>`
   ticket handling. `ADMIN_APP_ORIGIN` (required in production) sets the
   redirect, and the root CLI now uses it.
-- No HTTP routes or UI actions for invitations or appointments (Phase 3B).
+- Phase 3A itself had no HTTP routes or UI actions for invitations or
+  appointments; Phase 3B added them behind permissions (`/v1/admin/...`).
   `pnpm admin:reconcile-invitations` settles uncertain states.
 - Tests touching the global Pastor office run in a throwaway schema with all
   migrations applied.
@@ -196,11 +204,75 @@ release-age gate)
   `requirePermission`, and the service asserting again. Strict bodies; lint
   bans HTTP imports of the raw modules. Rules: no self-changes, no grants
   outside pools, no delegation of unheld permissions.
-- **SUPER_ADMIN CLI:** `pnpm admin:grant-super-admin <user_…> [--additional]`,
-  run under advisory locks with re-checks in the transaction.
+- **SUPER_ADMIN CLIs:** `pnpm admin:grant-super-admin <user_…> [--additional]`
+  and `pnpm admin:revoke-super-admin <user_…>` (added in finalization), both
+  run under advisory locks with re-checks in the transaction. Revocation never
+  removes the last operational SUPER_ADMIN.
 - **Admin UI:** Overview, Pastor, Contributors and Accounts pages; Server
   Actions forward to the API, and results are fixed codes in the URL.
 - **Auditing:** deliberately not implemented.
+
+## Phase 3 finalization
+
+**Defects found and fixed**
+
+- **Test flake.** The first full API run failed 12 tests with
+  `Command failed: npx prisma migrate deploy`; the harness discarded Prisma's
+  output. The cause was **not reproduced** (8 concurrent deploys into separate
+  schemas passed, and so did every later run), so no cause is claimed. Every
+  candidate race was removed instead: `test-support/isolated-database.ts` now
+  applies the real migration SQL files in-process (no `npx` process per suite,
+  no Prisma CLI lock, which is database-wide with a 10 s timeout), serialises
+  database creation with an advisory lock, and any failure throws with the
+  real error.
+- **Tests used the development database.** Database tests ran in throwaway
+  schemas of the development database, and the identity-sync suite wrote to
+  its `public` schema with scoped deletes. Every database suite now uses a
+  dedicated `<database>_test` database (created on demand) and one throwaway
+  schema per suite, including the identity-sync suite. Tests never touch the
+  development database.
+- **No SUPER_ADMIN revocation.** Added `pnpm admin:revoke-super-admin` (rules
+  in `docs/authorization.md`). The existing model supports it safely: a grant
+  row is deleted only while another ACTIVE, non-banned, non-deleted
+  SUPER_ADMIN remains, so a grant always exists, bootstrap stays closed and
+  `--additional` stays the recovery path. 9 tests on real PostgreSQL, including
+  concurrent revocations and a change during confirmation.
+- **Stale documentation and comments** (`PLATFORM_OWNER`, "no HTTP routes", "no
+  user records yet", "Phase 3" in the future tense) corrected in code
+  comments, README, CLAUDE.md, `docs/` and this file.
+
+**Reviewed and found correct (no change):** grant CLI (issuer from config,
+Clerk ID only, ADMIN domain, status checks, confirmation, idempotent,
+concurrency-safe, one bootstrap slot in PostgreSQL); effective authority
+(pure, per request, no cache, inactive accounts none, SUPER_ADMIN gets every
+registered permission with no stored list); route and service permission
+checks, strict bodies, no self-changes, pool and held-permission rules; admin
+Server Actions forward only the caller's own token and fixed fields (no
+bypass); invitation correlation, reconciliation and Pastor office tests. The
+12-permission catalogue stays: `content.approve` is `content.review`, and
+`platform.manage` is not registered (no feature needs it).
+`POST /v1/admin/invitations` returning 404 is correct: there is no generic
+invitation endpoint, only purpose-specific routes behind their own
+permissions; the test now says so.
+
+**Real Clerk.** The owner reports the Clerk integration, invitation flow and
+the SUPER_ADMIN grant work. This session did **not** re-run any real-Clerk
+flow (no dashboard or email access), so the manual checklist in
+`docs/authentication.md` §8 (I1–I4, A1–A4, W1–W10) is still the record to
+tick off by hand. Automated coverage uses locally signed tokens and webhooks
+and a fake Clerk API.
+
+**Verification (2026-12-12), all actually run**
+
+| Check                                                                                                    | Result                                                                                                                                                            |
+| -------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `turbo run lint check-types build test --force` (all apps and packages, production builds included)      | 20/20 tasks pass                                                                                                                                                  |
+| API tests: 184 tests, 5 full runs after the harness fix; then 193 tests (with revocation), 4 full runs   | 100% pass, 0 skipped, every run                                                                                                                                   |
+| Admin tests                                                                                              | 8/8 pass (`web` has no test script)                                                                                                                               |
+| `pnpm check-boundaries`, `pnpm format:check`, `prisma validate`                                          | pass                                                                                                                                                              |
+| `prisma migrate deploy` + `migrate status`, scratch schema of the dedicated test database (7 migrations) | applied; "Database schema is up to date"                                                                                                                          |
+| `admin:revoke-super-admin` with an unknown ID against the development database                           | refused, exit 2, nothing written                                                                                                                                  |
+| Development data afterwards                                                                              | 3 users, 3 identities, **1 SUPER_ADMIN grant (intentional, untouched)**, 0 appointments, memberships and invitations; no leftover test schemas in either database |
 
 ## Security review (Phase 2 hardening): findings and fixes
 
@@ -226,6 +298,10 @@ Reviewed and found sound:
 - the secret key is absent from `.next` output, checked with a canary build
 
 ## Verification (Phases 3A and 3B, 2026-12-11)
+
+Historical record of the original implementation session. Current state
+(including the one SUPER_ADMIN grant now in the development database) is in
+"Phase 3 finalization" above.
 
 | Check                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | Result                           |
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
@@ -277,49 +353,54 @@ delivery from Clerk has been received yet.
   row yet; authorization reports `NOT_SYNCED` and grants nothing.
 - **No audit trail** (deferred by decision): role and permission changes are
   only in application logs and current rows.
-- **SUPER_ADMIN revocation** has no command yet (terminal operation to add when
-  needed). **Suspending the Pastor** removes their authority but keeps the
-  appointment; end it explicitly.
+- **SUPER_ADMIN revocation** is `pnpm admin:revoke-super-admin`, never from
+  HTTP or the UI, and it keeps no history (auditing is deferred).
+  **Suspending the Pastor** removes their authority but keeps the appointment;
+  end it explicitly.
 - **`content.*` permissions** have no consumers until the content module;
   `content.edit_assigned` needs the per-item grant then.
 - **Admin UI** has no client-side confirmation dialogs beyond required
-  checkboxes; it was type-checked, linted and built, not clicked through.
-- **Clerk ticket handling by the prebuilt components** is documented by Clerk
-  but has not been exercised against the real instance (checklist I2).
+  checkboxes. It is type-checked, linted and built; the owner reports using it
+  with real Clerk, but no automated browser test exists.
 - **Reconciliation is manual** (CLI); schedule it once invitations are in use.
 - **Former Pastor names are kept** after Clerk deletion, for attribution.
   Revisit if a data-erasure policy is adopted.
 - **No step-up checks yet:** `fva` is recorded but not enforced.
 - **No CI.** The machine runs Node 22.15; consider Node 24 LTS.
   `ConnectivityProbe` is still scaffold-only.
+- **Test database:** tests create `<database>_test` on the same PostgreSQL
+  server on demand; the role needs CREATEDB (the local one has it).
 - **`@clerk/eslint-plugin` 0.2.0** is experimental and pinned.
 
-## Remaining Phase 2 blockers
+## Remaining manual checks
 
-1. Done by the owner (reported, not verified here): credentials are filled in, and
-   the root administrator was invited and has registered.
-2. Confirm both webhook endpoints (ngrok) receive real deliveries with their own
-   secrets (`docs/authentication.md` §5).
-3. Run the manual checklist (`docs/authentication.md` §8: #1–#12, W1–W10, and
-   I1–I4 for Phase 3A) and record the results here.
+1. Tick off the real-Clerk checklist in `docs/authentication.md` §8 by hand
+   (#1–#12, W1–W10, I1–I4, A1–A4) and record the results here. The owner
+   reports the flows work; nothing here was re-run by Claude.
+2. Phase 2 stays "implemented" until that checklist is recorded.
 
 ## Next actions
 
-- Do the blockers above, then mark Phase 2 complete. The owner reports that the
-  first administrator accepted their invitation and registered; record the
-  checklist results here.
-- Grant SUPER_ADMIN to the existing administrator:
-  `pnpm admin:grant-super-admin <their privileged user_…>` (checklist A1), then run
-  I1–I4 and A2–A4 in the browser and record the results.
+- Push the branch and open a pull request (needs separate authorization).
 - Design auditing (separate task), then Phase 4 (content module, which consumes
   the `content.*` permissions).
 
 ## Session handoff
 
-- **Latest implementation commit:** `f603510` (Phase 3B).
-- **Local state:** the owner's real Clerk values are in the local env files; never
-  print, populate or overwrite them. `ADMIN_APP_ORIGIN` is unset locally, so it
-  defaults to `http://localhost:3001`. No SUPER_ADMIN has been granted yet; the
-  owner runs the command.
-- **Dev requirements:** `pnpm docker:up` and `pnpm db:deploy` (7 migrations)
-  before `pnpm dev`.
+- **State:** Phases 1–3 are implemented, committed and verified as above. The
+  Phase 3 finalization commit is the latest implementation commit.
+- **Roles:** SUPER_ADMIN (`super_admin_grants`, terminal only), PASTOR (the
+  ACTIVE `pastor_appointments` row) and CONTRIBUTOR (`contributor_memberships`),
+  each with individually assigned permissions from the 12-key catalogue in
+  `apps/api/src/authorization/permissions.ts`. Details: `docs/authorization.md`.
+- **Development database:** it holds one intentional SUPER_ADMIN grant (the
+  existing administrator). Do not revoke, recreate or reset it. Never run tests
+  or migrations destructively against it.
+- **Local state:** the owner's real Clerk values are in the local env files;
+  never print, populate or overwrite them. `ADMIN_APP_ORIGIN` is unset locally
+  and defaults to `http://localhost:3001`.
+- **Dev requirements:** PostgreSQL on `localhost:5432` (`pnpm docker:up`) and
+  `pnpm db:deploy` (7 migrations) before `pnpm dev`. `pnpm test` needs the same
+  server and creates its own `<database>_test` database.
+- **CLIs:** `pnpm admin:invite-root`, `admin:grant-super-admin [--additional]`,
+  `admin:revoke-super-admin`, `admin:reconcile-invitations`.

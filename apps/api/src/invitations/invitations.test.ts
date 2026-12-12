@@ -216,7 +216,7 @@ describe(
   { skip },
   () => {
     before(async () => {
-      isolated = createIsolatedDatabase(databaseUrl ?? "");
+      isolated = await createIsolatedDatabase(databaseUrl ?? "");
       db = isolated.db;
       await startApp();
     });
@@ -844,6 +844,9 @@ describe(
           ["GET", "/v1/admin/contributors", 403],
           ["POST", "/v1/admin/contributors/invitations", 403],
           ["POST", `/v1/admin/invitations/${randomUUID()}/revoke`, 403],
+          // Deliberate negative: there is NO generic invitation endpoint that
+          // takes a purpose. Invitations exist only as purpose-specific routes
+          // above, each behind its own permission, so this stays a 404.
           ["POST", "/v1/admin/invitations", 404],
         ];
         for (const [method, path, expected] of routes) {

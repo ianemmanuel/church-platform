@@ -76,8 +76,8 @@ describe(
   "Pastor appointments (real PostgreSQL, isolated schema)",
   { skip },
   () => {
-    before(() => {
-      isolated = createIsolatedDatabase(databaseUrl ?? "");
+    before(async () => {
+      isolated = await createIsolatedDatabase(databaseUrl ?? "");
       db = isolated.db;
     });
     after(async () => {

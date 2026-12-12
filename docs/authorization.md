@@ -222,6 +222,32 @@ pnpm admin:grant-super-admin user_2xyz… --additional   # a further one, delibe
 **Exit codes:** `0` granted or already granted, `2` refused or not
 confirmed, `1` configuration error.
 
+### SUPER_ADMIN revocation
+
+```bash
+pnpm admin:revoke-super-admin user_2abc…
+```
+
+Terminal only, keyed by the privileged issuer plus the Clerk user ID, with
+the same confirmation (retype the ID) and the same advisory locks as the
+grant. The `super_admin_grants` row is deleted, so authority ends on the
+account's next request.
+
+- **The last operational SUPER_ADMIN cannot be revoked.** At least one
+  other grant must belong to an account that is ACTIVE, privileged, not
+  banned and not deleted; the check is repeated inside the transaction, so
+  two concurrent revocations cannot remove both.
+- **Idempotent:** an account without the role is reported, nothing changes
+  and nothing is asked.
+- **Bootstrap stays closed.** Because a grant always remains, bootstrap is
+  still refused (`SUPER_ADMIN_EXISTS`) even if the bootstrap row itself was
+  the one revoked; `--additional` remains the way to add administrators,
+  including recovery when every holder is banned or deleted.
+- **No history is kept** (auditing is deferred). A banned or deleted Clerk
+  account already has no authority without any revocation.
+
+Exit codes: `0` revoked or not a SUPER_ADMIN, `2` refused, `1` error.
+
 ### Pastor appointment (SUPER_ADMIN, `pastor.appoint`)
 
 - **Invite**, from the admin app's Pastor page or

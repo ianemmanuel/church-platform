@@ -1,7 +1,8 @@
 /**
  * Backend-owned Pastor and Contributor invitations into the PRIVILEGED Clerk
- * application. Internal services only: NO HTTP route exposes them until
- * Phase 3B adds permission checks.
+ * application. Internal building block: HTTP reaches it only through the
+ * permission-checked administration service (authorization/administration.ts),
+ * which fixes the purpose per route (pastor.appoint / contributors.invite).
  *
  * Lifecycle (invitations.status):
  *   SENDING ──Clerk created──▶ PENDING ──accepted + verified──▶ ACCEPTED
