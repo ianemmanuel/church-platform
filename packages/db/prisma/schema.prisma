@@ -175,6 +175,8 @@ model User {
   authoredRevisions   MessageRevision[]       @relation("RevisionAuthor")
   approvedRevisions   MessageRevision[]       @relation("RevisionApprover")
   publishedRevisions  MessageRevision[]       @relation("RevisionPublisher")
+  createdPlans        ReadingPlan[]
+  planEnrollments     ReadingPlanEnrollment[]
 
   @@index([domain])
   @@map("users")
@@ -441,6 +443,7 @@ model Message {
   revisions        MessageRevision[]           @relation("MessageRevisions")
   reviews          MessageReview[]
   media            MediaUpload[]               @relation("MediaMessage")
+  planDays         ReadingPlanDay[]
 
   @@index([status, updatedAt(sort: Desc)])
   @@index([authorId, updatedAt(sort: Desc)])
@@ -646,4 +649,107 @@ model MediaUpload {
   @@index([status, nextCleanupAt])
   @@index([uploaderId, status])
   @@map("media_uploads")
+}
+
+// ---------------------------------------------------------------------------
+// Bible reading plans: numbered days of Scripture references, and each
+// member's enrollment and completed days.
+// ---------------------------------------------------------------------------
+
+enum ReadingPlanStatus {
+  DRAFT
+  PUBLISHED
+  /// Hidden from discovery; enrolled members keep access.
+  UNPUBLISHED
+  /// No new enrollments; enrolled members keep access.
+  ARCHIVED
+
+  @@map("reading_plan_status")
+}
+
+model ReadingPlan {
+  id               String                  @id @default(uuid(7)) @db.Uuid
+  /// Frozen from the first publication.
+  slug             String                  @unique
+  title            String
+  description      String                  @default("")
+  status           ReadingPlanStatus       @default(DRAFT)
+  version          Int                     @default(1)
+  createdById      String                  @map("created_by_id") @db.Uuid
+  createdBy        User                    @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  /// Once set, days can never be added, removed or renumbered (trigger).
+  firstPublishedAt DateTime?               @map("first_published_at") @db.Timestamptz(6)
+  createdAt        DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
+  days             ReadingPlanDay[]
+  enrollments      ReadingPlanEnrollment[]
+
+  @@index([status, firstPublishedAt(sort: Desc)])
+  @@map("reading_plans")
+}
+
+model ReadingPlanDay {
+  id          String                     @id @default(uuid(7)) @db.Uuid
+  planId      String                     @map("plan_id") @db.Uuid
+  plan        ReadingPlan                @relation(fields: [planId], references: [id], onDelete: Restrict)
+  number      Int
+  title       String?
+  reflection  String?
+  messageId   String?                    @map("message_id") @db.Uuid
+  message     Message?                   @relation(fields: [messageId], references: [id], onDelete: Restrict)
+  references  ReadingPlanDayReference[]
+  completions ReadingPlanDayCompletion[]
+
+  @@unique([planId, number])
+  /// Target of composite keys that keep a day inside its own plan.
+  @@unique([id, planId])
+  @@index([messageId])
+  @@map("reading_plan_days")
+}
+
+model ReadingPlanDayReference {
+  id         String         @id @default(uuid(7)) @db.Uuid
+  dayId      String         @map("day_id") @db.Uuid
+  day        ReadingPlanDay @relation(fields: [dayId], references: [id], onDelete: Cascade)
+  position   Int
+  book       String
+  chapter    Int
+  verseStart Int?           @map("verse_start")
+  verseEnd   Int?           @map("verse_end")
+
+  @@unique([dayId, position])
+  @@map("reading_plan_day_references")
+}
+
+model ReadingPlanEnrollment {
+  id          String                     @id @default(uuid(7)) @db.Uuid
+  planId      String                     @map("plan_id") @db.Uuid
+  plan        ReadingPlan                @relation(fields: [planId], references: [id], onDelete: Restrict)
+  userId      String                     @map("user_id") @db.Uuid
+  user        User                       @relation(fields: [userId], references: [id], onDelete: Restrict)
+  startedAt   DateTime                   @default(now()) @map("started_at") @db.Timestamptz(6)
+  completedAt DateTime?                  @map("completed_at") @db.Timestamptz(6)
+  completions ReadingPlanDayCompletion[]
+
+  @@unique([planId, userId])
+  @@unique([id, planId])
+  @@index([userId])
+  @@index([startedAt])
+  @@index([completedAt])
+  @@map("reading_plan_enrollments")
+}
+
+/// Both composite keys carry `planId`, so a completion can only join an
+/// enrollment to a day of the SAME plan.
+model ReadingPlanDayCompletion {
+  enrollmentId String                @map("enrollment_id") @db.Uuid
+  dayId        String                @map("day_id") @db.Uuid
+  planId       String                @map("plan_id") @db.Uuid
+  enrollment   ReadingPlanEnrollment @relation(fields: [enrollmentId, planId], references: [id, planId], onDelete: Cascade)
+  day          ReadingPlanDay        @relation(fields: [dayId, planId], references: [id, planId], onDelete: Restrict)
+  completedAt  DateTime              @default(now()) @map("completed_at") @db.Timestamptz(6)
+
+  @@id([enrollmentId, dayId])
+  @@index([dayId])
+  @@map("reading_plan_day_completions")
 }

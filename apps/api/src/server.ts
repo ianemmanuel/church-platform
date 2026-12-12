@@ -178,6 +178,7 @@ async function main(): Promise<void> {
       adminIdentityPerMinute: env.RATE_LIMIT_ADMIN_IDENTITY_PER_MINUTE,
       webhookPerMinute: env.RATE_LIMIT_WEBHOOK_PER_MINUTE,
       contentPerMinute: env.RATE_LIMIT_CONTENT_PER_MINUTE,
+      memberWritePerMinute: env.RATE_LIMIT_MEMBER_WRITE_PER_MINUTE,
     },
   });
   const server = app.listen(env.PORT, env.HOST, () => {

@@ -32,6 +32,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
               <Link href="/sermons" className="font-medium hover:underline">
                 Sermons
               </Link>
+              <Link href="/plans" className="font-medium hover:underline">
+                Plans
+              </Link>
               <Suspense>
                 <Show when="signed-out">
                   <SignInButton>

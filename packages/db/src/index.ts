@@ -19,6 +19,7 @@ export {
   PastorAppointmentEndReason,
   PastorAppointmentStatus,
   PastorOfficeSlot,
+  ReadingPlanStatus,
   StorageProvider,
   UserStatus,
   WebhookEventOutcome,

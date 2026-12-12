@@ -29,6 +29,9 @@ import {
   createContentService,
   type ContentService,
 } from "./content/messages.js";
+import { createPublicPlanRouter } from "./http/routes/plans.js";
+import { createPlanManagement } from "./plans/management.js";
+import { createPlanReader } from "./plans/reader.js";
 import {
   createMediaService,
   type MediaService,
@@ -112,6 +115,7 @@ export function createApp({
   app.disable("x-powered-by");
   app.set("trust proxy", trustProxy);
   const limiters = createRateLimiters(rateLimits);
+  const planReader = createPlanReader(db);
 
   app.use(
     pinoHttp({
@@ -206,6 +210,7 @@ export function createApp({
     "/v1/content",
     limiters.contentRoutes,
     createPublicContentRouter(content),
+    createPublicPlanRouter(planReader),
   );
   app.use(
     "/v1/public",
@@ -217,7 +222,11 @@ export function createApp({
         beforeAuthentication: [limiters.publicAuthFailures],
         afterAuthentication: [limiters.publicIdentity],
       },
-      createMemberRouter({ db }),
+      createMemberRouter({
+        db,
+        plans: planReader,
+        writeLimit: limiters.memberWrite,
+      }),
     ),
   );
   app.use(
@@ -236,6 +245,7 @@ export function createApp({
         db,
         administration,
         content: { content, media },
+        plans: createPlanManagement(db),
       }),
     ),
   );

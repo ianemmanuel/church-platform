@@ -160,6 +160,8 @@ const envSchema = z
     // Unauthenticated public reading routes (/v1/content), per IP. The web
     // app's server shares one IP, so this is generous.
     RATE_LIMIT_CONTENT_PER_MINUTE: limit(600),
+    // A member's own changes (plan progress, notes), per verified identity.
+    RATE_LIMIT_MEMBER_WRITE_PER_MINUTE: limit(30),
 
     // Supabase Storage for sermon cover images. SERVER-ONLY: the service-role
     // key bypasses all row-level security and must never reach a browser, a

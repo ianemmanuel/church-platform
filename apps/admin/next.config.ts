@@ -4,6 +4,8 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   // Workspace UI package ships TypeScript/CSS source; Next.js compiles it.
   transpilePackages: ["@repo/ui"],
+  // A year-long reading plan is saved in one Server Action (default: 1 MB).
+  experimental: { serverActions: { bodySizeLimit: "2mb" } },
   // Invitation links carry a Clerk ticket in the query string: keep it out
   // of the dev server's request log (production does not log requests).
   logging: { incomingRequests: { ignore: [/\/accept-invitation/] } },

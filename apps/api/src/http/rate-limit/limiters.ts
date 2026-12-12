@@ -22,6 +22,8 @@ export interface RateLimitSettings {
   webhookPerMinute: number;
   /** Unauthenticated public reading routes (per IP). */
   contentPerMinute: number;
+  /** Changes a member makes to their own data (per identity). */
+  memberWritePerMinute: number;
 }
 
 export interface RateLimiters {
@@ -33,6 +35,7 @@ export interface RateLimiters {
   publicIdentity: RequestHandler;
   adminIdentity: RequestHandler;
   contentRoutes: RequestHandler;
+  memberWrite: RequestHandler;
   publicWebhook: RequestHandler;
   adminWebhook: RequestHandler;
 }
@@ -117,6 +120,13 @@ export function createRateLimiters(settings: RateLimitSettings): RateLimiters {
       keyGenerator: verifiedIdentityKey,
     }),
     contentRoutes: perIp("content", MINUTE, settings.contentPerMinute),
+    memberWrite: rateLimit({
+      ...common,
+      identifier: "member-write",
+      windowMs: MINUTE,
+      limit: settings.memberWritePerMinute,
+      keyGenerator: verifiedIdentityKey,
+    }),
     publicWebhook: perIp("public-webhook", MINUTE, settings.webhookPerMinute),
     adminWebhook: perIp("admin-webhook", MINUTE, settings.webhookPerMinute),
   };

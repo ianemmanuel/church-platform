@@ -27,4 +27,22 @@ export default [
       ],
     },
   },
+  // Phase 5 routes never touch the database: services own every query.
+  {
+    files: ["src/http/routes/{member,plans,notes,community,engagement}.ts"],
+    rules: {
+      "@typescript-eslint/no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "@repo/db",
+              allowTypeImports: true,
+              message: "Routes call services; services own database access.",
+            },
+          ],
+        },
+      ],
+    },
+  },
 ];

@@ -3,10 +3,12 @@ import type {
   PublicFacetsResponse,
   PublicMessage,
   PublicMessageListResponse,
+  PublicPlan,
+  PublicPlanListResponse,
 } from "@repo/types";
 
 /**
- * Reads PUBLISHED sermons from the Express API (`/v1/content`). These routes
+ * Reads PUBLISHED content from the Express API (`/v1/content`). These routes
  * need no account: this app never holds a privileged credential, and a draft
  * or unpublished message simply does not exist as far as this client can see.
  *
@@ -77,6 +79,21 @@ export async function getFacets(): Promise<PublicFacetsResponse> {
   const result = await read<PublicFacetsResponse>("/facets");
   if (result === null) throw new ContentUnavailableError();
   return result;
+}
+
+export async function listPlans(
+  page: number,
+  pageSize = 12,
+): Promise<PublicPlanListResponse> {
+  const result = await read<PublicPlanListResponse>(
+    `/plans?page=${page}&pageSize=${pageSize}`,
+  );
+  if (result === null) throw new ContentUnavailableError();
+  return result;
+}
+
+export async function getPlan(slug: string): Promise<PublicPlan | null> {
+  return read<PublicPlan>(`/plans/${encodeURIComponent(slug)}`);
 }
 
 const dateFormat = new Intl.DateTimeFormat("en", {

@@ -6,7 +6,7 @@ import type { PermissionKey } from "@repo/types";
  * authorized again by the API, so a hidden link is never the protection.
  */
 export interface AdminSection {
-  href: "/" | "/content" | "/pastor" | "/contributors" | "/users";
+  href: "/" | "/content" | "/plans" | "/pastor" | "/contributors" | "/users";
   label: string;
 }
 
@@ -25,6 +25,7 @@ const SECTIONS: readonly (AdminSection & {
       "content.publish",
     ],
   },
+  { href: "/plans", label: "Reading plans", requires: ["plans.manage"] },
   { href: "/pastor", label: "Pastor", requires: ["pastor.appoint"] },
   {
     href: "/contributors",

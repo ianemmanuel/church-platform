@@ -13,6 +13,8 @@ export async function purgeMemberData(
   userId: string,
 ): Promise<void> {
   await lock(tx, LockKeys.member(userId));
+  // Completed days go with their enrollment (cascade).
+  await tx.readingPlanEnrollment.deleteMany({ where: { userId } });
   await tx.user.update({
     where: { id: userId },
     data: { firstName: null, lastName: null, displayName: null },

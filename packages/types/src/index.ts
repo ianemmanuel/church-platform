@@ -47,3 +47,20 @@ export type {
   UploadStatusResponse,
 } from "./content.js";
 export type { MemberMeResponse } from "./member.js";
+export type {
+  AdminPlanDay,
+  AdminPlanDetail,
+  AdminPlanListItem,
+  AdminPlanListResponse,
+  MemberPlan,
+  MemberPlanListResponse,
+  MemberPlanSummary,
+  PlanDayDto,
+  PlanEnrollmentDto,
+  PlanSummary,
+  PublicPlan,
+  PublicPlanListResponse,
+  ReadingPlanAction,
+  ReadingPlanStatus,
+  SermonOptionsResponse,
+} from "./plans.js";

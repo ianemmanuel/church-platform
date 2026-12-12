@@ -1,50 +1,25 @@
 import { SignOutButton } from "@clerk/nextjs";
 import { auth } from "@clerk/nextjs/server";
-import type { IdentityResponse } from "@repo/types";
-import { BrowserIdentityCheck } from "@/components/browser-identity-check";
-import { ApiRequestError, apiGet } from "@/lib/api";
+import { ContinueReading } from "@/components/continue-reading";
+import { secondaryButtonClass } from "@/components/member-state";
 
 export const metadata = { title: "Your account" };
 
-/**
- * Signed-in members only. Demonstrates both ways of calling the API with the
- * PUBLIC Clerk session token. This is authentication only: no member features yet.
- */
+/** The signed-in member's home. Data is loaded in the browser, never cached. */
 export default async function AccountPage() {
   await auth.protect();
-  const { getToken } = await auth();
-
-  let serverResult: string;
-  try {
-    // Server-to-server: no CORS involved; the token comes from the session cookie.
-    const identity = await apiGet<IdentityResponse>(
-      "/v1/public/identity",
-      await getToken(),
-    );
-    serverResult = `Verified by the API: ${identity.domain} identity ${identity.subject}`;
-  } catch (error) {
-    serverResult =
-      error instanceof ApiRequestError
-        ? `Rejected (${error.status} ${error.code})`
-        : "Unexpected error";
-  }
 
   return (
-    <main className="mx-auto max-w-2xl space-y-8 px-6 py-16">
+    <main className="mx-auto max-w-3xl space-y-10 px-6 py-12">
       <h1 className="text-3xl font-semibold tracking-tight">Your account</h1>
-      <section className="space-y-2">
-        <h2 className="font-medium">API check (server)</h2>
-        <p className="text-sm text-muted-foreground">{serverResult}</p>
-      </section>
-      <section className="space-y-2">
-        <h2 className="font-medium">API check (browser)</h2>
-        <BrowserIdentityCheck />
+      <section aria-labelledby="reading" className="space-y-3">
+        <h2 id="reading" className="text-lg font-semibold">
+          Continue reading
+        </h2>
+        <ContinueReading />
       </section>
       <SignOutButton>
-        <button
-          type="button"
-          className="rounded-md border px-3 py-1.5 text-sm font-medium hover:bg-accent"
-        >
+        <button type="button" className={secondaryButtonClass}>
           Sign out
         </button>
       </SignOutButton>

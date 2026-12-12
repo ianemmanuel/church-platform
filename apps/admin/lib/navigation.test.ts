@@ -48,6 +48,15 @@ describe("content navigation", () => {
   });
 });
 
+describe("discipleship navigation", () => {
+  it("shows each new section only to its own permission", () => {
+    assert.deepEqual(
+      visibleSections(["plans.manage"]).map((s) => s.href),
+      ["/", "/plans"],
+    );
+  });
+});
+
 describe("action feedback", () => {
   it("renders only known notices and code-shaped errors, never URL text", () => {
     assert.equal(feedbackFor({ notice: "permissions-saved" })?.kind, "notice");

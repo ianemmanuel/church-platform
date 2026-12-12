@@ -5,22 +5,35 @@
  */
 import type { DatabaseClient } from "@repo/db";
 import type { MemberMeResponse } from "@repo/types";
-import { Router } from "express";
+import { Router, type RequestHandler } from "express";
 import { getMember, loadMember } from "../../members/middleware.js";
 import { createProfileService } from "../../members/profile.js";
+import type { PlanReader } from "../../plans/reader.js";
 import { respond } from "../handlers.js";
+import { registerMemberPlanRoutes } from "./plans.js";
 
 export interface MemberRouterDeps {
   db: DatabaseClient;
+  plans: PlanReader;
+  /** Identity-keyed limit applied to every request that changes something. */
+  writeLimit: RequestHandler;
 }
 
-export function createMemberRouter({ db }: MemberRouterDeps): Router {
+export function createMemberRouter({
+  db,
+  plans,
+  writeLimit,
+}: MemberRouterDeps): Router {
   const router = Router();
   const profile = createProfileService(db);
   router.use((_req, res, next) => {
     // Everything here is private to one person.
     res.set("Cache-Control", "no-store");
     next();
+  });
+  router.use((req, res, next) => {
+    if (req.method === "GET" || req.method === "HEAD") next();
+    else void writeLimit(req, res, next);
   });
   router.use(loadMember(db));
 
@@ -30,6 +43,8 @@ export function createMemberRouter({ db }: MemberRouterDeps): Router {
       profile.get(getMember(req)),
     ),
   );
+
+  registerMemberPlanRoutes(router, plans);
 
   return router;
 }

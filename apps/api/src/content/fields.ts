@@ -4,16 +4,14 @@
  * valid. Returns canonical values (trimmed, deduplicated, in Bible order).
  */
 import {
-  compareScriptureReferences,
   MAX_REFERENCES_PER_MESSAGE,
   MAX_TOPICS_PER_MESSAGE,
-  scriptureReferenceKey,
   validateBody,
-  validateScriptureReference,
   validateTopicName,
   type ScriptureReference,
 } from "@repo/content";
 import { AppError } from "../http/errors.js";
+import { scriptureList } from "../infrastructure/input.js";
 
 export const MAX_TITLE = 200;
 export const MAX_EXCERPT = 500;
@@ -93,31 +91,11 @@ export function normalizeFields(raw: RawFields): Partial<MessageFields> {
     } else throw invalid("coverMediaId", "The cover image is not valid.");
   }
   if (raw.scripture !== undefined) {
-    if (!Array.isArray(raw.scripture)) {
-      throw invalid("scripture", "Scripture references must be a list.");
-    }
-    const seen = new Map<string, ScriptureReference>();
-    for (const item of raw.scripture as unknown[]) {
-      const input =
-        typeof item === "object" && item !== null
-          ? (item as Record<string, unknown>)
-          : {};
-      const result = validateScriptureReference({
-        book: input["book"],
-        chapter: input["chapter"],
-        verseStart: input["verseStart"],
-        verseEnd: input["verseEnd"],
-      });
-      if (!result.ok) throw invalid("scripture", result.message);
-      seen.set(scriptureReferenceKey(result.reference), result.reference);
-    }
-    if (seen.size > MAX_REFERENCES_PER_MESSAGE) {
-      throw invalid(
-        "scripture",
-        `A message has at most ${MAX_REFERENCES_PER_MESSAGE} Scripture references.`,
-      );
-    }
-    out.scripture = [...seen.values()].sort(compareScriptureReferences);
+    out.scripture = scriptureList(
+      raw.scripture,
+      MAX_REFERENCES_PER_MESSAGE,
+      "A message",
+    );
   }
   if (raw.topics !== undefined) {
     if (!Array.isArray(raw.topics)) {

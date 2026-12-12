@@ -1,7 +1,13 @@
 "use client";
 
-import { BIBLE_BOOKS, MAX_REFERENCES_PER_MESSAGE } from "@repo/content";
-import type { ScriptureRow } from "../lib/scripture-rows";
+import {
+  BIBLE_BOOKS,
+  MAX_REFERENCES_PER_MESSAGE,
+  parseScriptureQuery,
+  referencesFromQuery,
+} from "@repo/content";
+import { useState } from "react";
+import { rowFromReference, type ScriptureRow } from "../lib/scripture-rows";
 
 const control =
   "rounded-md border bg-background px-3 py-1.5 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none";
@@ -23,6 +29,25 @@ export function ScriptureEditor({
 }) {
   const update = (index: number, patch: Partial<ScriptureRow>) =>
     onChange(rows.map((row, i) => (i === index ? { ...row, ...patch } : row)));
+
+  const [typed, setTyped] = useState("");
+  const [problem, setProblem] = useState<string | null>(null);
+
+  function addTyped() {
+    const query = parseScriptureQuery(typed);
+    if (query === null) {
+      setProblem("Not recognised. Try “John 3:16” or “Psalm 1-3”.");
+      return;
+    }
+    const added = referencesFromQuery(query).map(rowFromReference);
+    if (rows.length + added.length > max) {
+      setProblem(`At most ${max} references.`);
+      return;
+    }
+    onChange([...rows, ...added]);
+    setTyped("");
+    setProblem(null);
+  }
 
   return (
     <div className="space-y-3">
@@ -89,6 +114,37 @@ export function ScriptureEditor({
           </button>
         </fieldset>
       ))}
+      <div className="flex flex-wrap items-end gap-2">
+        <label className="flex flex-col gap-1 text-xs font-medium">
+          Type a reference
+          <input
+            className={control}
+            value={typed}
+            disabled={disabled}
+            placeholder="John 3:16"
+            maxLength={60}
+            onChange={(e) => setTyped(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== "Enter") return;
+              e.preventDefault();
+              addTyped();
+            }}
+          />
+        </label>
+        <button
+          type="button"
+          className={button}
+          disabled={disabled || typed.trim() === ""}
+          onClick={addTyped}
+        >
+          Add
+        </button>
+      </div>
+      {problem !== null && (
+        <p role="alert" className="text-sm text-destructive">
+          {problem}
+        </p>
+      )}
       <button
         type="button"
         className={button}
@@ -100,7 +156,7 @@ export function ScriptureEditor({
           ])
         }
       >
-        Add reference
+        Choose from the list
       </button>
     </div>
   );
