@@ -8,6 +8,7 @@ import {
 } from "@repo/db";
 import type { IdentityDomain } from "../auth/identity.js";
 import { lock, LockKeys } from "../infrastructure/advisory-locks.js";
+import { purgeMemberData } from "../members/purge.js";
 import { claimInvitation } from "../invitations/invitations.js";
 import { endAppointmentsForDeletedUser } from "../pastor/pastor-appointments.js";
 import type { ClerkUserEvent } from "./clerk-user-events.js";
@@ -123,6 +124,9 @@ async function applyEvent(
           deactivatedAt: event.occurredAt,
         },
       });
+      if (domain === DbIdentityDomain.PUBLIC) {
+        await purgeMemberData(tx, stored.userId);
+      }
       if (domain === DbIdentityDomain.ADMIN) {
         await endAppointmentsForDeletedUser(
           tx,

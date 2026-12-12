@@ -36,6 +36,10 @@ describe("permission catalogue", () => {
       "contributors.view",
       "contributors.invite",
       "contributors.manage",
+      "plans.manage",
+      "announcements.manage",
+      "comments.moderate",
+      "analytics.view",
     ]);
     assert.deepEqual(permissionsInPool("SUPER_ADMIN"), [
       "pastor.appoint",

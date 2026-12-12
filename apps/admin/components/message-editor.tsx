@@ -2,6 +2,7 @@
 
 import type { MessageAction, MessageDetail } from "@repo/types";
 import { MessageBody } from "@repo/ui/components/message-body";
+import { ScriptureEditor } from "@repo/ui/components/scripture-editor";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -17,7 +18,6 @@ import {
   secondaryButtonClass,
 } from "@/components/admin-ui";
 import { CoverUploader } from "@/components/cover-uploader";
-import { ScriptureEditor } from "@/components/scripture-editor";
 import { WorkflowPanel } from "@/components/workflow-panel";
 import { contentErrorMessage, STATUS_LABELS } from "@/lib/content-messages";
 import { applyFormat, type Format } from "@/lib/markdown-toolbar";

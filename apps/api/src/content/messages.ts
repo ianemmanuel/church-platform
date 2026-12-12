@@ -100,8 +100,12 @@ const listInclude = {
 } satisfies Prisma.MessageInclude;
 type ListRow = Prisma.MessageGetPayload<{ include: typeof listInclude }>;
 
+const publicInclude = {
+  coverMedia: true,
+  message: { select: { slug: true, firstPublishedAt: true } },
+} satisfies Prisma.MessageRevisionInclude;
 type RevisionRow = Prisma.MessageRevisionGetPayload<{
-  include: { coverMedia: true; message: { select: { slug: true } } };
+  include: typeof publicInclude;
 }>;
 
 export interface ListParams {
@@ -416,7 +420,9 @@ function publicItem(
     slug: r.message.slug,
     title: r.title,
     excerpt: r.excerpt,
-    publishedAt: r.publishedAt.toISOString(),
+    // The ORIGINAL publication date: republishing a correction must not make
+    // an old sermon look new or move it in the archive.
+    publishedAt: (r.message.firstPublishedAt ?? r.publishedAt).toISOString(),
     readingMinutes: r.readingMinutes,
     authorName: r.authorName,
     cover: coverDto(r.coverMedia, urls, r.coverAlt, r.title),
@@ -939,8 +945,11 @@ export function createContentService(deps: ContentServiceDeps): ContentService {
         db.messageRevision.count({ where }),
         db.messageRevision.findMany({
           where,
-          include: { coverMedia: true, message: { select: { slug: true } } },
-          orderBy: [{ publishedAt: "desc" }, { id: "desc" }],
+          include: publicInclude,
+          orderBy: [
+            { message: { firstPublishedAt: "desc" } },
+            { messageId: "desc" },
+          ],
           skip: (params.page - 1) * params.pageSize,
           take: params.pageSize,
         }),
@@ -960,9 +969,7 @@ export function createContentService(deps: ContentServiceDeps): ContentService {
       const message = await db.message.findUnique({
         where: { slug },
         select: {
-          liveRevision: {
-            include: { coverMedia: true, message: { select: { slug: true } } },
-          },
+          liveRevision: { include: publicInclude },
         },
       });
       const revision = message?.liveRevision;

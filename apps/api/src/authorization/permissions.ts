@@ -65,6 +65,25 @@ const definitions = {
     description:
       "Suspend, reactivate or remove Contributors and assign their permissions (Contributor pool only, and only permissions the manager holds).",
   },
+  "plans.manage": {
+    pool: "PASTOR",
+    description:
+      "Create, edit, publish, unpublish and archive Bible reading plans.",
+  },
+  "announcements.manage": {
+    pool: "PASTOR",
+    description: "Create, edit, publish and archive church announcements.",
+  },
+  "comments.moderate": {
+    pool: "PASTOR",
+    description:
+      "Review reported comments, hide, restore or remove them, and restrict members from commenting.",
+  },
+  "analytics.view": {
+    pool: "PASTOR",
+    description:
+      "See aggregate engagement figures. Never individual reading histories.",
+  },
   // ---- SUPER_ADMIN pool (never assignable) ---------------------------------
   "pastor.appoint": {
     pool: "SUPER_ADMIN",

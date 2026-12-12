@@ -45,3 +45,4 @@ export type {
   UploadIntentResponse,
   UploadStatusResponse,
 } from "./content.js";
+export type { MemberMeResponse } from "./member.js";

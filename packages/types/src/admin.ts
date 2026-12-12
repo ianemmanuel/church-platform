@@ -22,6 +22,10 @@ export type PermissionKey =
   | "contributors.view"
   | "contributors.invite"
   | "contributors.manage"
+  | "plans.manage"
+  | "announcements.manage"
+  | "comments.moderate"
+  | "analytics.view"
   // SUPER_ADMIN pool
   | "pastor.appoint"
   | "users.view"

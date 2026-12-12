@@ -3,6 +3,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { SermonCard } from "@/components/sermon-card";
 import { getFacets, listSermons } from "@/lib/content";
+import {
+  parseSermonSearch,
+  sermonsHref as href,
+  type SearchParams,
+} from "@/lib/search-params";
 
 export const metadata: Metadata = {
   title: "Sermons",
@@ -10,26 +15,6 @@ export const metadata: Metadata = {
 };
 
 const PAGE_SIZE = 12;
-
-type SearchParams = Record<string, string | string[] | undefined>;
-
-const one = (value: string | string[] | undefined): string | undefined =>
-  typeof value === "string" && value !== "" ? value : undefined;
-
-function href(params: {
-  q?: string | undefined;
-  topic?: string | undefined;
-  book?: string | undefined;
-  page?: number;
-}): string {
-  const query = new URLSearchParams();
-  if (params.q) query.set("q", params.q);
-  if (params.topic) query.set("topic", params.topic);
-  if (params.book) query.set("book", params.book);
-  if (params.page && params.page > 1) query.set("page", String(params.page));
-  const text = query.toString();
-  return text === "" ? "/sermons" : `/sermons?${text}`;
-}
 
 const field =
   "h-10 rounded-md border bg-background px-3 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none";
@@ -39,14 +24,7 @@ export default async function SermonsPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
-  const raw = await searchParams;
-  const q = one(raw["q"])?.slice(0, 100);
-  const topic = one(raw["topic"]);
-  const book = one(raw["book"]);
-  const page = Math.min(
-    Math.max(Number.parseInt(one(raw["page"]) ?? "1", 10) || 1, 1),
-    10_000,
-  );
+  const { q, topic, book, page } = parseSermonSearch(await searchParams);
 
   const [list, facets] = await Promise.all([
     listSermons({ q, topic, book, page }),

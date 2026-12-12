@@ -162,6 +162,7 @@ export interface PublicMessageListItem {
   slug: string;
   title: string;
   excerpt: string;
+  /** When the sermon was FIRST published (stable across corrections). */
   publishedAt: string;
   readingMinutes: number;
   authorName: string;

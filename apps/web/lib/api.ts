@@ -87,3 +87,54 @@ export async function apiGet<T>(
   }
   return body as T;
 }
+
+/**
+ * Sends a mutation to the API. The API authorizes it from its own records;
+ * nothing here (or in the UI that calls it) decides access.
+ */
+export async function apiSend<T>(
+  method: "POST" | "PUT" | "PATCH" | "DELETE",
+  path: `/${string}`,
+  token: string | null,
+  body?: unknown,
+): Promise<T> {
+  if (token === null) {
+    throw new ApiRequestError(401, "UNAUTHENTICATED", "Not signed in.");
+  }
+  let response: Response;
+  try {
+    response = await fetch(`${apiBaseUrl()}${path}`, {
+      method,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/json",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body ?? {}),
+      cache: "no-store",
+    });
+  } catch {
+    throw new ApiRequestError(
+      0,
+      "NETWORK_ERROR",
+      "The API could not be reached.",
+    );
+  }
+  const parsed: unknown = await response.json().catch(() => undefined);
+  if (!response.ok) {
+    if (isApiErrorResponse(parsed)) {
+      throw new ApiRequestError(
+        response.status,
+        parsed.error.code,
+        parsed.error.message,
+        parsed.error.requestId,
+      );
+    }
+    throw new ApiRequestError(
+      response.status,
+      "UNEXPECTED_RESPONSE",
+      `API responded with ${response.status}.`,
+    );
+  }
+  return parsed as T;
+}

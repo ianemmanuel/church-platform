@@ -1,10 +1,11 @@
-import {
-  MAX_REFERENCES_PER_MESSAGE,
-  MAX_TOPICS_PER_MESSAGE,
-  validateScriptureReference,
-  validateTopicName,
-} from "@repo/content";
+import { MAX_TOPICS_PER_MESSAGE, validateTopicName } from "@repo/content";
 import type { MessageDetail } from "@repo/types";
+import {
+  referenceFromRow,
+  rowFromReference,
+  scriptureRowsError,
+  type ScriptureRow,
+} from "@repo/ui/lib/scripture-rows";
 
 /**
  * The editor's form state and its conversion to and from the API's wire
@@ -12,12 +13,7 @@ import type { MessageDetail } from "@repo/types";
  * disabled buttons): the API validates every field again and is the only
  * authority.
  */
-export interface ScriptureRow {
-  book: string;
-  chapter: string;
-  verseStart: string;
-  verseEnd: string;
-}
+export type { ScriptureRow };
 
 export interface FormState {
   title: string;
@@ -46,18 +42,10 @@ export function fromDetail(message: MessageDetail): FormState {
     body: message.body,
     coverAlt: message.coverAlt ?? "",
     coverMediaId: message.coverMediaId,
-    scripture: message.scripture.map((s) => ({
-      book: s.book,
-      chapter: String(s.chapter),
-      verseStart: s.verseStart === null ? "" : String(s.verseStart),
-      verseEnd: s.verseEnd === null ? "" : String(s.verseEnd),
-    })),
+    scripture: message.scripture.map(rowFromReference),
     topics: message.topics.map((t) => t.name),
   };
 }
-
-const intOrNull = (text: string): number | null =>
-  text.trim() === "" ? null : Number(text);
 
 /** The wire shape for create and update. */
 export function toFields(state: FormState) {
@@ -67,12 +55,7 @@ export function toFields(state: FormState) {
     body: state.body,
     coverAlt: state.coverAlt.trim() === "" ? null : state.coverAlt,
     coverMediaId: state.coverMediaId,
-    scripture: state.scripture.map((row) => ({
-      book: row.book,
-      chapter: Number(row.chapter),
-      verseStart: intOrNull(row.verseStart),
-      verseEnd: intOrNull(row.verseEnd),
-    })),
+    scripture: state.scripture.map(referenceFromRow),
     topics: state.topics,
   };
 }
@@ -93,21 +76,8 @@ export function validateForm(state: FormState): FormErrors {
   if (state.coverAlt.trim().length > 200) {
     errors.coverAlt = "Alt text is limited to 200 characters.";
   }
-  if (state.scripture.length > MAX_REFERENCES_PER_MESSAGE) {
-    errors.scripture = `At most ${MAX_REFERENCES_PER_MESSAGE} references.`;
-  }
-  for (const [index, row] of state.scripture.entries()) {
-    const result = validateScriptureReference({
-      book: row.book,
-      chapter: Number(row.chapter),
-      verseStart: intOrNull(row.verseStart),
-      verseEnd: intOrNull(row.verseEnd),
-    });
-    if (!result.ok) {
-      errors.scripture = `Reference ${index + 1}: ${result.message}`;
-      break;
-    }
-  }
+  const scripture = scriptureRowsError(state.scripture);
+  if (scripture !== null) errors.scripture = scripture;
   if (state.topics.length > MAX_TOPICS_PER_MESSAGE) {
     errors.topics = `At most ${MAX_TOPICS_PER_MESSAGE} topics.`;
   } else {

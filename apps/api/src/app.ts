@@ -23,6 +23,7 @@ import {
   type AdministrationService,
 } from "./authorization/administration.js";
 import { createAdministrationRouter } from "./http/routes/administration.js";
+import { createMemberRouter } from "./http/routes/member.js";
 import { createPublicContentRouter } from "./http/routes/content.js";
 import {
   createContentService,
@@ -187,6 +188,14 @@ export function createApp({
 
   // Baseline per-IP limit for everything else, before any body parsing.
   app.use(limiters.global);
+  // Sermon bodies (100,000 characters) and reading plans (up to 366 days) can
+  // encode to far more than 100 KB, so those privileged prefixes allow more.
+  // Everything else keeps the small default. The first parser to run wins.
+  app.use(
+    ["/v1/admin/content", "/v1/admin/announcements"],
+    express.json({ limit: "700kb" }),
+  );
+  app.use("/v1/admin/plans", express.json({ limit: "2mb" }));
   app.use(express.json({ limit: "100kb" }));
 
   // Each identity domain is mounted with the verifier of exactly one Clerk
@@ -201,10 +210,15 @@ export function createApp({
   app.use(
     "/v1/public",
     limiters.publicRoutes,
-    createIdentityRouter(publicVerifier, "public", {
-      beforeAuthentication: [limiters.publicAuthFailures],
-      afterAuthentication: [limiters.publicIdentity],
-    }),
+    createIdentityRouter(
+      publicVerifier,
+      "public",
+      {
+        beforeAuthentication: [limiters.publicAuthFailures],
+        afterAuthentication: [limiters.publicIdentity],
+      },
+      createMemberRouter({ db }),
+    ),
   );
   app.use(
     "/v1/admin",

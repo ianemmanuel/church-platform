@@ -1,19 +1,25 @@
 "use client";
 
-import { BIBLE_BOOKS } from "@repo/content";
-import { inputClass, secondaryButtonClass } from "@/components/admin-ui";
-import type { ScriptureRow } from "@/lib/message-form";
+import { BIBLE_BOOKS, MAX_REFERENCES_PER_MESSAGE } from "@repo/content";
+import type { ScriptureRow } from "../lib/scripture-rows";
 
-const number = `${inputClass} w-20`;
+const control =
+  "rounded-md border bg-background px-3 py-1.5 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none";
+const button =
+  "rounded-md border px-3 py-1.5 text-sm font-medium hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-50";
+const number = `${control} w-20`;
 
+/** A list of structured Scripture references, used by both applications. */
 export function ScriptureEditor({
   rows,
   onChange,
-  disabled,
+  disabled = false,
+  max = MAX_REFERENCES_PER_MESSAGE,
 }: {
   rows: ScriptureRow[];
   onChange: (rows: ScriptureRow[]) => void;
-  disabled: boolean;
+  disabled?: boolean;
+  max?: number;
 }) {
   const update = (index: number, patch: Partial<ScriptureRow>) =>
     onChange(rows.map((row, i) => (i === index ? { ...row, ...patch } : row)));
@@ -35,7 +41,7 @@ export function ScriptureEditor({
           <label className="flex flex-col gap-1 text-xs font-medium">
             Book
             <select
-              className={inputClass}
+              className={control}
               value={row.book}
               onChange={(e) => update(index, { book: e.target.value })}
             >
@@ -75,7 +81,8 @@ export function ScriptureEditor({
           </label>
           <button
             type="button"
-            className={secondaryButtonClass}
+            className={button}
+            aria-label={`Remove reference ${index + 1}`}
             onClick={() => onChange(rows.filter((_, i) => i !== index))}
           >
             Remove
@@ -84,8 +91,8 @@ export function ScriptureEditor({
       ))}
       <button
         type="button"
-        className={secondaryButtonClass}
-        disabled={disabled || rows.length >= 20}
+        className={button}
+        disabled={disabled || rows.length >= max}
         onClick={() =>
           onChange([
             ...rows,

@@ -479,9 +479,12 @@ export function createAdministrationService(
           where: { id: userId },
           include: { superAdminGrant: true },
         });
-        if (user?.domain !== IdentityDomain.ADMIN) {
+        // Public members too: one account-status mechanism for both domains.
+        if (user === null) {
           throw new AdministrationError(404, "NOT_FOUND", "Account not found.");
         }
+        // Serialise with that member's own in-flight writes.
+        await lock(tx, LockKeys.member(userId));
         if (user.superAdminGrant !== null) {
           // SUPER_ADMIN accounts are managed only from the terminal.
           throw new AdministrationError(

@@ -28,6 +28,12 @@ export function createDatabaseClient(
   const adapter = new PrismaPg(
     {
       connectionString: options.connectionString,
+      // The adapter's `schema` option only qualifies Prisma's OWN queries.
+      // Raw SQL and trigger bodies resolve names through search_path, so an
+      // isolated (test) schema must be set there too.
+      ...(options.schema === undefined
+        ? {}
+        : { options: `-c search_path=${options.schema}` }),
       ...(options.maxConnections === undefined
         ? {}
         : { max: options.maxConnections }),
