@@ -122,7 +122,15 @@ export function PlanReader({ slug }: { slug: string }) {
                   {dayHeading(current)}
                 </h2>
                 <PlanDayBody day={current} />
-                {toggle(current)}
+                <div className="flex flex-wrap items-center gap-3">
+                  {toggle(current)}
+                  <Link
+                    href={`/account/notes/new?plan=${slug}&day=${current.number}`}
+                    className="text-sm underline underline-offset-4"
+                  >
+                    Add a note
+                  </Link>
+                </div>
               </section>
             ) : (
               <p className="rounded-xl border bg-card p-5 font-medium">

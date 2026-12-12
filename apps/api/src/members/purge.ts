@@ -13,6 +13,8 @@ export async function purgeMemberData(
   userId: string,
 ): Promise<void> {
   await lock(tx, LockKeys.member(userId));
+  // Private notes are erased outright (their references cascade).
+  await tx.studyNote.deleteMany({ where: { userId } });
   // Completed days go with their enrollment (cascade).
   await tx.readingPlanEnrollment.deleteMany({ where: { userId } });
   await tx.user.update({

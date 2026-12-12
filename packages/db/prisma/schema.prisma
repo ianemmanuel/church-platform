@@ -177,6 +177,7 @@ model User {
   publishedRevisions  MessageRevision[]       @relation("RevisionPublisher")
   createdPlans        ReadingPlan[]
   planEnrollments     ReadingPlanEnrollment[]
+  studyNotes          StudyNote[]
 
   @@index([domain])
   @@map("users")
@@ -444,6 +445,7 @@ model Message {
   reviews          MessageReview[]
   media            MediaUpload[]               @relation("MediaMessage")
   planDays         ReadingPlanDay[]
+  studyNotes       StudyNote[]
 
   @@index([status, updatedAt(sort: Desc)])
   @@index([authorId, updatedAt(sort: Desc)])
@@ -683,6 +685,7 @@ model ReadingPlan {
   updatedAt        DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
   days             ReadingPlanDay[]
   enrollments      ReadingPlanEnrollment[]
+  notes            StudyNote[]
 
   @@index([status, firstPublishedAt(sort: Desc)])
   @@map("reading_plans")
@@ -699,6 +702,7 @@ model ReadingPlanDay {
   message     Message?                   @relation(fields: [messageId], references: [id], onDelete: Restrict)
   references  ReadingPlanDayReference[]
   completions ReadingPlanDayCompletion[]
+  notes       StudyNote[]
 
   @@unique([planId, number])
   /// Target of composite keys that keep a day inside its own plan.
@@ -752,4 +756,45 @@ model ReadingPlanDayCompletion {
   @@id([enrollmentId, dayId])
   @@index([dayId])
   @@map("reading_plan_day_completions")
+}
+
+// ---------------------------------------------------------------------------
+// Private study notes. Visible to their owner only; deleted with the account.
+// ---------------------------------------------------------------------------
+
+model StudyNote {
+  id         String               @id @default(uuid(7)) @db.Uuid
+  userId     String               @map("user_id") @db.Uuid
+  user       User                 @relation(fields: [userId], references: [id], onDelete: Restrict)
+  title      String
+  body       String               @default("")
+  tags       String[]             @default([])
+  messageId  String?              @map("message_id") @db.Uuid
+  message    Message?             @relation(fields: [messageId], references: [id], onDelete: Restrict)
+  planId     String?              @map("plan_id") @db.Uuid
+  plan       ReadingPlan?         @relation(fields: [planId], references: [id], onDelete: Restrict)
+  planDayId  String?              @map("plan_day_id") @db.Uuid
+  planDay    ReadingPlanDay?      @relation(fields: [planDayId, planId], references: [id, planId], onDelete: Restrict, onUpdate: Restrict)
+  version    Int                  @default(1)
+  createdAt  DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+  references StudyNoteReference[]
+
+  @@index([userId, updatedAt(sort: Desc), id(sort: Desc)])
+  @@index([tags], type: Gin)
+  @@map("study_notes")
+}
+
+model StudyNoteReference {
+  noteId     String    @map("note_id") @db.Uuid
+  note       StudyNote @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  position   Int
+  book       String
+  chapter    Int
+  verseStart Int?      @map("verse_start")
+  verseEnd   Int?      @map("verse_end")
+
+  @@id([noteId, position])
+  @@index([book])
+  @@map("study_note_references")
 }

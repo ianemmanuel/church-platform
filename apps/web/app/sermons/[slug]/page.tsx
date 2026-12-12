@@ -3,6 +3,7 @@ import { scriptureLabel } from "@repo/ui/lib/scripture";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { AddNoteLink } from "@/components/add-note-link";
 import { formatDate, getSermon } from "@/lib/content";
 
 type Params = Promise<{ slug: string }>;
@@ -87,6 +88,9 @@ export default async function SermonPage({ params }: { params: Params }) {
           </figure>
         )}
         <MessageBody body={sermon.body} />
+        <div className="mt-8">
+          <AddNoteLink sermon={sermon.slug} />
+        </div>
         {sermon.topics.length > 0 && (
           <footer className="mt-10 border-t pt-6">
             <h2 className="mb-3 text-sm font-medium text-muted-foreground">

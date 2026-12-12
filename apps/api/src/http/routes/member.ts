@@ -8,13 +8,16 @@ import type { MemberMeResponse } from "@repo/types";
 import { Router, type RequestHandler } from "express";
 import { getMember, loadMember } from "../../members/middleware.js";
 import { createProfileService } from "../../members/profile.js";
+import type { NoteService } from "../../notes/notes.js";
 import type { PlanReader } from "../../plans/reader.js";
 import { respond } from "../handlers.js";
+import { registerMemberNoteRoutes } from "./notes.js";
 import { registerMemberPlanRoutes } from "./plans.js";
 
 export interface MemberRouterDeps {
   db: DatabaseClient;
   plans: PlanReader;
+  notes: NoteService;
   /** Identity-keyed limit applied to every request that changes something. */
   writeLimit: RequestHandler;
 }
@@ -22,6 +25,7 @@ export interface MemberRouterDeps {
 export function createMemberRouter({
   db,
   plans,
+  notes,
   writeLimit,
 }: MemberRouterDeps): Router {
   const router = Router();
@@ -45,6 +49,7 @@ export function createMemberRouter({
   );
 
   registerMemberPlanRoutes(router, plans);
+  registerMemberNoteRoutes(router, notes);
 
   return router;
 }

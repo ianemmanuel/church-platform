@@ -64,3 +64,10 @@ export type {
   ReadingPlanStatus,
   SermonOptionsResponse,
 } from "./plans.js";
+export type {
+  NotePlanLink,
+  NoteSermonLink,
+  StudyNote,
+  StudyNoteListResponse,
+  StudyNoteSummary,
+} from "./notes.js";

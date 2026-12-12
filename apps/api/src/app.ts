@@ -30,6 +30,7 @@ import {
   type ContentService,
 } from "./content/messages.js";
 import { createPublicPlanRouter } from "./http/routes/plans.js";
+import { createNoteService } from "./notes/notes.js";
 import { createPlanManagement } from "./plans/management.js";
 import { createPlanReader } from "./plans/reader.js";
 import {
@@ -225,6 +226,7 @@ export function createApp({
       createMemberRouter({
         db,
         plans: planReader,
+        notes: createNoteService(db),
         writeLimit: limiters.memberWrite,
       }),
     ),
