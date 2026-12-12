@@ -87,6 +87,71 @@ describe("member authorization", { skip: databaseSkip }, () => {
     assert.equal((await me(h.memberToken(m))).status, 200);
   });
 
+  it("lists suspended members, only, to holders of users.manage", async () => {
+    type List = {
+      items: { userId: string; name: string }[];
+      total: number;
+    };
+    const owner = h.adminToken(await h.superAdmin());
+    const list = (token: string | null) =>
+      h.request<List>("GET", "/v1/admin/users/suspended-members", token);
+    const set = (userId: string, status: string) =>
+      h.request("POST", `/v1/admin/users/${userId}/status`, owner, { status });
+
+    const member = await h.member("Noa");
+    const note = await h.request(
+      "POST",
+      "/v1/public/notes",
+      h.memberToken(member),
+      { title: "Kept" },
+    );
+    assert.equal(note.status, 201);
+    const staff = await h.account("Suspended staff");
+    await set(staff.userId, "SUSPENDED");
+    await set(member.userId, "SUSPENDED");
+
+    const listed = await list(owner);
+    assert.equal(listed.status, 200);
+    const ids = listed.body.items.map((i) => i.userId);
+    assert.ok(ids.includes(member.userId));
+    assert.ok(!ids.includes(staff.userId), "staff are not members");
+    const entry = listed.body.items.find((i) => i.userId === member.userId);
+    assert.deepEqual(Object.keys(entry!).sort(), [
+      "memberSince",
+      "name",
+      "userId",
+    ]);
+
+    assert.equal((await list(null)).status, 401);
+    assert.equal((await list(h.memberToken(member))).status, 401);
+    const pastor = await h.pastor(["comments.moderate"]);
+    assert.equal((await list(h.adminToken(pastor))).status, 403);
+
+    // Reactivation gives back access; the data was never removed.
+    assert.equal((await set(member.userId, "ACTIVE")).status, 200);
+    const notes = await h.request<{ total: number }>(
+      "GET",
+      "/v1/public/notes",
+      h.memberToken(member),
+    );
+    assert.equal(notes.body.total, 1);
+    assert.ok(
+      !(await list(owner)).body.items.some((i) => i.userId === member.userId),
+    );
+
+    // A deleted account is gone for good: not listed, not restorable.
+    await set(member.userId, "SUSPENDED");
+    await h.deleteMember(member);
+    assert.ok(
+      !(await list(owner)).body.items.some((i) => i.userId === member.userId),
+    );
+    assert.equal((await set(member.userId, "ACTIVE")).status, 409);
+    assert.equal(
+      await h.db.studyNote.count({ where: { userId: member.userId } }),
+      0,
+    );
+  });
+
   it("does not let a Pastor suspend members", async () => {
     const pastor = await h.account("Pastor");
     await appointPastor(h.db, { userId: pastor.userId, replaceActive: true });

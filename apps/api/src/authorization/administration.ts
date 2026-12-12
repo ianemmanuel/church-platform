@@ -38,8 +38,10 @@ import type {
   RoleName,
   UserReference,
   UsersResponse,
+  SuspendedMemberListResponse,
 } from "@repo/types";
 import { activateContributorMembership } from "../contributors/contributor-memberships.js";
+import { memberName, nameSelect } from "../community/names.js";
 import { lock, LockKeys } from "../infrastructure/advisory-locks.js";
 import {
   InvitationError,
@@ -103,6 +105,11 @@ export interface AdministrationService {
     permissions: readonly unknown[],
   ): Promise<{ permissions: PermissionKey[] }>;
   listUsers(actor: Principal): Promise<UsersResponse>;
+  /** Public members only: staff accounts are listed by `listUsers`. */
+  listSuspendedMembers(
+    actor: Principal,
+    params: { page: number; pageSize: number },
+  ): Promise<SuspendedMemberListResponse>;
   setUserStatus(
     actor: Principal,
     userId: string,
@@ -467,6 +474,34 @@ export function createAdministrationService(
             contributorStatus: membership?.status ?? null,
           };
         }),
+      };
+    },
+
+    async listSuspendedMembers(actor, { page, pageSize }) {
+      assertPermission(actor, "users.manage");
+      const where = {
+        domain: IdentityDomain.PUBLIC,
+        status: UserStatus.SUSPENDED,
+      };
+      const [total, users] = await Promise.all([
+        db.user.count({ where }),
+        db.user.findMany({
+          where,
+          select: { id: true, createdAt: true, ...nameSelect },
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          skip: (page - 1) * pageSize,
+          take: pageSize,
+        }),
+      ]);
+      return {
+        items: users.map((user) => ({
+          userId: user.id,
+          name: memberName(user),
+          memberSince: user.createdAt.toISOString(),
+        })),
+        page,
+        pageSize,
+        total,
       };
     },
 

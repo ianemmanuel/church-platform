@@ -23,6 +23,8 @@ export type {
   RoleName,
   UserReference,
   UsersResponse,
+  SuspendedMember,
+  SuspendedMemberListResponse,
 } from "./admin.js";
 export type {
   ContentOverviewResponse,

@@ -53,6 +53,10 @@ export interface AdministrationRouterDeps {
   };
 }
 
+const memberPageQuery = z.object({
+  page: z.coerce.number().int().min(1).max(10_000).default(1),
+  pageSize: z.coerce.number().int().min(1).max(50).default(20),
+});
 const emailBody = z.strictObject({ email: z.string().max(320) });
 const pastorInviteBody = z.strictObject({
   email: z.string().max(320),
@@ -197,6 +201,16 @@ export function createAdministrationRouter({
     "/users",
     requirePermission("users.view"),
     handle((req) => admin.listUsers(getPrincipal(req))),
+  );
+  router.get(
+    "/users/suspended-members",
+    requirePermission("users.manage"),
+    handle((req) =>
+      admin.listSuspendedMembers(
+        getPrincipal(req),
+        parse(memberPageQuery, req.query),
+      ),
+    ),
   );
   router.post(
     "/users/:userId/status",

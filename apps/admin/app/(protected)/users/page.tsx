@@ -1,5 +1,5 @@
 import { auth } from "@clerk/nextjs/server";
-import type { UsersResponse } from "@repo/types";
+import type { SuspendedMemberListResponse, UsersResponse } from "@repo/types";
 import {
   Badge,
   Card,
@@ -8,6 +8,7 @@ import {
   secondaryButtonClass,
   Unavailable,
 } from "@/components/admin-ui";
+import { SuspendedMembers } from "@/components/suspended-members";
 import { loadAdmin } from "@/lib/admin-data";
 import { addContributorAction, setUserStatusAction } from "../actions";
 
@@ -17,8 +18,18 @@ export default async function UsersPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   await auth.protect();
-  const list = await loadAdmin<UsersResponse>("/v1/admin/users");
   const params = await searchParams;
+  const memberPage = Math.max(
+    Number.parseInt(String(params["members"] ?? "1"), 10) || 1,
+    1,
+  );
+  const [list, suspended] = await Promise.all([
+    loadAdmin<UsersResponse>("/v1/admin/users"),
+    // Refused without users.manage, and then simply not shown.
+    loadAdmin<SuspendedMemberListResponse>(
+      `/v1/admin/users/suspended-members?page=${memberPage}`,
+    ),
+  ]);
   if (!list.ok) {
     return (
       <Page title="Accounts">
@@ -29,11 +40,11 @@ export default async function UsersPage({
 
   return (
     <Page
-      title="Privileged accounts"
-      intro="Everyone with an account in the administration application. SUPER_ADMIN is granted only from the server terminal, never here."
+      title="Accounts"
+      intro="Administration accounts, and members whose access is suspended. SUPER_ADMIN is granted only from the server terminal, never here."
     >
       <Feedback searchParams={params} />
-      <Card title="Accounts">
+      <Card title="Administration accounts">
         <ul className="divide-y text-sm">
           {list.data.users.map((u) => (
             <li
@@ -98,6 +109,9 @@ export default async function UsersPage({
           ))}
         </ul>
       </Card>
+      {suspended.ok && (
+        <SuspendedMembers list={suspended.data} action={setUserStatusAction} />
+      )}
       <Card title="Contributor permissions">
         <p className="text-sm text-muted-foreground">
           Manage Contributor permissions and status under Contributors (you hold

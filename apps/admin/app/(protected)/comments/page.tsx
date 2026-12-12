@@ -127,6 +127,10 @@ function Entry({
             <summary className={`${secondaryButtonClass} cursor-pointer`}>
               Suspend account…
             </summary>
+            <p className="pt-2 text-xs text-muted-foreground">
+              The member loses access to their account. You can reactivate them
+              under Accounts.
+            </p>
             <form action={suspendAccountAction} className="pt-2">
               <input type="hidden" name="userId" value={item.author.userId} />
               <button type="submit" className={secondaryButtonClass}>

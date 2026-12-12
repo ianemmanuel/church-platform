@@ -135,3 +135,18 @@ export interface InvitationCreatedResponse {
     | "clerk-unavailable"
     | "unconfirmed";
 }
+
+/** A suspended PUBLIC member. Deliberately carries no email or surname. */
+export interface SuspendedMember {
+  userId: string;
+  /** The name shown beside their comments. */
+  name: string;
+  memberSince: string;
+}
+
+export interface SuspendedMemberListResponse {
+  items: SuspendedMember[];
+  page: number;
+  pageSize: number;
+  total: number;
+}
