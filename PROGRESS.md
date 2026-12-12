@@ -21,7 +21,7 @@ vision.
 | 3B. Roles, permissions, SUPER_ADMIN, routes | COMPLETE (owner reports Clerk flow works)              |
 | 3C. Phase 3 finalization                    | COMPLETE: see "Phase 3 finalization"                   |
 | 4. Content platform (sermons, media)        | IMPLEMENTED: storage adapter verified vs real Supabase |
-| 5. Discipleship and engagement              | IMPLEMENTED: ONE SECOND-MEMBER CHECK LEFT              |
+| 5. Discipleship and engagement              | COMPLETE: some manual checks documented                |
 | 6+. Contributor workflow, auditing          | NOT STARTED                                            |
 
 Phase 2 is not complete until every item of the manual checklist
@@ -30,11 +30,9 @@ real Clerk applications and real webhook deliveries from both.
 
 ## Git
 
-- `main` = `origin/main` = `4592383`: Phases 1 to 4.
-- Phase 5 is on `feature/phase-5-discipleship` (from `4592383`), **not pushed
-  and not merged**. `git log --oneline main..HEAD` lists its commits: member
-  foundations, discovery, reading plans, study notes, community, analytics,
-  web integration, a member-cache fix, docs, and the review remediation.
+- `main` holds Phases 1 to 5. Phase 5 was fast-forwarded from
+  `feature/phase-5-discipleship` (based on `4592383`) after acceptance, and the
+  feature branch was deleted. Start new work on a new feature branch.
 
 ## Phase 5: discipleship and engagement
 
@@ -87,11 +85,18 @@ suspension, reactivation and analytics. It found three small defects, fixed.
 | Development database: migration status and drift                | up to date, no drift                          |
 | `pnpm engagement:cleanup`; `pnpm storage:cleanup --dry-run`     | run; real storage removal not run             |
 
-**Still open before merging to `main`:** with a second member, report a comment,
-dismiss the report as staff, and confirm another member's note is not readable.
-Not checked in a browser: a staff account without a permission, a real
-narrow-screen device (pages were checked in a 375 px frame), the browser's own
-leave-page dialog, real webhooks for deletion, and deployment.
+**Manual verification items** (accepted by the owner, not done in a browser):
+
+- With a second member: another member's note is not readable (covered by API
+  ownership tests and a web account-switch test); report a comment and dismiss
+  the report as staff (covered by API tests).
+- A staff account without a permission, a real phone (pages were checked in a
+  375 px frame), the browser's own leave-page dialog, real deletion webhooks,
+  and deployment.
+
+The acceptance test records were removed or archived through the app. An
+archived test plan and announcement remain in the development database.
+`storage:cleanup` has five abandoned uploads pending, unreviewed and not run.
 
 **Before production:** schedule `engagement:cleanup` daily and `storage:cleanup`
 hourly, keep one API instance, and drop query strings from proxy and host logs.
