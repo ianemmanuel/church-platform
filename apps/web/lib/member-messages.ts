@@ -9,7 +9,7 @@ const MESSAGES: Record<string, string> = {
   NOT_ENROLLED: "Start this plan first.",
   NETWORK_ERROR: "The service could not be reached. Check your connection.",
   VERSION_CONFLICT:
-    "This was changed somewhere else. Reload and apply your change again.",
+    "This was changed somewhere else since you opened it. Nothing was overwritten.",
 };
 
 /** Codes whose API message is written for the member to read. */
