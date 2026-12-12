@@ -455,6 +455,8 @@ model Message {
   planDays         ReadingPlanDay[]
   studyNotes       StudyNote[]
   comments         Comment[]
+  engagementDaily  EngagementDaily[]
+  engagementDedup  EngagementDedup[]
 
   @@index([status, updatedAt(sort: Desc)])
   @@index([authorId, updatedAt(sort: Desc)])
@@ -914,4 +916,40 @@ model Announcement {
 
   @@index([status, publishAt(sort: Desc)])
   @@map("announcements")
+}
+
+// ---------------------------------------------------------------------------
+// Anonymous engagement counters. No table here refers to a user, an address or
+// a device; the dedup rows hold a hash that changes daily and are deleted.
+// ---------------------------------------------------------------------------
+
+enum EngagementKind {
+  VIEW
+  /// An approximation: enough visible time and the end of the text reached.
+  READ
+
+  @@map("engagement_kind")
+}
+
+model EngagementDaily {
+  /// UTC calendar day.
+  day       DateTime       @db.Date
+  messageId String         @map("message_id") @db.Uuid
+  message   Message        @relation(fields: [messageId], references: [id], onDelete: Restrict)
+  kind      EngagementKind
+  count     Int
+
+  @@id([day, messageId, kind])
+  @@map("engagement_daily")
+}
+
+model EngagementDedup {
+  day         DateTime       @db.Date
+  messageId   String         @map("message_id") @db.Uuid
+  message     Message        @relation(fields: [messageId], references: [id], onDelete: Restrict)
+  kind        EngagementKind
+  visitorHash String         @map("visitor_hash")
+
+  @@id([day, messageId, kind, visitorHash])
+  @@map("engagement_dedup")
 }

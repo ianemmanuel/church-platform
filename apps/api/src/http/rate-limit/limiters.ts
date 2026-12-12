@@ -26,6 +26,8 @@ export interface RateLimitSettings {
   memberWritePerMinute: number;
   /** Comments posted, edited or reported (per identity). */
   commentWritePerMinute: number;
+  /** Anonymous engagement records (per IP). */
+  engagementPerMinute: number;
 }
 
 export interface RateLimiters {
@@ -39,6 +41,7 @@ export interface RateLimiters {
   contentRoutes: RequestHandler;
   memberWrite: RequestHandler;
   commentWrite: RequestHandler;
+  engagement: RequestHandler;
   publicWebhook: RequestHandler;
   adminWebhook: RequestHandler;
 }
@@ -123,6 +126,7 @@ export function createRateLimiters(settings: RateLimitSettings): RateLimiters {
       keyGenerator: verifiedIdentityKey,
     }),
     contentRoutes: perIp("content", MINUTE, settings.contentPerMinute),
+    engagement: perIp("engagement", MINUTE, settings.engagementPerMinute),
     commentWrite: rateLimit({
       ...common,
       identifier: "comment-write",

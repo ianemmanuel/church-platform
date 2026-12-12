@@ -27,7 +27,9 @@ import { createMemberRouter } from "./http/routes/member.js";
 import { createAnnouncementService } from "./community/announcements.js";
 import { createCommentService } from "./community/comments.js";
 import { createModerationService } from "./community/moderation.js";
+import { createEngagementService } from "./engagement/engagement.js";
 import { createPublicCommunityRouter } from "./http/routes/community.js";
+import { createPublicEngagementRouter } from "./http/routes/engagement.js";
 import { createPublicContentRouter } from "./http/routes/content.js";
 import {
   createContentService,
@@ -122,6 +124,7 @@ export function createApp({
   const limiters = createRateLimiters(rateLimits);
   const planReader = createPlanReader(db);
   const comments = createCommentService(db);
+  const engagement = createEngagementService(db);
   const announcements = createAnnouncementService(db);
 
   app.use(
@@ -219,6 +222,7 @@ export function createApp({
     createPublicContentRouter(content),
     createPublicPlanRouter(planReader),
     createPublicCommunityRouter(comments, announcements),
+    createPublicEngagementRouter(engagement, limiters.engagement),
   );
   app.use(
     "/v1/public",
@@ -261,6 +265,7 @@ export function createApp({
           announcements,
           moderation: createModerationService(db),
         },
+        engagement,
       }),
     ),
   );

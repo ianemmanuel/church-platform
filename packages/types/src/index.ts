@@ -86,3 +86,4 @@ export type {
   PublicCommentListResponse,
   RestrictionListResponse,
 } from "./community.js";
+export type { AnalyticsResponse, EngagementKindDto } from "./engagement.js";

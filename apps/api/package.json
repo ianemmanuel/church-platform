@@ -16,6 +16,7 @@
     "reconcile-invitations": "tsx --conditions=@repo/source --env-file-if-exists=.env src/cli/reconcile-invitations.ts",
     "grant-super-admin": "tsx --conditions=@repo/source --env-file-if-exists=.env src/cli/grant-super-admin.ts",
     "revoke-super-admin": "tsx --conditions=@repo/source --env-file-if-exists=.env src/cli/revoke-super-admin.ts",
+    "engagement-cleanup": "tsx --conditions=@repo/source --env-file-if-exists=.env src/cli/engagement-cleanup.ts",
     "storage-cleanup": "tsx --conditions=@repo/source --env-file-if-exists=.env src/cli/storage-cleanup.ts",
     "storage-setup": "tsx --conditions=@repo/source --env-file-if-exists=.env src/cli/storage-setup.ts"
   },

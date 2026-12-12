@@ -23,12 +23,14 @@ import { createContentAdminRouter } from "./content.js";
 import type { ContentService } from "../../content/messages.js";
 import type { AnnouncementService } from "../../community/announcements.js";
 import type { ModerationService } from "../../community/moderation.js";
+import type { EngagementService } from "../../engagement/engagement.js";
 import type { MediaService } from "../../media/media-service.js";
 import type { PlanManagement } from "../../plans/management.js";
 import {
   createAdminAnnouncementRouter,
   createModerationRouter,
 } from "./community.js";
+import { createAnalyticsRouter } from "./engagement.js";
 import { createAdminPlanRouter } from "./plans.js";
 
 /**
@@ -44,6 +46,7 @@ export interface AdministrationRouterDeps {
   /** Content (sermons) and cover uploads; mounted under /content. */
   content: { content: ContentService; media: MediaService };
   plans: PlanManagement;
+  engagement: EngagementService;
   community: {
     announcements: AnnouncementService;
     moderation: ModerationService;
@@ -119,6 +122,7 @@ export function createAdministrationRouter({
   content,
   plans,
   community,
+  engagement,
 }: AdministrationRouterDeps): Router {
   const router = Router();
   router.use(loadPrincipal(db));
@@ -265,6 +269,7 @@ export function createAdministrationRouter({
     createAdminAnnouncementRouter(community.announcements),
   );
   router.use("/comments", createModerationRouter(community.moderation));
+  router.use("/analytics", createAnalyticsRouter(engagement));
 
   return router;
 }

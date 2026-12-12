@@ -5,6 +5,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AddNoteLink } from "@/components/add-note-link";
 import { Discussion } from "@/components/discussion";
+import { EngagementTracker } from "@/components/engagement-tracker";
 import { formatDate, getSermon } from "@/lib/content";
 
 type Params = Promise<{ slug: string }>;
@@ -89,6 +90,10 @@ export default async function SermonPage({ params }: { params: Params }) {
           </figure>
         )}
         <MessageBody body={sermon.body} />
+        <EngagementTracker
+          slug={sermon.slug}
+          readingMinutes={sermon.readingMinutes}
+        />
         <div className="mt-8">
           <AddNoteLink sermon={sermon.slug} />
         </div>

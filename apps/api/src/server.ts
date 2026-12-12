@@ -180,6 +180,7 @@ async function main(): Promise<void> {
       contentPerMinute: env.RATE_LIMIT_CONTENT_PER_MINUTE,
       memberWritePerMinute: env.RATE_LIMIT_MEMBER_WRITE_PER_MINUTE,
       commentWritePerMinute: env.RATE_LIMIT_COMMENT_WRITE_PER_MINUTE,
+      engagementPerMinute: env.RATE_LIMIT_ENGAGEMENT_PER_MINUTE,
     },
   });
   const server = app.listen(env.PORT, env.HOST, () => {

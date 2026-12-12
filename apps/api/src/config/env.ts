@@ -164,6 +164,8 @@ const envSchema = z
     RATE_LIMIT_MEMBER_WRITE_PER_MINUTE: limit(30),
     // Comments posted, edited or reported, per verified identity.
     RATE_LIMIT_COMMENT_WRITE_PER_MINUTE: limit(10),
+    // Anonymous view and read records, per client IP.
+    RATE_LIMIT_ENGAGEMENT_PER_MINUTE: limit(120),
 
     // Supabase Storage for sermon cover images. SERVER-ONLY: the service-role
     // key bypasses all row-level security and must never reach a browser, a

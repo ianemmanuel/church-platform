@@ -12,6 +12,7 @@ export interface AdminSection {
     | "/plans"
     | "/announcements"
     | "/comments"
+    | "/analytics"
     | "/pastor"
     | "/contributors"
     | "/users";
@@ -40,6 +41,7 @@ const SECTIONS: readonly (AdminSection & {
     requires: ["announcements.manage"],
   },
   { href: "/comments", label: "Comments", requires: ["comments.moderate"] },
+  { href: "/analytics", label: "Analytics", requires: ["analytics.view"] },
   { href: "/pastor", label: "Pastor", requires: ["pastor.appoint"] },
   {
     href: "/contributors",

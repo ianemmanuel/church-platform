@@ -60,6 +60,10 @@ describe("discipleship navigation", () => {
       ),
       ["/", "/announcements", "/comments"],
     );
+    assert.deepEqual(
+      visibleSections(["analytics.view"]).map((s) => s.href),
+      ["/", "/analytics"],
+    );
   });
 });
 
