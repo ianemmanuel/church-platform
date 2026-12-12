@@ -37,20 +37,20 @@ A user may hold more than one role; the effective permissions are the union.
 The catalogue lives in `apps/api/src/authorization/permissions.ts`. Every
 permission belongs to exactly one pool.
 
-| Permission              | Pool        | Authorizes                                                                                                                                    |
-| ----------------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `content.submit`        | CONTRIBUTOR | Create drafts and submit them for review (content module, Phase 4)                                                                            |
-| `content.edit_own`      | CONTRIBUTOR | Edit drafts they created                                                                                                                      |
-| `content.edit_assigned` | CONTRIBUTOR | Edit content **explicitly assigned** to them; never all content. The per-item assignment arrives with the content module (no generic ACL now) |
-| `content.review`        | PASTOR      | Review submissions: request changes, approve or reject (review and approval are one permission)                                               |
-| `content.publish`       | PASTOR      | Publish approved content, or unpublish it                                                                                                     |
-| `contributors.view`     | PASTOR      | See Contributors, their status and permissions, and pending Contributor invitations                                                           |
-| `contributors.invite`   | PASTOR      | Invite Contributors; revoke pending Contributor invitations                                                                                   |
-| `contributors.manage`   | PASTOR      | Suspend, reactivate or remove Contributors; assign their permissions                                                                          |
-| `pastor.appoint`        | SUPER_ADMIN | Invite, appoint, replace and end the Pastor; revoke Pastor invitations                                                                        |
-| `users.view`            | SUPER_ADMIN | See all privileged accounts, their status and roles                                                                                           |
-| `users.manage`          | SUPER_ADMIN | Suspend or reactivate privileged accounts; make an existing account a Contributor. Never creates SUPER_ADMIN                                  |
-| `permissions.manage`    | SUPER_ADMIN | Assign the active Pastor's permissions                                                                                                        |
+| Permission              | Pool        | Authorizes                                                                                                                                                  |
+| ----------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `content.submit`        | CONTRIBUTOR | Create drafts and submit them for review (content module)                                                                                                   |
+| `content.edit_own`      | CONTRIBUTOR | Edit drafts they created                                                                                                                                    |
+| `content.edit_assigned` | CONTRIBUTOR | Edit content **explicitly assigned** to them; never all content. **Grants nothing yet**: the per-item assignment does not exist and there is no generic ACL |
+| `content.review`        | PASTOR      | Review submissions: request changes, approve or reject (review and approval are one permission)                                                             |
+| `content.publish`       | PASTOR      | Publish approved content, or unpublish it                                                                                                                   |
+| `contributors.view`     | PASTOR      | See Contributors, their status and permissions, and pending Contributor invitations                                                                         |
+| `contributors.invite`   | PASTOR      | Invite Contributors; revoke pending Contributor invitations                                                                                                 |
+| `contributors.manage`   | PASTOR      | Suspend, reactivate or remove Contributors; assign their permissions                                                                                        |
+| `pastor.appoint`        | SUPER_ADMIN | Invite, appoint, replace and end the Pastor; revoke Pastor invitations                                                                                      |
+| `users.view`            | SUPER_ADMIN | See all privileged accounts, their status and roles                                                                                                         |
+| `users.manage`          | SUPER_ADMIN | Suspend or reactivate privileged accounts; make an existing account a Contributor. Never creates SUPER_ADMIN                                                |
+| `permissions.manage`    | SUPER_ADMIN | Assign the active Pastor's permissions                                                                                                                      |
 
 **Consolidated from the proposed list:**
 
@@ -59,8 +59,19 @@ permission belongs to exactly one pool.
   exists yet. It is added when one does, and SUPER_ADMIN gets it
   automatically.
 
-The `content.*` permissions are the foundation for the editorial workflow.
-Nothing checks them until the content module exists.
+The `content.*` permissions drive the editorial workflow (`docs/content.md`):
+
+- `content.submit`: create messages and submit or withdraw one's own.
+- `content.edit_own`: edit one's own messages.
+- `content.review`: request changes or approve submitted messages.
+- `content.publish`: publish, unpublish, archive and restore.
+- An **editor** (holds both `content.review` and `content.publish`) may edit any
+  message they can see.
+- `content.edit_assigned` is **not consumed**: with no per-item assignment it
+  grants nothing, and it must never be read as "edit everything".
+
+Every content route and service method checks these against the message's
+current state, from the database, on every request.
 
 **Adding a permission:**
 

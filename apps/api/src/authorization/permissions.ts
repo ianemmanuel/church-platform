@@ -25,7 +25,7 @@ import type {
 export type { PermissionKey, PermissionPool, RoleName };
 
 const definitions = {
-  // ---- CONTRIBUTOR pool (future editorial work; no content yet) ----------
+  // ---- CONTRIBUTOR pool (editorial work: see docs/content.md) ------------
   "content.submit": {
     pool: "CONTRIBUTOR",
     description: "Create drafts and submit them for the Pastor's review.",
@@ -37,7 +37,7 @@ const definitions = {
   "content.edit_assigned": {
     pool: "CONTRIBUTOR",
     description:
-      "Edit content explicitly assigned to them. Never all content: it needs a per-item assignment, which arrives with the content module.",
+      "Edit content explicitly assigned to them. Never all content: it needs a per-item assignment, which does not exist yet, so this grants nothing today.",
   },
   // ---- PASTOR pool --------------------------------------------------------
   "content.review": {

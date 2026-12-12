@@ -33,15 +33,16 @@ vision and roadmap: `docs/ChurchPlatform.pdf`.
 A modular monolith: Turborepo plus pnpm, two separately deployed Next.js apps, one
 Express API, one PostgreSQL database accessed only through Prisma.
 
-| Path              | Responsibility                                                                                                                                            |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `apps/web`        | Public app. Uses the **public** Clerk instance. No privileged logic, no DB access.                                                                        |
-| `apps/admin`      | Privileged admin app. Uses the **privileged** Clerk instance. Every route requires sign-in, but signing in is not authorization: Express decides.         |
-| `apps/api`        | Central backend. Verifies tokens from both Clerk instances independently, owns authorization and business rules, and is the **only runtime DB consumer**. |
-| `packages/db`     | Prisma schema, migrations, client factory. Tagged `server-only`; only `apps/api` may depend on it (`pnpm check-boundaries`).                              |
-| `packages/types`  | Wire contracts shared by the API and the frontends.                                                                                                       |
-| `packages/ui`     | Tailwind v4 tokens, shadcn/ui components, `cn()`.                                                                                                         |
-| `packages/config` | ESLint configs. `packages/tsconfig`: strict TS presets.                                                                                                   |
+| Path               | Responsibility                                                                                                                                            |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/web`         | Public app. Uses the **public** Clerk instance. No privileged logic, no DB access.                                                                        |
+| `apps/admin`       | Privileged admin app. Uses the **privileged** Clerk instance. Every route requires sign-in, but signing in is not authorization: Express decides.         |
+| `apps/api`         | Central backend. Verifies tokens from both Clerk instances independently, owns authorization and business rules, and is the **only runtime DB consumer**. |
+| `packages/db`      | Prisma schema, migrations, client factory. Tagged `server-only`; only `apps/api` may depend on it (`pnpm check-boundaries`).                              |
+| `packages/types`   | Wire contracts shared by the API and the frontends.                                                                                                       |
+| `packages/content` | Pure content rules shared by the API and both apps: Bible books, Scripture references, the Markdown subset, slugs. No I/O.                                |
+| `packages/ui`      | Tailwind v4 tokens, shadcn/ui components, `cn()`.                                                                                                         |
+| `packages/config`  | ESLint configs. `packages/tsconfig`: strict TS presets.                                                                                                   |
 
 Two Clerk instances: **public** (visitors, members) and **privileged** (platform
 owner, pastor, future contributors). They are separate identity domains. The same
@@ -138,6 +139,25 @@ person may hold one account in each, and the two are never linked automatically
   Invitations confer only their backend-fixed role, with no permissions.
 - Auditing is deferred: do not add audit tables, events or middleware
   until it is designed.
+- Content (`docs/content.md`): `messages` is the editable working copy,
+  `message_revisions` are immutable snapshots, and the public site reads only
+  the live revision (`live_revision_id`). Published content is never edited in
+  place. Editing approved or published content discards the approval. Every
+  content mutation runs under the message advisory lock with the caller's
+  `expectedVersion`. `content.edit_assigned` grants nothing (no per-item
+  assignment exists); never treat it as "edit everything". Message bodies are
+  stored as text and rendered from a parsed tree; never add raw-HTML rendering
+  (`dangerouslySetInnerHTML`). Public content routes (`/v1/content`) read live
+  revisions only and expose no internal ids.
+- Media: file bytes never pass through Express; the browser uploads straight
+  to a PRIVATE Supabase bucket with a signed upload token for one
+  server-chosen path. The client never supplies bucket, path, MIME limits or
+  owner. The Supabase service-role key exists only in `apps/api` (never
+  `NEXT_PUBLIC_*`, never logged or returned). Storage identity in PostgreSQL
+  is (provider, bucket, object path), never a URL. Finalization takes only an
+  upload id and inspects the stored object. Objects are removed only through
+  `pnpm storage:cleanup` (idempotent, retried, never for referenced media).
+  Lock order for content: message → media.
 - Lock order: identity → invitation → pastor office → roles(user) →
   super-admin.
 - No public path may create privileged accounts or grant privileged roles.

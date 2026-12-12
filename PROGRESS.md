@@ -13,15 +13,15 @@ vision.
 
 ## Phase status
 
-| Phase                                       | Status                                    |
-| ------------------------------------------- | ----------------------------------------- |
-| 1. Monorepo and infrastructure foundation   | COMPLETE                                  |
-| 2. Dual Clerk auth, rate limits, webhooks   | IMPLEMENTED: AWAITING REAL-CLERK CHECKS   |
-| 3A. Identity, Pastor office, invitations    | COMPLETE (owner reports Clerk flow works) |
-| 3B. Roles, permissions, SUPER_ADMIN, routes | COMPLETE (owner reports Clerk flow works) |
-| 3C. Phase 3 finalization                    | COMPLETE: see "Phase 3 finalization"      |
-| 4. Product foundation and sermon module     | NOT STARTED                               |
-| 5+. Community modules, contributor workflow | NOT STARTED                               |
+| Phase                                       | Status                                               |
+| ------------------------------------------- | ---------------------------------------------------- |
+| 1. Monorepo and infrastructure foundation   | COMPLETE                                             |
+| 2. Dual Clerk auth, rate limits, webhooks   | IMPLEMENTED: AWAITING REAL-CLERK CHECKS              |
+| 3A. Identity, Pastor office, invitations    | COMPLETE (owner reports Clerk flow works)            |
+| 3B. Roles, permissions, SUPER_ADMIN, routes | COMPLETE (owner reports Clerk flow works)            |
+| 3C. Phase 3 finalization                    | COMPLETE: see "Phase 3 finalization"                 |
+| 4. Content platform (sermons, media)        | IMPLEMENTED: see "Phase 4"; NOT RUN vs real Supabase |
+| 5+. Community modules, contributor workflow | NOT STARTED                                          |
 
 Phase 2 is not complete until every item of the manual checklist
 (`docs/authentication.md` §8, including webhook checks W1–W10) passes with the
@@ -29,8 +29,8 @@ real Clerk applications and real webhook deliveries from both.
 
 ## Git
 
-- Branch `feature/dual-clerk-authentication`. Check `git status -sb` for the
-  current remote and tracking state; the intended remote is
+- Branch `feature/phase-4-content` (from `main` at `3b258e6`, which holds Phases 1 to
+  3). Not pushed and not merged: that needs separate authorization. The remote is
   `github.com/ianemmanuel/church-platform`.
 - Commits, oldest first:
   - `35ae337` chore: establish monorepo infrastructure foundation
@@ -49,7 +49,10 @@ real Clerk applications and real webhook deliveries from both.
   - `f603510` feat(authz): add roles, permission pools, authorization and
     SUPER_ADMIN bootstrap (Phase 3B)
   - `a257842` docs: record Phase 3B commit in PROGRESS
-  - the Phase 3 finalization commit (`git log --oneline -3`)
+  - `3b258e6` fix(phase3): finalize Phase 3 (on `main`)
+  - Phase 4, on `feature/phase-4-content`: `3a5d102` content domain, contracts and
+    schema; `6a66c18` API workflow, storage and public reading; then the web
+    pages, admin UI and docs commits (`git log --oneline main..HEAD`)
 - `apps/admin/.env.example` has two blank lines added by the owner. That change is
   deliberately left uncommitted; no keys are in it.
 
@@ -274,6 +277,47 @@ and a fake Clerk API.
 | `admin:revoke-super-admin` with an unknown ID against the development database                           | refused, exit 2, nothing written                                                                                                                                  |
 | Development data afterwards                                                                              | 3 users, 3 identities, **1 SUPER_ADMIN grant (intentional, untouched)**, 0 appointments, memberships and invitations; no leftover test schemas in either database |
 
+## Phase 4: content platform
+
+Details: `docs/content.md`. Built: messages (sermons) with Scripture references and
+topics; workflow DRAFT → SUBMITTED → CHANGES_REQUESTED → APPROVED → PUBLISHED, plus
+unpublish, archive and restore; immutable published revisions; direct-to-Supabase
+cover uploads with a verified lifecycle and a cleanup command; admin overview, list,
+editor and review UI; public `/sermons` list and detail pages.
+
+**Decisions**
+
+- `messages` is the working copy; `message_revisions` are immutable (DB trigger)
+  snapshots; public = `live_revision_id IS NOT NULL`. Editing approved or
+  published content returns it to DRAFT and keeps the old revision live.
+- Optimistic concurrency (`version`) plus a per-message advisory lock. Lock order for
+  content: message → media (separate from the identity chain).
+- Shared pure rules in `packages/content`; no HTML is ever rendered (Markdown
+  subset → typed tree → React).
+- Private bucket + signed read URLs; no storage RLS policies needed. The
+  service-role key is API-only. Storage identity = (provider, bucket, path).
+- `content.edit_assigned` is inert (documented); an _editor_ holds review + publish.
+- New unauthenticated read prefix `/v1/content` (own per-IP limiter).
+
+**Verification (2026-12-12), all actually run**
+
+| Check                                                                 | Result                                                 |
+| --------------------------------------------------------------------- | ------------------------------------------------------ |
+| `pnpm lint`, `pnpm check-types` (11 tasks each)                       | pass                                                   |
+| `pnpm format:check`, `pnpm check-boundaries`                          | pass (160 files, no issues)                            |
+| `prisma validate`                                                     | valid                                                  |
+| `prisma migrate deploy` + `status` on a scratch schema of `<db>_test` | all 8 migrations applied; "up to date"; schema dropped |
+| `prisma migrate diff` (migrated scratch schema vs `schema.prisma`)    | no drift                                               |
+| `pnpm test`, run 3 times in a row                                     | api 251/251, admin 16/16, content 16/16, every run     |
+| `pnpm build` (all apps and packages)                                  | 7/7; web and admin list the new routes                 |
+| Browser bundles searched for the service-role key                     | absent from `.next/static` (both apps)                 |
+
+The content HTTP tests (39) run the real Express app, real token verification and
+real PostgreSQL (isolated schema) with an **in-memory fake storage**; the Supabase
+adapter is tested against a fake client. **Nothing was run against a real Supabase
+project, and the Next.js pages were built but not exercised in a browser.** The
+development database has not had the migration applied: run `pnpm db:deploy`.
+
 ## Security review (Phase 2 hardening): findings and fixes
 
 | Finding                                                                                    | Fix                                                                                  |
@@ -357,11 +401,17 @@ delivery from Clerk has been received yet.
   HTTP or the UI, and it keeps no history (auditing is deferred).
   **Suspending the Pastor** removes their authority but keeps the appointment;
   end it explicitly.
-- **`content.*` permissions** have no consumers until the content module;
-  `content.edit_assigned` needs the per-item grant then.
-- **Admin UI** has no client-side confirmation dialogs beyond required
-  checkboxes. It is type-checked, linted and built; the owner reports using it
-  with real Clerk, but no automated browser test exists.
+- **`content.edit_assigned`** is documented but inert: it needs a per-item
+  assignment (none exists, no generic ACL), so it grants nothing.
+- **Cover URLs expire** (private bucket, default 6 h): link-preview `og:image`
+  URLs can go stale. See `docs/content.md` §5 for the alternative.
+- **JPEG dimensions** are not read at finalization (PNG and WebP are).
+- **Admin identity rate limit** (30/min default) is easy to reach with several
+  API calls per page; raise it (must stay ≤ the public one) if staff see 429s.
+- **No browser/e2e tests** for the editor or the public pages (logic is in unit-tested
+  helpers; the pages are linted, type-checked and built).
+- **Admin UI** has inline confirmation for publish, unpublish and archive and
+  required checkboxes elsewhere; no automated browser test exists.
 - **Reconciliation is manual** (CLI); schedule it once invitations are in use.
 - **Former Pastor names are kept** after Clerk deletion, for attribution.
   Revisit if a data-erasure policy is adopted.
@@ -378,29 +428,37 @@ delivery from Clerk has been received yet.
    (#1–#12, W1–W10, I1–I4, A1–A4) and record the results here. The owner
    reports the flows work; nothing here was re-run by Claude.
 2. Phase 2 stays "implemented" until that checklist is recorded.
+3. **Supabase** (`docs/content.md` §5): create or pick a project, set the API and admin
+   variables, `pnpm storage:setup`, `pnpm db:deploy`, then walk the manual
+   checks in §5.4 (upload, SVG and size refusal, publish with a cover, cleanup dry run).
+4. Look at `/sermons` and the admin editor in a browser (keyboard, narrow screen).
 
 ## Next actions
 
-- Push the branch and open a pull request (needs separate authorization).
-- Design auditing (separate task), then Phase 4 (content module, which consumes
-  the `content.*` permissions).
+- Owner: apply the migration, configure Supabase, run the manual checks above.
+- Push `feature/phase-4-content`, open a pull request and merge (needs separate
+  authorization); schedule `pnpm storage:cleanup` hourly.
+- Then: auditing design (still deferred), announcements, comments and bookmarks.
 
 ## Session handoff
 
-- **State:** Phases 1–3 are implemented, committed and verified as above. The
-  Phase 3 finalization commit is the latest implementation commit.
+- **State:** Phases 1–3 are on `main`. Phase 4 is implemented and committed on
+  `feature/phase-4-content` (not pushed). `apps/admin/.env.example` still carries the
+  owner's two stray blank lines in the working tree; my Supabase placeholder lines
+  were committed on top of the committed version without them.
 - **Roles:** SUPER_ADMIN (`super_admin_grants`, terminal only), PASTOR (the
   ACTIVE `pastor_appointments` row) and CONTRIBUTOR (`contributor_memberships`),
   each with individually assigned permissions from the 12-key catalogue in
   `apps/api/src/authorization/permissions.ts`. Details: `docs/authorization.md`.
 - **Development database:** it holds one intentional SUPER_ADMIN grant (the
   existing administrator). Do not revoke, recreate or reset it. Never run tests
-  or migrations destructively against it.
+  or migrations destructively against it. It does not have the Phase 4 migration yet.
 - **Local state:** the owner's real Clerk values are in the local env files;
   never print, populate or overwrite them. `ADMIN_APP_ORIGIN` is unset locally
-  and defaults to `http://localhost:3001`.
+  and defaults to `http://localhost:3001`. No Supabase values exist locally.
 - **Dev requirements:** PostgreSQL on `localhost:5432` (`pnpm docker:up`) and
-  `pnpm db:deploy` (7 migrations) before `pnpm dev`. `pnpm test` needs the same
+  `pnpm db:deploy` (8 migrations) before `pnpm dev`. `pnpm test` needs the same
   server and creates its own `<database>_test` database.
 - **CLIs:** `pnpm admin:invite-root`, `admin:grant-super-admin [--additional]`,
-  `admin:revoke-super-admin`, `admin:reconcile-invitations`.
+  `admin:revoke-super-admin`, `admin:reconcile-invitations`, `storage:setup`,
+  `storage:cleanup [--dry-run]`.

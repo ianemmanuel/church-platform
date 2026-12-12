@@ -5,13 +5,15 @@ Scripture engagement and reading plans. It is a modular monolith: two separately
 deployed Next.js frontends and one central Express API, all in a Turborepo
 monorepo. Product vision and architecture: [`docs/ChurchPlatform.pdf`](docs/ChurchPlatform.pdf).
 
-**Current status:** Phase 1 (infrastructure) is complete. Phase 2 (dual Clerk
-authentication, API rate limiting, Clerk webhook identity sync) is implemented
-and passes its automated tests, but is **awaiting verification against the
-real Clerk applications and real webhook deliveries**
-([checklist](docs/authentication.md#8-manual-verification-checklist-requires-real-credentials)).
-Signing in proves _who_ someone is; there is no authorization (roles,
-permissions) and no product feature yet.
+**Current status:** Phases 1 to 3 (infrastructure, dual Clerk authentication with
+webhook identity sync, internal identities, Pastor office, invitations, roles and
+permissions) are implemented. Phase 4, the content platform (sermons with
+Scripture references, an editorial workflow, Supabase-backed cover images, an
+admin editor and the public sermon pages), is implemented on the
+`feature/phase-4-content` branch; it has **not been run against a real Supabase
+project** yet ([`docs/content.md`](docs/content.md) lists the setup and manual
+checks). The Clerk flows still await the owner's recorded real-credential
+checklist ([`docs/authentication.md`](docs/authentication.md#8-manual-verification-checklist-requires-real-credentials)).
 See [`PROGRESS.md`](PROGRESS.md) for details.
 
 ## Documentation
@@ -20,6 +22,8 @@ See [`PROGRESS.md`](PROGRESS.md) for details.
 | ---------------------------------------------------- | ---------------------------------------------------------------- |
 | [`docs/ChurchPlatform.pdf`](docs/ChurchPlatform.pdf) | Product vision, architecture, roadmap                            |
 | [`docs/authentication.md`](docs/authentication.md)   | Auth, webhooks, credentials map, rate limits, manual checklist   |
+| [`docs/authorization.md`](docs/authorization.md)     | Roles, permission pools, SUPER_ADMIN, authorization rules        |
+| [`docs/content.md`](docs/content.md)                 | Sermons, editorial workflow, Supabase Storage setup, cleanup     |
 | [`PROGRESS.md`](PROGRESS.md)                         | Current phase, decisions, verification results, open issues      |
 | [`CLAUDE.md`](CLAUDE.md)                             | Architecture and security rules for contributors and AI sessions |
 
@@ -33,6 +37,7 @@ apps/
 packages/
   db/          Prisma schema, migrations, server-only DB client factory
   types/       API wire contracts shared by api, web and admin
+  content/     Pure content rules: Bible books, Scripture references, Markdown subset
   ui/          Tailwind v4 theme tokens, shadcn/ui config, cn() helper
   config/      Shared ESLint configs (typescript-eslint, Next, Node)
   tsconfig/    Shared strict TypeScript configs
@@ -96,6 +101,8 @@ All commands run from the repository root.
 | Run tests                          | `pnpm test`                                                                |
 | Check package boundaries           | `pnpm check-boundaries`                                                    |
 | Format / check formatting          | `pnpm format` · `pnpm format:check`                                        |
+| Create the private media bucket    | `pnpm storage:setup`                                                       |
+| Remove orphaned uploads            | `pnpm storage:cleanup [--dry-run] [--limit N]`                             |
 
 ### Database
 
@@ -172,6 +179,12 @@ API authentication and rate-limit variables (`apps/api/.env`); `<X>` is
 | `ADMIN_APP_ORIGIN`                 | Admin app origin for invitation redirects (default `http://localhost:3001`; required, https, in production) |
 | `CLERK_<X>_WEBHOOK_SIGNING_SECRET` | That application's webhook endpoint secret (`whsec_…`). Blank: endpoint answers 503                         |
 | `RATE_LIMIT_*`                     | Limits per layer; see [rate limiting](#rate-limiting)                                                       |
+
+Content and media (`apps/api/.env`, details in [`docs/content.md`](docs/content.md)):
+`SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` (**server-only secret**; set both or
+neither), `SUPABASE_STORAGE_BUCKET` (default `message-media`),
+`MEDIA_SIGNED_READ_TTL_SECONDS` and `RATE_LIMIT_CONTENT_PER_MINUTE`. The admin app
+needs only `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
 
 Next.js variables (`apps/web/.env.local` for the **public** application,
 `apps/admin/.env.local` for the **privileged** one):
@@ -346,6 +359,7 @@ Layered `express-rate-limit` middleware in the API
    rate limiting, webhook identity sync (implemented; awaiting real-Clerk
    verification)
 3. Internal identities, roles/permissions, platform-owner bootstrap, audit log
-4. Product foundation: layouts, design system, sermons
+4. Content platform: sermons, editorial workflow, Supabase media, public reading
+   (implemented; see [`docs/content.md`](docs/content.md))
 5. Community modules: comments, announcements, reading plans, bookmarks
 6. Contributor workflow
