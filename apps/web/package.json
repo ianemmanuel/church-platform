@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@clerk/nextjs": "7.12.4",
+    "@repo/content": "workspace:*",
     "@repo/types": "workspace:*",
     "@repo/ui": "workspace:*",
     "lucide-react": "1.89.0",

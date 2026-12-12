@@ -25,7 +25,9 @@
     "db:migrate": "pnpm --filter @repo/db migrate:dev",
     "db:deploy": "pnpm --filter @repo/db migrate:deploy",
     "db:status": "pnpm --filter @repo/db migrate:status",
-    "db:studio": "pnpm --filter @repo/db studio"
+    "db:studio": "pnpm --filter @repo/db studio",
+    "storage:setup": "pnpm --filter api run storage-setup",
+    "storage:cleanup": "pnpm --filter api run storage-cleanup"
   },
   "devDependencies": {
     "prettier": "3.10.2",

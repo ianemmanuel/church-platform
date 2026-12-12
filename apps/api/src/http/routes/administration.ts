@@ -19,6 +19,9 @@ import {
 } from "../../authorization/middleware.js";
 import { AuthorizationError } from "../../authorization/principal.js";
 import { AppError, NotFoundError } from "../errors.js";
+import { createContentAdminRouter } from "./content.js";
+import type { ContentService } from "../../content/messages.js";
+import type { MediaService } from "../../media/media-service.js";
 
 /**
  * Privileged administration API, mounted under `/v1/admin` AFTER privileged
@@ -30,6 +33,8 @@ import { AppError, NotFoundError } from "../errors.js";
 export interface AdministrationRouterDeps {
   db: DatabaseClient;
   administration: AdministrationService;
+  /** Content (sermons) and cover uploads; mounted under /content. */
+  content: { content: ContentService; media: MediaService };
 }
 
 const emailBody = z.strictObject({ email: z.string().max(320) });
@@ -98,6 +103,7 @@ const handle =
 export function createAdministrationRouter({
   db,
   administration: admin,
+  content,
 }: AdministrationRouterDeps): Router {
   const router = Router();
   router.use(loadPrincipal(db));
@@ -235,6 +241,9 @@ export function createAdministrationRouter({
       admin.revokeInvitation(getPrincipal(req), param(req, "invitationId")),
     ),
   );
+
+  // ---- Content (sermons, editorial workflow, cover uploads) ---------------
+  router.use("/content", createContentAdminRouter(content));
 
   return router;
 }

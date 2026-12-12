@@ -157,6 +157,34 @@ const envSchema = z
     RATE_LIMIT_PUBLIC_IDENTITY_PER_MINUTE: limit(60),
     RATE_LIMIT_ADMIN_IDENTITY_PER_MINUTE: limit(30),
     RATE_LIMIT_WEBHOOK_PER_MINUTE: limit(300),
+    // Unauthenticated public reading routes (/v1/content), per IP. The web
+    // app's server shares one IP, so this is generous.
+    RATE_LIMIT_CONTENT_PER_MINUTE: limit(600),
+
+    // Supabase Storage for sermon cover images. SERVER-ONLY: the service-role
+    // key bypasses all row-level security and must never reach a browser, a
+    // log or a response. Both unset: uploads answer 503 and the rest of the
+    // API works. Setting only one of them stops startup.
+    SUPABASE_URL: optionalString.refine(
+      (value) =>
+        value === undefined ||
+        /^https:\/\/[a-z0-9-]+\.supabase\.(co|in)\/?$/.test(value) ||
+        /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/?$/.test(value),
+      { message: "must be the project URL, https://<ref>.supabase.co" },
+    ),
+    SUPABASE_SERVICE_ROLE_KEY: optionalString,
+    // Private bucket for message media (created by `pnpm storage:setup`).
+    SUPABASE_STORAGE_BUCKET: z
+      .string()
+      .regex(/^[a-z0-9][a-z0-9-]{2,62}$/, "must be a bucket name")
+      .default("message-media"),
+    // Lifetime of signed read URLs for cover images.
+    MEDIA_SIGNED_READ_TTL_SECONDS: z.coerce
+      .number()
+      .int()
+      .min(300)
+      .max(7 * 24 * 3600)
+      .default(6 * 3600),
 
     // Clerk webhook signing secrets, one per Clerk application (Dashboard →
     // Webhooks → endpoint → Signing Secret). Optional: while unset, that
@@ -182,6 +210,23 @@ const envSchema = z
   .superRefine((env, ctx) => {
     const same = (a: string | undefined, b: string | undefined) =>
       a !== undefined && a === b;
+
+    // Storage is all-or-nothing: half a configuration is a mistake.
+    if (
+      (env.SUPABASE_URL === undefined) !==
+      (env.SUPABASE_SERVICE_ROLE_KEY === undefined)
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: [
+          env.SUPABASE_URL === undefined
+            ? "SUPABASE_URL"
+            : "SUPABASE_SERVICE_ROLE_KEY",
+        ],
+        message:
+          "SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be set together",
+      });
+    }
 
     // Fail closed: each identity domain must be fully configured. Missing
     // configuration never disables authentication.

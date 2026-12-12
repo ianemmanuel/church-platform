@@ -60,3 +60,21 @@ export function requirePermission(permission: PermissionKey): RequestHandler {
     next();
   };
 }
+
+/** Passes when the caller holds at least one of the permissions. */
+export function requireAnyPermission(
+  ...permissions: PermissionKey[]
+): RequestHandler {
+  return (req, _res, next) => {
+    const principal = getPrincipal(req);
+    if (!permissions.some((p) => principal.permissions.has(p))) {
+      req.log.warn(
+        { permissions, userId: principal.userId },
+        "Permission denied",
+      );
+      next(forbidden());
+      return;
+    }
+    next();
+  };
+}

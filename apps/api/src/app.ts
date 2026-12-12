@@ -23,6 +23,15 @@ import {
   type AdministrationService,
 } from "./authorization/administration.js";
 import { createAdministrationRouter } from "./http/routes/administration.js";
+import { createPublicContentRouter } from "./http/routes/content.js";
+import {
+  createContentService,
+  type ContentService,
+} from "./content/messages.js";
+import {
+  createMediaService,
+  type MediaService,
+} from "./media/media-service.js";
 
 export interface AppDependencies {
   logger: Logger;
@@ -57,6 +66,9 @@ export interface AppDependencies {
    * from `db` without invitations (invitation routes answer 503).
    */
   administration?: AdministrationService;
+  /** Sermons and cover uploads. Default: built from `db`, storage unset. */
+  content?: ContentService;
+  media?: MediaService;
 }
 
 export interface ClerkWebhookEndpointConfig {
@@ -86,6 +98,13 @@ export function createApp({
   identitySync,
   confirmInvitation,
   administration = createAdministrationService({ db, invitations: undefined }),
+  media = createMediaService({
+    db,
+    storage: undefined,
+    logger,
+    readTtlSeconds: 6 * 60 * 60,
+  }),
+  content = createContentService({ db, media }),
 }: AppDependencies): Express {
   const app = express();
 
@@ -173,6 +192,12 @@ export function createApp({
   // Each identity domain is mounted with the verifier of exactly one Clerk
   // instance. The URL prefix (server-defined) selects the trusted instance.
   // Privileged routes get stricter limits.
+  // Public reading: unauthenticated, live revisions only, no identity.
+  app.use(
+    "/v1/content",
+    limiters.contentRoutes,
+    createPublicContentRouter(content),
+  );
   app.use(
     "/v1/public",
     limiters.publicRoutes,
@@ -193,7 +218,11 @@ export function createApp({
       },
       // Permission-checked administration (roles and permissions from the
       // database, per request).
-      createAdministrationRouter({ db, administration }),
+      createAdministrationRouter({
+        db,
+        administration,
+        content: { content, media },
+      }),
     ),
   );
 

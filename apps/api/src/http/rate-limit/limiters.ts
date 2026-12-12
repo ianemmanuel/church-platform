@@ -20,6 +20,8 @@ export interface RateLimitSettings {
   publicIdentityPerMinute: number;
   adminIdentityPerMinute: number;
   webhookPerMinute: number;
+  /** Unauthenticated public reading routes (per IP). */
+  contentPerMinute: number;
 }
 
 export interface RateLimiters {
@@ -30,6 +32,7 @@ export interface RateLimiters {
   adminAuthFailures: RequestHandler;
   publicIdentity: RequestHandler;
   adminIdentity: RequestHandler;
+  contentRoutes: RequestHandler;
   publicWebhook: RequestHandler;
   adminWebhook: RequestHandler;
 }
@@ -113,6 +116,7 @@ export function createRateLimiters(settings: RateLimitSettings): RateLimiters {
       limit: settings.adminIdentityPerMinute,
       keyGenerator: verifiedIdentityKey,
     }),
+    contentRoutes: perIp("content", MINUTE, settings.contentPerMinute),
     publicWebhook: perIp("public-webhook", MINUTE, settings.webhookPerMinute),
     adminWebhook: perIp("admin-webhook", MINUTE, settings.webhookPerMinute),
   };

@@ -267,3 +267,60 @@ describe("ADMIN_APP_ORIGIN (invitation redirect)", () => {
     );
   });
 });
+
+describe("Supabase Storage configuration", () => {
+  const SECRET = "service-role-secret-value-never-echoed";
+  const URL_OK = "https://abcdefgh.supabase.co";
+
+  it("is optional: unset means uploads are unavailable, not a startup failure", () => {
+    const env = loadEnv(complete);
+    assert.equal(env.SUPABASE_URL, undefined);
+    assert.equal(env.SUPABASE_STORAGE_BUCKET, "message-media");
+    assert.equal(env.MEDIA_SIGNED_READ_TTL_SECONDS, 6 * 3600);
+  });
+
+  it("accepts a project URL together with the service-role key", () => {
+    const env = loadEnv({
+      ...complete,
+      SUPABASE_URL: URL_OK,
+      SUPABASE_SERVICE_ROLE_KEY: SECRET,
+    });
+    assert.equal(env.SUPABASE_URL, URL_OK);
+  });
+
+  it("refuses half a configuration, without echoing the key", () => {
+    assert.match(
+      errorOf({ ...complete, SUPABASE_URL: URL_OK }),
+      /SUPABASE_SERVICE_ROLE_KEY/,
+    );
+    const message = errorOf({ ...complete, SUPABASE_SERVICE_ROLE_KEY: SECRET });
+    assert.match(message, /SUPABASE_URL/);
+    assert.doesNotMatch(message, new RegExp(SECRET));
+  });
+
+  it("rejects malformed URLs, buckets and lifetimes", () => {
+    for (const url of [
+      "http://evil.example",
+      "https://x.supabase.co/path",
+      "https://evil.example",
+    ]) {
+      assert.match(
+        errorOf({
+          ...complete,
+          SUPABASE_URL: url,
+          SUPABASE_SERVICE_ROLE_KEY: SECRET,
+        }),
+        /SUPABASE_URL/,
+        url,
+      );
+    }
+    assert.match(
+      errorOf({ ...complete, SUPABASE_STORAGE_BUCKET: "Bad Bucket!" }),
+      /SUPABASE_STORAGE_BUCKET/,
+    );
+    assert.match(
+      errorOf({ ...complete, MEDIA_SIGNED_READ_TTL_SECONDS: "5" }),
+      /MEDIA_SIGNED_READ_TTL_SECONDS/,
+    );
+  });
+});

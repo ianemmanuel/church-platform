@@ -1,5 +1,8 @@
 import { createDatabaseClient, pingDatabase } from "@repo/db";
 import { createApp } from "./app.js";
+import { createContentService } from "./content/messages.js";
+import { createMediaService } from "./media/media-service.js";
+import { createSupabaseObjectStorage } from "./storage/supabase-storage.js";
 import { createClerkSessionVerifier } from "./auth/clerk-verifier.js";
 import { loadEnv } from "./config/env.js";
 import { createLogger } from "./infrastructure/logger.js";
@@ -116,9 +119,30 @@ async function main(): Promise<void> {
           logger,
         });
 
+  const storage =
+    env.SUPABASE_URL === undefined ||
+    env.SUPABASE_SERVICE_ROLE_KEY === undefined
+      ? undefined
+      : createSupabaseObjectStorage({
+          url: env.SUPABASE_URL,
+          serviceRoleKey: env.SUPABASE_SERVICE_ROLE_KEY,
+          bucket: env.SUPABASE_STORAGE_BUCKET,
+        });
+  if (storage === undefined) {
+    logger.warn("Supabase Storage is not configured; cover uploads answer 503");
+  }
+  const media = createMediaService({
+    db,
+    storage,
+    logger,
+    readTtlSeconds: env.MEDIA_SIGNED_READ_TTL_SECONDS,
+  });
+
   const app = createApp({
     logger,
     db,
+    media,
+    content: createContentService({ db, media }),
     publicVerifier,
     privilegedVerifier,
     corsAllowedOrigins: env.CORS_ALLOWED_ORIGINS,
@@ -153,6 +177,7 @@ async function main(): Promise<void> {
       publicIdentityPerMinute: env.RATE_LIMIT_PUBLIC_IDENTITY_PER_MINUTE,
       adminIdentityPerMinute: env.RATE_LIMIT_ADMIN_IDENTITY_PER_MINUTE,
       webhookPerMinute: env.RATE_LIMIT_WEBHOOK_PER_MINUTE,
+      contentPerMinute: env.RATE_LIMIT_CONTENT_PER_MINUTE,
     },
   });
   const server = app.listen(env.PORT, env.HOST, () => {

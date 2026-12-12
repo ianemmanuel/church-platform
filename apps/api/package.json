@@ -14,12 +14,16 @@
     "invite-root-admin": "tsx --conditions=@repo/source --env-file-if-exists=.env src/cli/invite-root-admin.ts",
     "reconcile-invitations": "tsx --conditions=@repo/source --env-file-if-exists=.env src/cli/reconcile-invitations.ts",
     "grant-super-admin": "tsx --conditions=@repo/source --env-file-if-exists=.env src/cli/grant-super-admin.ts",
-    "revoke-super-admin": "tsx --conditions=@repo/source --env-file-if-exists=.env src/cli/revoke-super-admin.ts"
+    "revoke-super-admin": "tsx --conditions=@repo/source --env-file-if-exists=.env src/cli/revoke-super-admin.ts",
+    "storage-cleanup": "tsx --conditions=@repo/source --env-file-if-exists=.env src/cli/storage-cleanup.ts",
+    "storage-setup": "tsx --conditions=@repo/source --env-file-if-exists=.env src/cli/storage-setup.ts"
   },
   "dependencies": {
     "@clerk/backend": "3.37.0",
+    "@repo/content": "workspace:*",
     "@repo/db": "workspace:*",
     "@repo/types": "workspace:*",
+    "@supabase/supabase-js": "2.120.0",
     "cors": "2.8.6",
     "express": "5.3.0",
     "express-rate-limit": "8.7.5",
