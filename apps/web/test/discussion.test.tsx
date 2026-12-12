@@ -82,6 +82,25 @@ describe("discussion drafts and pages", () => {
     await page.unmount();
   });
 
+  it("cannot be sent twice while the new page is loading", async () => {
+    const page = await discussion();
+    const answer = globalThis.fetch;
+    let release = () => {};
+    const held = new Promise<void>((done) => (release = done));
+    // The post succeeds; the reload of the list is slow.
+    globalThis.fetch = async (url, init) => {
+      if ((url as string).endsWith("comments?page=1")) await held;
+      return answer(url, init);
+    };
+    await page.type("Comment as Ada", "Only once");
+    await page.submit("Comment as Ada");
+    assert.equal(page.field("Comment as Ada").matches(":disabled"), true);
+    release();
+    await page.settle();
+    assert.equal(page.field("Comment as Ada").value, "");
+    await page.unmount();
+  });
+
   it("shows the page that holds a new comment", async () => {
     const page = await discussion();
     assert.doesNotMatch(page.text(), /Comment 11\./);

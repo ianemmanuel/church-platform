@@ -199,6 +199,11 @@ export function createCommentService(db: DatabaseClient) {
           // Members are locked one at a time, so the count needs its own lock.
           // Hidden replies count: a moderator may restore them.
           await lock(tx, LockKeys.comment(parent.id));
+          // It may have been removed or deleted while we waited.
+          const still = await tx.comment.count({
+            where: { id: parent.id, status: CommentStatus.VISIBLE },
+          });
+          if (still === 0) throw new NotFoundError();
           const replies = await tx.comment.count({
             where: {
               parentId: parent.id,

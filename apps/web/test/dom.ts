@@ -194,5 +194,15 @@ export async function render(element: ReactNode) {
     container.remove();
   }
 
-  return { text, all, field, type, click, submit, warnsOnLeave, unmount };
+  return {
+    settle,
+    text,
+    all,
+    field,
+    type,
+    click,
+    submit,
+    warnsOnLeave,
+    unmount,
+  };
 }

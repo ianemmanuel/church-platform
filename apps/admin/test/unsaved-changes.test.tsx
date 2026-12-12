@@ -43,7 +43,12 @@ const plan = {
   actions: [],
   days: [],
 };
-const saved = (data: object) => () => Promise.resolve({ ok: true, data });
+// A save that stays in flight until the test lets it finish.
+let finish: () => void = () => {};
+const saved = (data: object) => () =>
+  new Promise((resolve) => {
+    finish = () => resolve({ ok: true, data });
+  });
 
 mock.module("next/navigation", {
   namedExports: { useRouter: () => ({ replace: () => {} }) },
@@ -108,6 +113,13 @@ describe("unsaved changes in admin editors", async () => {
         );
       return Promise.resolve();
     });
+    assert.equal(input.matches(":disabled"), true, "locked while saving");
+
+    await act(() => {
+      finish();
+      return Promise.resolve();
+    });
+    assert.equal(input.matches(":disabled"), false);
     assert.equal(warns(), false, "saved");
 
     await act(() => {

@@ -39,9 +39,17 @@ function Composer({
   onCancel?: () => void;
 }) {
   const [body, setBody] = useState(initial);
+  // Longer than the request itself: a new comment's page is loaded afterwards.
+  const [sending, setSending] = useState(false);
+  const busy = sending || action.pending;
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (await onSubmit(body)) setBody("");
+    setSending(true);
+    try {
+      if (await onSubmit(body)) setBody("");
+    } finally {
+      setSending(false);
+    }
   }
   return (
     <form className="space-y-2" onSubmit={(e) => void submit(e)}>
@@ -51,14 +59,15 @@ function Composer({
           className={`${field} mt-1 min-h-24`}
           value={body}
           required
+          disabled={busy}
           maxLength={COMMENT_LIMITS.body}
           onChange={(e) => setBody(e.target.value)}
         />
       </label>
       {action.error !== null && <ErrorText>{action.error}</ErrorText>}
       <div className="flex gap-2">
-        <button type="submit" className={buttonClass} disabled={action.pending}>
-          {action.pending ? "Sending…" : "Post"}
+        <button type="submit" className={buttonClass} disabled={busy}>
+          {busy ? "Sending…" : "Post"}
         </button>
         {onCancel && (
           <button

@@ -100,116 +100,118 @@ function Editor({ initial }: { initial: AdminAnnouncement | null }) {
 
   return (
     <form
-      className="space-y-6"
       onSubmit={(e) => {
         e.preventDefault();
         save();
       }}
     >
-      {item !== null && (
-        <Card title="Publication">
-          <p className="flex items-center gap-2 text-sm">
-            <Badge>{item.status.toLowerCase()}</Badge>
-            {item.status === "PUBLISHED" &&
-              (item.isLive ? "Visible to visitors now." : "Not visible now.")}
-          </p>
-          <div className="flex flex-wrap items-center gap-2">
-            {item.actions.includes("publish") && (
-              <button
-                type="button"
-                className={secondaryButtonClass}
-                disabled={pending || dirty}
-                onClick={() => transition("publish")}
-              >
-                Publish
-              </button>
-            )}
-            {item.actions.includes("archive") && (
-              <button
-                type="button"
-                className={secondaryButtonClass}
-                disabled={pending || dirty}
-                onClick={() =>
-                  confirmArchive
-                    ? transition("archive")
-                    : setConfirmArchive(true)
-                }
-              >
-                {confirmArchive ? "Confirm: archive permanently" : "Archive…"}
-              </button>
-            )}
-            {dirty && (
-              <span className="text-xs text-muted-foreground">
-                Save your changes first.
-              </span>
-            )}
+      {/* Nothing typed during a save could be kept, so nothing can be typed. */}
+      <fieldset disabled={pending} className="space-y-6">
+        {item !== null && (
+          <Card title="Publication">
+            <p className="flex items-center gap-2 text-sm">
+              <Badge>{item.status.toLowerCase()}</Badge>
+              {item.status === "PUBLISHED" &&
+                (item.isLive ? "Visible to visitors now." : "Not visible now.")}
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              {item.actions.includes("publish") && (
+                <button
+                  type="button"
+                  className={secondaryButtonClass}
+                  disabled={pending || dirty}
+                  onClick={() => transition("publish")}
+                >
+                  Publish
+                </button>
+              )}
+              {item.actions.includes("archive") && (
+                <button
+                  type="button"
+                  className={secondaryButtonClass}
+                  disabled={pending || dirty}
+                  onClick={() =>
+                    confirmArchive
+                      ? transition("archive")
+                      : setConfirmArchive(true)
+                  }
+                >
+                  {confirmArchive ? "Confirm: archive permanently" : "Archive…"}
+                </button>
+              )}
+              {dirty && (
+                <span className="text-xs text-muted-foreground">
+                  Save your changes first.
+                </span>
+              )}
+            </div>
+          </Card>
+        )}
+        <Card title="Announcement">
+          <label className="flex flex-col gap-1 text-sm font-medium">
+            Title
+            <input
+              className={inputClass}
+              value={title}
+              required
+              maxLength={ANNOUNCEMENT_LIMITS.title}
+              disabled={readOnly}
+              onChange={(e) => edit(setTitle)(e.target.value)}
+            />
+          </label>
+          <label className="flex flex-col gap-1 text-sm font-medium">
+            Text
+            <textarea
+              className={inputClass}
+              rows={8}
+              value={body}
+              maxLength={ANNOUNCEMENT_LIMITS.body}
+              disabled={readOnly}
+              onChange={(e) => edit(setBody)(e.target.value)}
+            />
+            <span className="text-xs font-normal text-muted-foreground">
+              The same simple formatting as sermons.
+            </span>
+          </label>
+          <div className="flex flex-wrap gap-4">
+            <label className="flex flex-col gap-1 text-sm font-medium">
+              Show from (empty: when published)
+              <input
+                type="datetime-local"
+                className={inputClass}
+                value={publishAt}
+                disabled={readOnly}
+                onChange={(e) => edit(setPublishAt)(e.target.value)}
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-sm font-medium">
+              Hide after (optional)
+              <input
+                type="datetime-local"
+                className={inputClass}
+                value={expiresAt}
+                disabled={readOnly}
+                onChange={(e) => edit(setExpiresAt)(e.target.value)}
+              />
+            </label>
           </div>
         </Card>
-      )}
-      <Card title="Announcement">
-        <label className="flex flex-col gap-1 text-sm font-medium">
-          Title
-          <input
-            className={inputClass}
-            value={title}
-            required
-            maxLength={ANNOUNCEMENT_LIMITS.title}
-            disabled={readOnly}
-            onChange={(e) => edit(setTitle)(e.target.value)}
-          />
-        </label>
-        <label className="flex flex-col gap-1 text-sm font-medium">
-          Text
-          <textarea
-            className={inputClass}
-            rows={8}
-            value={body}
-            maxLength={ANNOUNCEMENT_LIMITS.body}
-            disabled={readOnly}
-            onChange={(e) => edit(setBody)(e.target.value)}
-          />
-          <span className="text-xs font-normal text-muted-foreground">
-            The same simple formatting as sermons.
-          </span>
-        </label>
-        <div className="flex flex-wrap gap-4">
-          <label className="flex flex-col gap-1 text-sm font-medium">
-            Show from (empty: when published)
-            <input
-              type="datetime-local"
-              className={inputClass}
-              value={publishAt}
-              disabled={readOnly}
-              onChange={(e) => edit(setPublishAt)(e.target.value)}
-            />
-          </label>
-          <label className="flex flex-col gap-1 text-sm font-medium">
-            Hide after (optional)
-            <input
-              type="datetime-local"
-              className={inputClass}
-              value={expiresAt}
-              disabled={readOnly}
-              onChange={(e) => edit(setExpiresAt)(e.target.value)}
-            />
-          </label>
-        </div>
-      </Card>
-      {status !== undefined && (
-        <p
-          role={status.error ? "alert" : "status"}
-          className={
-            status.error ? "text-sm text-destructive" : "text-sm font-medium"
-          }
-        >
-          {status.text}
-        </p>
-      )}
-      {!readOnly && (
-        <button type="submit" className={buttonClass} disabled={pending}>
-          {pending ? "Working…" : item === null ? "Create draft" : "Save"}
-        </button>
-      )}
+        {status !== undefined && (
+          <p
+            role={status.error ? "alert" : "status"}
+            className={
+              status.error ? "text-sm text-destructive" : "text-sm font-medium"
+            }
+          >
+            {status.text}
+          </p>
+        )}
+        {!readOnly && (
+          <button type="submit" className={buttonClass} disabled={pending}>
+            {pending ? "Working…" : item === null ? "Create draft" : "Save"}
+          </button>
+        )}
+      </fieldset>
     </form>
   );
 }

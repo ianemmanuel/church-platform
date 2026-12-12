@@ -167,209 +167,211 @@ export function PlanEditor({
 
   return (
     <form
-      className="space-y-6"
       onSubmit={(e) => {
         e.preventDefault();
         save();
       }}
     >
-      {plan !== null && (
-        <Card title="Publication">
-          <p className="flex items-center gap-2 text-sm">
-            <Badge>{plan.status.toLowerCase()}</Badge>
-            {plan.structureFrozen &&
-              "Published once: the number and order of days are fixed."}
-          </p>
-          <div className="flex flex-wrap items-center gap-2">
-            {plan.actions.map((action) =>
-              action === "archive" && !confirmArchive ? (
-                <button
-                  key={action}
-                  type="button"
-                  className={secondaryButtonClass}
-                  disabled={pending || dirty}
-                  onClick={() => setConfirmArchive(true)}
-                >
-                  Archive…
-                </button>
-              ) : (
-                <button
-                  key={action}
-                  type="button"
-                  className={secondaryButtonClass}
-                  disabled={pending || dirty}
-                  onClick={() => transition(action)}
-                >
-                  {action === "archive"
-                    ? "Confirm: archive permanently"
-                    : ACTION_LABELS[action]}
-                </button>
-              ),
-            )}
-            {dirty && (
-              <span className="text-xs text-muted-foreground">
-                Save your changes first.
-              </span>
-            )}
-          </div>
-        </Card>
-      )}
-
-      <Card title="Plan">
-        <label className="flex flex-col gap-1 text-sm font-medium">
-          Title
-          <input
-            className={inputClass}
-            value={title}
-            required
-            maxLength={PLAN_LIMITS.title}
-            disabled={readOnly}
-            onChange={(e) => {
-              setTitle(e.target.value);
-              changed();
-            }}
-          />
-        </label>
-        <label className="flex flex-col gap-1 text-sm font-medium">
-          Description
-          <textarea
-            className={inputClass}
-            rows={4}
-            value={description}
-            maxLength={PLAN_LIMITS.description}
-            disabled={readOnly}
-            onChange={(e) => {
-              setDescription(e.target.value);
-              changed();
-            }}
-          />
-        </label>
-      </Card>
-
-      <Card title={`Days (${days.length})`}>
-        {days.map((day, index) => (
-          <details key={day.key} className="rounded-lg border p-3">
-            <summary className="cursor-pointer text-sm font-medium">
-              Day {index + 1}
-              {day.title !== "" && `: ${day.title}`}{" "}
-              <span className="font-normal text-muted-foreground">
-                — {summary(day)}
-              </span>
-            </summary>
-            <div className="space-y-3 pt-3">
-              <label className="flex flex-col gap-1 text-xs font-medium">
-                Heading (optional)
-                <input
-                  className={inputClass}
-                  value={day.title}
-                  maxLength={PLAN_LIMITS.dayTitle}
-                  disabled={readOnly}
-                  onChange={(e) => update(day.key, { title: e.target.value })}
-                />
-              </label>
-              <ScriptureEditor
-                rows={day.rows}
-                max={PLAN_LIMITS.referencesPerDay}
-                disabled={readOnly}
-                onChange={(rows) => update(day.key, { rows })}
-              />
-              <label className="flex flex-col gap-1 text-xs font-medium">
-                Reflection (optional)
-                <textarea
-                  className={inputClass}
-                  rows={3}
-                  value={day.reflection}
-                  maxLength={PLAN_LIMITS.reflection}
-                  disabled={readOnly}
-                  onChange={(e) =>
-                    update(day.key, { reflection: e.target.value })
-                  }
-                />
-              </label>
-              <label className="flex flex-col gap-1 text-xs font-medium">
-                Related sermon (optional)
-                <select
-                  className={inputClass}
-                  value={day.sermonId}
-                  disabled={readOnly}
-                  onChange={(e) =>
-                    update(day.key, { sermonId: e.target.value })
-                  }
-                >
-                  <option value="">None</option>
-                  {day.sermonId !== "" &&
-                    !sermons.some((s) => s.id === day.sermonId) && (
-                      <option value={day.sermonId}>
-                        A sermon that is not published now
-                      </option>
-                    )}
-                  {sermons.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.title}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {!frozen && !readOnly && (
-                <div className="flex flex-wrap gap-2">
+      {/* Nothing typed during a save could be kept, so nothing can be typed. */}
+      <fieldset disabled={pending} className="space-y-6">
+        {plan !== null && (
+          <Card title="Publication">
+            <p className="flex items-center gap-2 text-sm">
+              <Badge>{plan.status.toLowerCase()}</Badge>
+              {plan.structureFrozen &&
+                "Published once: the number and order of days are fixed."}
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              {plan.actions.map((action) =>
+                action === "archive" && !confirmArchive ? (
                   <button
+                    key={action}
                     type="button"
                     className={secondaryButtonClass}
-                    disabled={index === 0}
-                    onClick={() => move(index, -1)}
+                    disabled={pending || dirty}
+                    onClick={() => setConfirmArchive(true)}
                   >
-                    Move up
+                    Archive…
                   </button>
+                ) : (
                   <button
+                    key={action}
                     type="button"
                     className={secondaryButtonClass}
-                    disabled={index === days.length - 1}
-                    onClick={() => move(index, 1)}
+                    disabled={pending || dirty}
+                    onClick={() => transition(action)}
                   >
-                    Move down
+                    {action === "archive"
+                      ? "Confirm: archive permanently"
+                      : ACTION_LABELS[action]}
                   </button>
-                  <button
-                    type="button"
-                    className={secondaryButtonClass}
-                    onClick={() => {
-                      setDays((all) => all.filter((d) => d.key !== day.key));
-                      changed();
-                    }}
-                  >
-                    Remove day {index + 1}
-                  </button>
-                </div>
+                ),
+              )}
+              {dirty && (
+                <span className="text-xs text-muted-foreground">
+                  Save your changes first.
+                </span>
               )}
             </div>
-          </details>
-        ))}
-        {!frozen && !readOnly && (
-          <button
-            type="button"
-            className={secondaryButtonClass}
-            disabled={days.length >= PLAN_LIMITS.days}
-            onClick={addDay}
+          </Card>
+        )}
+
+        <Card title="Plan">
+          <label className="flex flex-col gap-1 text-sm font-medium">
+            Title
+            <input
+              className={inputClass}
+              value={title}
+              required
+              maxLength={PLAN_LIMITS.title}
+              disabled={readOnly}
+              onChange={(e) => {
+                setTitle(e.target.value);
+                changed();
+              }}
+            />
+          </label>
+          <label className="flex flex-col gap-1 text-sm font-medium">
+            Description
+            <textarea
+              className={inputClass}
+              rows={4}
+              value={description}
+              maxLength={PLAN_LIMITS.description}
+              disabled={readOnly}
+              onChange={(e) => {
+                setDescription(e.target.value);
+                changed();
+              }}
+            />
+          </label>
+        </Card>
+
+        <Card title={`Days (${days.length})`}>
+          {days.map((day, index) => (
+            <details key={day.key} className="rounded-lg border p-3">
+              <summary className="cursor-pointer text-sm font-medium">
+                Day {index + 1}
+                {day.title !== "" && `: ${day.title}`}{" "}
+                <span className="font-normal text-muted-foreground">
+                  — {summary(day)}
+                </span>
+              </summary>
+              <div className="space-y-3 pt-3">
+                <label className="flex flex-col gap-1 text-xs font-medium">
+                  Heading (optional)
+                  <input
+                    className={inputClass}
+                    value={day.title}
+                    maxLength={PLAN_LIMITS.dayTitle}
+                    disabled={readOnly}
+                    onChange={(e) => update(day.key, { title: e.target.value })}
+                  />
+                </label>
+                <ScriptureEditor
+                  rows={day.rows}
+                  max={PLAN_LIMITS.referencesPerDay}
+                  disabled={readOnly}
+                  onChange={(rows) => update(day.key, { rows })}
+                />
+                <label className="flex flex-col gap-1 text-xs font-medium">
+                  Reflection (optional)
+                  <textarea
+                    className={inputClass}
+                    rows={3}
+                    value={day.reflection}
+                    maxLength={PLAN_LIMITS.reflection}
+                    disabled={readOnly}
+                    onChange={(e) =>
+                      update(day.key, { reflection: e.target.value })
+                    }
+                  />
+                </label>
+                <label className="flex flex-col gap-1 text-xs font-medium">
+                  Related sermon (optional)
+                  <select
+                    className={inputClass}
+                    value={day.sermonId}
+                    disabled={readOnly}
+                    onChange={(e) =>
+                      update(day.key, { sermonId: e.target.value })
+                    }
+                  >
+                    <option value="">None</option>
+                    {day.sermonId !== "" &&
+                      !sermons.some((s) => s.id === day.sermonId) && (
+                        <option value={day.sermonId}>
+                          A sermon that is not published now
+                        </option>
+                      )}
+                    {sermons.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.title}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {!frozen && !readOnly && (
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      className={secondaryButtonClass}
+                      disabled={index === 0}
+                      onClick={() => move(index, -1)}
+                    >
+                      Move up
+                    </button>
+                    <button
+                      type="button"
+                      className={secondaryButtonClass}
+                      disabled={index === days.length - 1}
+                      onClick={() => move(index, 1)}
+                    >
+                      Move down
+                    </button>
+                    <button
+                      type="button"
+                      className={secondaryButtonClass}
+                      onClick={() => {
+                        setDays((all) => all.filter((d) => d.key !== day.key));
+                        changed();
+                      }}
+                    >
+                      Remove day {index + 1}
+                    </button>
+                  </div>
+                )}
+              </div>
+            </details>
+          ))}
+          {!frozen && !readOnly && (
+            <button
+              type="button"
+              className={secondaryButtonClass}
+              disabled={days.length >= PLAN_LIMITS.days}
+              onClick={addDay}
+            >
+              Add day
+            </button>
+          )}
+        </Card>
+
+        {status !== undefined && (
+          <p
+            role={status.error ? "alert" : "status"}
+            className={
+              status.error ? "text-sm text-destructive" : "text-sm font-medium"
+            }
           >
-            Add day
+            {status.text}
+          </p>
+        )}
+        {!readOnly && (
+          <button type="submit" className={buttonClass} disabled={pending}>
+            {pending ? "Working…" : plan === null ? "Create draft" : "Save"}
           </button>
         )}
-      </Card>
-
-      {status !== undefined && (
-        <p
-          role={status.error ? "alert" : "status"}
-          className={
-            status.error ? "text-sm text-destructive" : "text-sm font-medium"
-          }
-        >
-          {status.text}
-        </p>
-      )}
-      {!readOnly && (
-        <button type="submit" className={buttonClass} disabled={pending}>
-          {pending ? "Working…" : plan === null ? "Create draft" : "Save"}
-        </button>
-      )}
+      </fieldset>
     </form>
   );
 }

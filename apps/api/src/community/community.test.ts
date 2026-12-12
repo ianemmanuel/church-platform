@@ -1,3 +1,4 @@
+import { lock, LockKeys } from "../infrastructure/advisory-locks.js";
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { UserStatus } from "@repo/db";
@@ -384,6 +385,33 @@ describe("community", { skip: databaseSkip }, () => {
 
     await member(alice, "DELETE", `/comments/${top}`);
     assert.equal((await send(alice, "after delete")).status, 404);
+  });
+
+  it("refuses a reply to a comment removed while the reply waited", async () => {
+    const slug = await sermon();
+    const top = await post(alice, slug, "About to go");
+    const parent = await h.db.comment.findUniqueOrThrow({
+      where: { publicId: top },
+    });
+    // Stand in for a moderator: hold the comment's lock, remove, then commit.
+    const { reply } = await h.db.$transaction(async (tx) => {
+      await lock(tx, LockKeys.comment(parent.id));
+      const reply = member(bob, "POST", `/sermons/${slug}/comments`, {
+        body: "Too late",
+        replyTo: top,
+      });
+      await new Promise((done) => setTimeout(done, 500));
+      await tx.comment.update({
+        where: { id: parent.id },
+        data: { status: "REMOVED", body: "" },
+      });
+      return { reply };
+    });
+    assert.equal((await reply).status, 404);
+    assert.equal(
+      await h.db.comment.count({ where: { parentId: parent.id } }),
+      0,
+    );
   });
 
   it("requires comments.moderate and announcements.manage", async () => {

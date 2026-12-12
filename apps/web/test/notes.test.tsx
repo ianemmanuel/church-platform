@@ -51,6 +51,7 @@ describe("editing a note that changed elsewhere", () => {
     const page = await conflicted();
     await page.click("Show the latest version");
     await page.click("Keep my text (saving will replace this version)");
+    assert.doesNotMatch(page.text(), /Show the latest version/);
     assert.equal(saves().length, 1);
     await page.submit("Title");
     assert.equal(saves()[1]?.body?.["expectedVersion"], 2);
@@ -62,8 +63,30 @@ describe("editing a note that changed elsewhere", () => {
     const page = await conflicted();
     await page.click("Show the latest version");
     await page.click("Discard my changes and use this version");
+    assert.doesNotMatch(page.text(), /Show the latest version/);
     assert.equal(page.field("Note").value, "Written on my phone");
     assert.equal(page.warnsOnLeave(), false);
+    await page.unmount();
+  });
+});
+
+describe("saving a note", () => {
+  it("cannot be typed into while the save is running", async () => {
+    serve(() => stored);
+    const answer = globalThis.fetch;
+    let release = () => {};
+    const held = new Promise<void>((done) => (release = done));
+    globalThis.fetch = async (...args) => {
+      await held;
+      return answer(...args);
+    };
+    const page = await render(<NoteForm note={stored} onSaved={() => {}} />);
+    await page.type("Title", "Changed");
+    await page.submit("Title");
+    assert.equal(page.field("Note").matches(":disabled"), true);
+    release();
+    await page.settle();
+    assert.equal(page.field("Note").matches(":disabled"), false);
     await page.unmount();
   });
 });

@@ -137,6 +137,7 @@ export function NoteForm({
   function keepMine() {
     setBase(latest);
     setLatest(null);
+    setError(null); // the conflict is settled
   }
 
   function takeLatest() {
@@ -149,6 +150,7 @@ export function NoteForm({
     setKeepPlan(true);
     setBase(latest);
     setLatest(null);
+    setError(null); // the conflict is settled
   }
 
   const link = (label: string, what: string, remove: () => void) => (
@@ -164,126 +166,130 @@ export function NoteForm({
 
   return (
     <form
-      className="space-y-5"
       onSubmit={(e) => {
         e.preventDefault();
         void save();
       }}
     >
-      {keepSermon &&
-        sermonLabel &&
-        link(sermonLabel, "Sermon", () => setKeepSermon(false))}
-      {keepPlan &&
-        planLabel &&
-        link(planLabel, "Reading plan", () => setKeepPlan(false))}
-      <label className="flex flex-col gap-1 text-sm font-medium">
-        Title
-        <input
-          className={field}
-          value={title}
-          required
-          maxLength={NOTE_LIMITS.title}
-          onChange={(e) => setTitle(e.target.value)}
-        />
-      </label>
-      <label className="flex flex-col gap-1 text-sm font-medium">
-        Note
-        <textarea
-          className={`${field} min-h-60`}
-          value={body}
-          maxLength={NOTE_LIMITS.body}
-          onChange={(e) => setBody(e.target.value)}
-        />
-      </label>
-      <fieldset className="space-y-2">
-        <legend className="text-sm font-medium">Scripture</legend>
-        <ScriptureEditor
-          rows={rows}
-          max={NOTE_LIMITS.references}
-          disabled={pending}
-          onChange={setRows}
-        />
-      </fieldset>
-      <label className="flex flex-col gap-1 text-sm font-medium">
-        Tags (separated by commas)
-        <input
-          className={field}
-          value={tags}
-          maxLength={400}
-          onChange={(e) => setTags(e.target.value)}
-        />
-      </label>
-      {error !== null && <ErrorText>{error}</ErrorText>}
-      {errorCode === "VERSION_CONFLICT" && latest === null && (
-        <button
-          type="button"
-          className={secondaryButtonClass}
-          disabled={loadingLatest}
-          onClick={() => void loadLatest()}
-        >
-          {loadingLatest ? "Loading…" : "Show the latest version"}
-        </button>
-      )}
-      {latest !== null && (
-        <section
-          aria-labelledby="latest-version"
-          className="space-y-3 rounded-xl border bg-card p-4"
-        >
-          <h2 id="latest-version" className="font-semibold">
-            The latest saved version
-          </h2>
-          <p className="text-sm text-muted-foreground">
-            What you wrote is still in the form above. Nothing has been
-            overwritten.
-          </p>
-          <p className="font-medium">{latest.title}</p>
-          <p className="text-sm break-words whitespace-pre-wrap">
-            {latest.body}
-          </p>
-          <p className="text-sm text-muted-foreground">
-            {[
-              latest.scripture.map(scriptureLabel).join(" · "),
-              latest.tags.join(", "),
-            ]
-              .filter(Boolean)
-              .join(" — ")}
-          </p>
-          <div className="flex flex-wrap gap-2">
+      {/* Nothing typed during a save could be kept, so nothing can be typed. */}
+      <fieldset disabled={pending} className="space-y-5">
+        {keepSermon &&
+          sermonLabel &&
+          link(sermonLabel, "Sermon", () => setKeepSermon(false))}
+        {keepPlan &&
+          planLabel &&
+          link(planLabel, "Reading plan", () => setKeepPlan(false))}
+        <label className="flex flex-col gap-1 text-sm font-medium">
+          Title
+          <input
+            className={field}
+            value={title}
+            required
+            maxLength={NOTE_LIMITS.title}
+            onChange={(e) => setTitle(e.target.value)}
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-sm font-medium">
+          Note
+          <textarea
+            className={`${field} min-h-60`}
+            value={body}
+            maxLength={NOTE_LIMITS.body}
+            onChange={(e) => setBody(e.target.value)}
+          />
+        </label>
+        <fieldset className="space-y-2">
+          <legend className="text-sm font-medium">Scripture</legend>
+          <ScriptureEditor
+            rows={rows}
+            max={NOTE_LIMITS.references}
+            disabled={pending}
+            onChange={setRows}
+          />
+        </fieldset>
+        <label className="flex flex-col gap-1 text-sm font-medium">
+          Tags (separated by commas)
+          <input
+            className={field}
+            value={tags}
+            maxLength={400}
+            onChange={(e) => setTags(e.target.value)}
+          />
+        </label>
+        {error !== null && <ErrorText>{error}</ErrorText>}
+        {error !== null &&
+          errorCode === "VERSION_CONFLICT" &&
+          latest === null && (
             <button
               type="button"
               className={secondaryButtonClass}
-              onClick={keepMine}
+              disabled={loadingLatest}
+              onClick={() => void loadLatest()}
             >
-              Keep my text (saving will replace this version)
+              {loadingLatest ? "Loading…" : "Show the latest version"}
             </button>
-            <button
-              type="button"
-              className={secondaryButtonClass}
-              onClick={takeLatest}
-            >
-              Discard my changes and use this version
-            </button>
-          </div>
-        </section>
-      )}
-      <div className="flex gap-2">
-        <button
-          type="submit"
-          className={buttonClass}
-          disabled={pending || latest !== null}
-        >
-          {pending ? "Saving…" : "Save note"}
-        </button>
-        {onCancel && (
-          <button
-            type="button"
-            className={secondaryButtonClass}
-            onClick={onCancel}
+          )}
+        {latest !== null && (
+          <section
+            aria-labelledby="latest-version"
+            className="space-y-3 rounded-xl border bg-card p-4"
           >
-            Cancel
-          </button>
+            <h2 id="latest-version" className="font-semibold">
+              The latest saved version
+            </h2>
+            <p className="text-sm text-muted-foreground">
+              What you wrote is still in the form above. Nothing has been
+              overwritten.
+            </p>
+            <p className="font-medium">{latest.title}</p>
+            <p className="text-sm break-words whitespace-pre-wrap">
+              {latest.body}
+            </p>
+            <p className="text-sm text-muted-foreground">
+              {[
+                latest.scripture.map(scriptureLabel).join(" · "),
+                latest.tags.join(", "),
+              ]
+                .filter(Boolean)
+                .join(" — ")}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                className={secondaryButtonClass}
+                onClick={keepMine}
+              >
+                Keep my text (saving will replace this version)
+              </button>
+              <button
+                type="button"
+                className={secondaryButtonClass}
+                onClick={takeLatest}
+              >
+                Discard my changes and use this version
+              </button>
+            </div>
+          </section>
         )}
-      </div>
+        <div className="flex gap-2">
+          <button
+            type="submit"
+            className={buttonClass}
+            disabled={pending || latest !== null}
+          >
+            {pending ? "Saving…" : "Save note"}
+          </button>
+          {onCancel && (
+            <button
+              type="button"
+              className={secondaryButtonClass}
+              onClick={onCancel}
+            >
+              Cancel
+            </button>
+          )}
+        </div>
+      </fieldset>
     </form>
   );
 }

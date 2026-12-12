@@ -113,6 +113,10 @@ async function applyEvent(
       });
     } else {
       await tx.externalIdentity.update({ where: key, data: tombstone });
+      // Before the row is touched, in the order member writes use.
+      if (domain === DbIdentityDomain.PUBLIC) {
+        await lock(tx, LockKeys.member(stored.userId));
+      }
       await tx.user.updateMany({
         // Suspended accounts are deactivated too; deactivation is final.
         where: {
