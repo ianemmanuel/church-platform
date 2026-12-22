@@ -67,6 +67,7 @@ function Hero() {
         alt=""
         fill
         preload
+        fetchPriority="high"
         sizes="100vw"
         className="-z-20 animate-slow-zoom object-cover object-[58%_70%]"
       />

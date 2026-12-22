@@ -26,7 +26,7 @@ const SECTIONS: readonly (AdminSection & {
   { href: "/", label: "Overview", requires: null },
   {
     href: "/content",
-    label: "Messages",
+    label: "Sermons",
     requires: [
       "content.submit",
       "content.edit_own",

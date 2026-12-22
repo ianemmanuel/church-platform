@@ -199,10 +199,24 @@
   }
   html {
     scroll-padding-top: 6rem;
+    /* Clear of the editors' save bar. */
+    scroll-padding-bottom: 5rem;
     -webkit-tap-highlight-color: transparent;
   }
   body {
     @apply bg-background font-sans text-foreground antialiased;
+  }
+  a,
+  button,
+  input,
+  select,
+  summary,
+  textarea {
+    touch-action: manipulation;
+  }
+  [role="dialog"],
+  [role="alertdialog"] {
+    overscroll-behavior: contain;
   }
   button:not(:disabled),
   summary,
@@ -212,6 +226,12 @@
   ::selection {
     @apply bg-gold/30;
   }
+}
+
+/* The serif italic is a separate file, fetched only where it is shown. */
+.font-serif.italic,
+.font-serif :is(em, .italic) {
+  font-family: var(--font-newsreader-italic), ui-serif, Georgia, serif;
 }
 
 /*

@@ -1,9 +1,11 @@
 import { auth } from "@clerk/nextjs/server";
-import { SignOutButton, UserButton } from "@clerk/nextjs";
 import type { MeResponse } from "@repo/types";
-import Link from "next/link";
+import { cookies } from "next/headers";
 import type { ReactNode } from "react";
+import { AdminShell } from "@/components/admin-shell";
 import { loadAdmin } from "@/lib/admin-data";
+import { loadAttention } from "@/lib/attention";
+import { ROLE_NAMES } from "@/lib/format";
 import { visibleSections } from "@/lib/navigation";
 
 /**
@@ -24,27 +26,22 @@ export default async function ProtectedLayout({
   const me = await loadAdmin<MeResponse>("/v1/admin/me");
   const sections = visibleSections(me.ok ? me.data.permissions : []);
 
+  const attention = me.ok ? await loadAttention(me.data) : [];
+  const role = me.ok ? me.data.roles[0] : undefined;
+
   return (
-    <div className="min-h-dvh">
-      <header className="flex min-h-16 flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b bg-card px-6 py-3">
-        <nav className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
-          <span className="font-semibold tracking-tight">Administration</span>
-          {sections.map((s) => (
-            <Link key={s.href} href={s.href} className="hover:underline">
-              {s.label}
-            </Link>
-          ))}
-        </nav>
-        <div className="flex items-center gap-4 text-sm">
-          <SignOutButton>
-            <button type="button" className="font-medium hover:underline">
-              Sign out
-            </button>
-          </SignOutButton>
-          <UserButton />
-        </div>
-      </header>
+    <AdminShell
+      sections={sections}
+      attention={attention}
+      person={{
+        name: me.ok ? me.data.name : null,
+        role: role === undefined ? "No role yet" : ROLE_NAMES[role],
+      }}
+      initiallyCollapsed={
+        (await cookies()).get("admin-sidebar")?.value === "collapsed"
+      }
+    >
       {children}
-    </div>
+    </AdminShell>
   );
 }

@@ -6,7 +6,11 @@ export default async function NewAnnouncementPage() {
   await auth.protect();
   // The API refuses creation without announcements.manage.
   return (
-    <Page title="New announcement" intro="Start a draft.">
+    <Page
+      title="New announcement"
+      back={{ href: "/announcements", label: "All announcements" }}
+      intro="Start a draft. Nothing is public until it is published."
+    >
       <AnnouncementEditor initial={null} />
     </Page>
   );

@@ -1,13 +1,16 @@
 "use client";
 
 import { createClient } from "@supabase/supabase-js";
+import { Button } from "@repo/ui/components/button";
+import { Spinner } from "@repo/ui/components/spinner";
+import { ImageIcon, UploadIcon } from "lucide-react";
+import Image from "next/image";
 import { useRef, useState } from "react";
 import {
   discardUploadAction,
   finishUploadAction,
   startUploadAction,
 } from "@/app/(protected)/content/actions";
-import { secondaryButtonClass } from "@/components/admin-ui";
 import { contentErrorMessage } from "@/lib/content-messages";
 import { supabasePublicConfig } from "@/lib/supabase-config";
 
@@ -133,65 +136,73 @@ export function CoverUploader({
 
   return (
     <div className="space-y-3">
-      {value.previewUrl !== null && (
-        <div className="aspect-video max-w-md overflow-hidden rounded-lg border bg-muted">
-          {/* Signed storage URL (private bucket): next/image adds nothing here. */}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
+      {value.previewUrl !== null ? (
+        <div className="relative aspect-video overflow-hidden rounded-lg border bg-muted">
+          {/* Signed storage URL (private bucket), so without the optimizer. */}
+          <Image
             src={value.previewUrl}
             alt="Cover preview"
-            className="size-full object-cover"
+            fill
+            unoptimized
+            className="object-cover"
           />
         </div>
+      ) : (
+        <div className="flex aspect-video flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border-strong bg-muted/60 px-4 text-center text-sm text-muted-foreground">
+          <ImageIcon aria-hidden strokeWidth={1.5} className="size-7" />
+          {value.mediaId === null
+            ? "No cover image. The site draws one from the title."
+            : "A cover image is attached (preview unavailable)."}
+        </div>
       )}
-      {value.mediaId !== null && value.previewUrl === null && (
-        <p className="text-sm text-muted-foreground">
-          A cover image is attached (preview unavailable).
-        </p>
-      )}
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center gap-2">
         <input
           ref={input}
           id="cover-file"
           type="file"
           accept={ACCEPT}
-          className="sr-only"
+          aria-describedby="cover-help"
+          className="peer sr-only"
           disabled={disabled || busy || !enabled}
           onChange={(event) => {
             const file = event.currentTarget.files?.[0];
             if (file) void upload(file);
           }}
         />
-        <label
-          htmlFor="cover-file"
-          className={`${secondaryButtonClass} ${disabled || busy || !enabled ? "pointer-events-none opacity-50" : "cursor-pointer"}`}
+        <Button
+          asChild
+          variant="outline"
+          className="cursor-pointer peer-focus-visible:ring-[3px] peer-focus-visible:ring-ring/50 peer-disabled:pointer-events-none peer-disabled:opacity-50"
         >
-          {busy
-            ? "Uploading…"
-            : value.mediaId === null
-              ? "Choose cover image"
-              : "Replace image"}
-        </label>
+          <label htmlFor="cover-file">
+            {busy ? <Spinner aria-hidden /> : <UploadIcon aria-hidden />}
+            {busy
+              ? "Uploading…"
+              : value.mediaId === null
+                ? "Choose cover image"
+                : "Replace image"}
+          </label>
+        </Button>
         {value.mediaId !== null && (
-          <button
+          <Button
             type="button"
-            className={secondaryButtonClass}
+            variant="ghost"
             disabled={disabled || busy}
             onClick={() => onChange({ mediaId: null, previewUrl: null })}
           >
             Remove
-          </button>
+          </Button>
         )}
-        <span className="text-xs text-muted-foreground">
-          JPEG, PNG or WebP, up to 5 MB.
-        </span>
       </div>
-      {!enabled && (
-        <p className="text-sm text-muted-foreground">
-          Image uploads are not configured for this environment.
-        </p>
-      )}
-      <p role="alert" className="text-sm text-destructive empty:hidden">
+      <p id="cover-help" className="text-sm text-muted-foreground">
+        {enabled
+          ? "JPEG, PNG or WebP, up to 5 MB. Wide images (16:9) fit best."
+          : "Image uploads are not configured for this environment."}
+      </p>
+      <p
+        role="alert"
+        className="text-sm font-medium text-destructive empty:hidden"
+      >
         {error}
       </p>
     </div>

@@ -1,9 +1,9 @@
 import { auth } from "@clerk/nextjs/server";
 import type { AdminAnnouncement } from "@repo/types";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AnnouncementEditor } from "@/components/announcement-editor";
 import { Page, Unavailable } from "@/components/admin-ui";
+import { StatusBadge } from "@/components/status-badge";
 import { loadAdmin } from "@/lib/admin-data";
 
 export default async function EditAnnouncementPage({
@@ -19,10 +19,11 @@ export default async function EditAnnouncementPage({
   if (!item.ok && item.status === 404) notFound();
 
   return (
-    <Page title={item.ok ? item.data.title : "Announcement"}>
-      <Link href="/announcements" className="text-sm underline">
-        ← All announcements
-      </Link>
+    <Page
+      title={item.ok ? item.data.title : "Announcement"}
+      back={{ href: "/announcements", label: "All announcements" }}
+      badge={item.ok && <StatusBadge status={item.data.status} />}
+    >
       {item.ok ? (
         <AnnouncementEditor initial={item.data} />
       ) : (

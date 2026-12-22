@@ -197,6 +197,8 @@ person may hold one account in each, and the two are never linked automatically
 - Reuse shadcn components from `@repo/ui/components/*` first; add missing ones
   there, never per app. Merge classes only with `cn()` from `@repo/ui/lib/utils`
   (never the npm package `cn`, which current shadcn registry files import).
+- One exception to shared components: charts. Recharts is a dependency of
+  `apps/admin` only and never enters `packages/ui` or the public app.
 - Semantic tokens only (`bg-primary`, `text-muted-foreground`). No hardcoded
   colors: no hex values, no palette classes, no `white`/`black`. A missing color
   becomes a token in `packages/ui/src/styles/globals.css`, the only token set.

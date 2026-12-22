@@ -1,5 +1,6 @@
 import { SignIn } from "@clerk/nextjs";
 import { Suspense } from "react";
+import { SignedOutPage } from "@/components/signed-out-page";
 
 export const metadata = { title: "Sign in" };
 
@@ -10,10 +11,10 @@ export const metadata = { title: "Sign in" };
  */
 export default function SignInPage() {
   return (
-    <main className="flex min-h-dvh items-center justify-center p-6">
+    <SignedOutPage>
       <Suspense>
         <SignIn withSignUp={false} />
       </Suspense>
-    </main>
+    </SignedOutPage>
   );
 }

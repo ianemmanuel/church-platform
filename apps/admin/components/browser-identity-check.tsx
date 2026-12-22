@@ -2,6 +2,7 @@
 
 import { useAuth } from "@clerk/nextjs";
 import type { IdentityResponse } from "@repo/types";
+import { Button } from "@repo/ui/components/button";
 import { useState } from "react";
 import { ApiRequestError, apiGet } from "@/lib/api";
 
@@ -34,15 +35,19 @@ export function BrowserIdentityCheck() {
   }
 
   return (
-    <div className="space-y-2">
-      <button
+    <div className="flex flex-wrap items-center gap-3 border-t pt-4">
+      <Button
         type="button"
+        variant="outline"
+        size="sm"
         onClick={() => void check()}
-        className="rounded-md border px-3 py-1.5 text-sm font-medium hover:bg-accent"
       >
-        Verify from the browser
-      </button>
-      <p className="text-sm text-muted-foreground" aria-live="polite">
+        Check my session
+      </Button>
+      <p
+        className="min-w-0 text-sm break-words text-muted-foreground"
+        aria-live="polite"
+      >
         {result}
       </p>
     </div>

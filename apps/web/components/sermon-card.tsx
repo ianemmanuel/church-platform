@@ -34,6 +34,7 @@ export function SermonCover({
         fill
         unoptimized
         preload={preload}
+        fetchPriority={preload ? "high" : "auto"}
         className={cn("object-cover", className)}
       />
     );

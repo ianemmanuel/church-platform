@@ -23,7 +23,7 @@ vision.
 | 4. Content platform (sermons, media)        | IMPLEMENTED: storage adapter verified vs real Supabase |
 | 5. Discipleship and engagement              | COMPLETE: some manual checks documented                |
 | UI foundation (shadcn, skills)              | COMPLETE: see "UI foundation"                          |
-| UI redesign (both apps)                     | IN PROGRESS: design system and public app done, admin next |
+| UI redesign (both apps)                     | BUILT locally, not pushed; owner review open           |
 | 6+. Contributor workflow, auditing          | NOT STARTED                                            |
 
 Phase 2 is not complete until every item of the manual checklist
@@ -70,6 +70,23 @@ only: no route, permission or `apps/api` change.
 - **Public app:** every screen restyled; no raw controls left. Announcements
   fill the mockup's events slot, labelled as announcements. Likes are absent; a
   comment on the sermon page marks their place.
+- **Admin app:** every screen restyled: collapsible sidebar (cookie
+  `admin-sidebar`, a sheet on phones), bell built from work that is waiting,
+  overview with chart, review panel, sermon preview, toasts (`?notice=`) and
+  confirmation dialogs. The API's `actions` still decide which steps show.
+  Recharts lives in `apps/admin` only.
+- **Request cap:** `apps/admin/lib/admin-data.ts` sends at most 4 API requests
+  at once. The API's failed-sign-in limit (10 per IP) counts requests until they
+  finish, and all admin pages come from one server, so more in parallel gave
+  `429`. The limiter itself is unchanged; fixing it belongs in `apps/api`.
+- **Rate limit:** the overview makes about 7 requests, so the local
+  `apps/api/.env` sets `RATE_LIMIT_ADMIN_IDENTITY_PER_MINUTE=60`. **Production
+  needs the same.**
+- **Server gaps, unchanged:** a reviewer may approve their own sermon (the
+  screen warns), plans and announcements have no approval step, and image
+  descriptions are requested but not required.
+- **Next:** likes and events backends; real photos; the church's confirmation of
+  the wording.
 
 ## Phase 5: discipleship and engagement
 

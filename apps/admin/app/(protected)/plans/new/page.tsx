@@ -12,6 +12,7 @@ export default async function NewPlanPage() {
   return (
     <Page
       title="New reading plan"
+      back={{ href: "/plans", label: "All reading plans" }}
       intro="Start a draft. Nothing is public until it is published."
     >
       {sermons.ok ? (

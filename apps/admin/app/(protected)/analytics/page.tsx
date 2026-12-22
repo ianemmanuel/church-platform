@@ -1,13 +1,31 @@
 import { auth } from "@clerk/nextjs/server";
 import type { AnalyticsResponse } from "@repo/types";
-import Link from "next/link";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@repo/ui/components/table";
+import {
+  BookCheckIcon,
+  BookMarkedIcon,
+  BookOpenIcon,
+  ChartNoAxesCombinedIcon,
+  EyeIcon,
+} from "lucide-react";
 import {
   Card,
+  EmptyState,
   Page,
-  secondaryButtonClass,
   Unavailable,
+  ViewTabs,
 } from "@/components/admin-ui";
+import { EngagementChart } from "@/components/engagement-chart";
+import { number, StatCard } from "@/components/stat-card";
 import { loadAdmin } from "@/lib/admin-data";
+import { formatDay } from "@/lib/format";
 
 const RANGES = ["7", "30", "90"];
 
@@ -30,89 +48,129 @@ export default async function AnalyticsPage({
     );
   }
   const { totals, daily, topSermons, from, to } = report.data;
-  const peak = Math.max(1, ...daily.map((d) => d.views));
-  const tiles: [string, number][] = [
-    ["Sermon views", totals.views],
-    ["Meaningful reads", totals.reads],
-    ["Plans started", totals.planEnrollments],
-    ["Plans completed", totals.planCompletions],
-  ];
 
   return (
     <Page
       title="Analytics"
-      intro="Anonymous, approximate totals. A visitor counts once per sermon per day; no one's reading is tracked."
+      intro="Anonymous, approximate totals. A visitor counts once per sermon per day, and nobody’s reading is tracked."
     >
-      <nav aria-label="Period" className="flex gap-2">
-        {RANGES.map((range) => (
-          <Link
-            key={range}
-            href={`/analytics?days=${range}`}
-            aria-current={range === days ? "page" : undefined}
-            className={`${secondaryButtonClass} ${range === days ? "bg-muted" : ""}`}
-          >
-            {range} days
-          </Link>
-        ))}
-      </nav>
+      <ViewTabs
+        label="Period"
+        items={RANGES.map((range) => ({
+          href: `/analytics?days=${range}`,
+          label: `${range} days`,
+          current: range === days,
+        }))}
+      />
       <p className="text-sm text-muted-foreground">
-        {from} to {to} (UTC)
+        {formatDay(from)} to {formatDay(to)} (UTC)
       </p>
-      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {tiles.map(([name, value]) => (
-          <div key={name} className="rounded-xl border bg-card p-4">
-            <dt className="text-xs text-muted-foreground">{name}</dt>
-            <dd className="text-2xl font-semibold">{value}</dd>
-          </div>
-        ))}
+      <dl className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+        <StatCard
+          label="Sermon views"
+          value={number(totals.views)}
+          icon={<EyeIcon />}
+          detail="opened a sermon"
+        />
+        <StatCard
+          label="Sermon reads"
+          value={number(totals.reads)}
+          icon={<BookOpenIcon />}
+          detail="stayed to read it"
+        />
+        <StatCard
+          label="Plans started"
+          value={number(totals.planEnrollments)}
+          icon={<BookMarkedIcon />}
+          tone="success"
+          detail="by signed-in members"
+        />
+        <StatCard
+          label="Plans completed"
+          value={number(totals.planCompletions)}
+          icon={<BookCheckIcon />}
+          tone="success"
+          detail="every day marked"
+        />
       </dl>
+      <Card title="Views and reads by day">
+        {totals.views === 0 ? (
+          <EmptyState
+            icon={<ChartNoAxesCombinedIcon />}
+            title="No views in this period"
+          >
+            The chart fills in as people read published sermons.
+          </EmptyState>
+        ) : (
+          <EngagementChart daily={daily} />
+        )}
+        <details className="group border-t pt-2">
+          <summary className="flex min-h-11 w-fit cursor-pointer items-center rounded-md text-sm font-medium text-link outline-none hover:underline hover:underline-offset-4 focus-visible:ring-[3px] focus-visible:ring-ring/50">
+            Show the numbers for each day
+          </summary>
+          <div className="max-h-96 overflow-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead scope="col">Day</TableHead>
+                  <TableHead scope="col" className="text-right">
+                    Views
+                  </TableHead>
+                  <TableHead scope="col" className="text-right">
+                    Reads
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {[...daily].reverse().map((d) => (
+                  <TableRow key={d.day}>
+                    <TableCell>{formatDay(d.day)}</TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {number(d.views)}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {number(d.reads)}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </details>
+      </Card>
       <Card title="Most viewed sermons">
         {topSermons.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No views yet.</p>
+          <EmptyState icon={<BookOpenIcon />} title="No views yet" />
         ) : (
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr className="border-b">
-                <th scope="col" className="py-2 font-medium">
-                  Sermon
-                </th>
-                <th scope="col" className="py-2 text-right font-medium">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead scope="col">Sermon</TableHead>
+                <TableHead scope="col" className="text-right">
                   Views
-                </th>
-                <th scope="col" className="py-2 text-right font-medium">
+                </TableHead>
+                <TableHead scope="col" className="text-right">
                   Reads
-                </th>
-              </tr>
-            </thead>
-            <tbody>
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {topSermons.map((s) => (
-                <tr key={s.slug} className="border-b last:border-0">
-                  <td className="py-2">{s.title}</td>
-                  <td className="py-2 text-right tabular-nums">{s.views}</td>
-                  <td className="py-2 text-right tabular-nums">{s.reads}</td>
-                </tr>
+                <TableRow key={s.slug}>
+                  <TableCell className="font-medium whitespace-normal">
+                    {s.title}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {number(s.views)}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {number(s.reads)}
+                  </TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         )}
-      </Card>
-      <Card title="Views by day">
-        <ul className="space-y-1 text-xs tabular-nums">
-          {daily.map((d) => (
-            <li key={d.day} className="flex items-center gap-2">
-              <span className="w-20 shrink-0">{d.day}</span>
-              <span aria-hidden className="h-2 flex-1">
-                <span
-                  className="block h-2 rounded bg-primary"
-                  style={{ width: `${(d.views / peak) * 100}%` }}
-                />
-              </span>
-              <span className="w-32 shrink-0 text-right">
-                {d.views} views · {d.reads} reads
-              </span>
-            </li>
-          ))}
-        </ul>
       </Card>
     </Page>
   );

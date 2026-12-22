@@ -1,9 +1,9 @@
 import { auth } from "@clerk/nextjs/server";
 import type { AdminPlanDetail, SermonOptionsResponse } from "@repo/types";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Page, Unavailable } from "@/components/admin-ui";
 import { PlanEditor } from "@/components/plan-editor";
+import { StatusBadge } from "@/components/status-badge";
 import { loadAdmin } from "@/lib/admin-data";
 
 export default async function EditPlanPage({
@@ -21,10 +21,11 @@ export default async function EditPlanPage({
   const failure = !plan.ok ? plan : !sermons.ok ? sermons : null;
 
   return (
-    <Page title={plan.ok ? plan.data.title : "Reading plan"}>
-      <Link href="/plans" className="text-sm underline">
-        ← All reading plans
-      </Link>
+    <Page
+      title={plan.ok ? plan.data.title : "Reading plan"}
+      back={{ href: "/plans", label: "All reading plans" }}
+      badge={plan.ok && <StatusBadge status={plan.data.status} />}
+    >
       {failure !== null ? (
         <Unavailable status={failure.status} code={failure.code} />
       ) : (

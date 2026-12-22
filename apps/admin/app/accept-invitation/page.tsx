@@ -1,7 +1,10 @@
 import { SignIn, SignOutButton, SignUp } from "@clerk/nextjs";
 import { auth } from "@clerk/nextjs/server";
+import { Button } from "@repo/ui/components/button";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { linkClass } from "@/components/admin-ui";
+import { SignedOutPage } from "@/components/signed-out-page";
 import { invitationView } from "@/lib/invitation-ticket";
 
 export const metadata: Metadata = {
@@ -30,7 +33,7 @@ export default async function AcceptInvitationPage({
   });
 
   return (
-    <main className="flex min-h-dvh items-center justify-center p-6">
+    <SignedOutPage>
       {view === "sign-up" && (
         <SignUp routing="hash" signInUrl="/sign-in" forceRedirectUrl="/" />
       )}
@@ -39,20 +42,26 @@ export default async function AcceptInvitationPage({
       )}
       {view === "already-accepted" && (
         <Message title="Invitation already accepted">
-          This invitation has been used. <Link href="/sign-in">Sign in</Link> to
-          continue.
+          This invitation has been used.{" "}
+          <Link href="/sign-in" className={linkClass}>
+            Sign in
+          </Link>{" "}
+          to continue.
         </Message>
       )}
       {view === "already-signed-in" && (
         <Message title="You are already signed in">
           An invitation can only be accepted while signed out. Sign out, then
           open the link from the invitation email again, or{" "}
-          <Link href="/">continue to administration</Link>.
+          <Link href="/" className={linkClass}>
+            continue to administration
+          </Link>
+          .
           <div className="mt-4">
             <SignOutButton redirectUrl="/accept-invitation">
-              <button type="button" className="font-medium underline">
+              <Button type="button" variant="outline">
                 Sign out
-              </button>
+              </Button>
             </SignOutButton>
           </div>
         </Message>
@@ -61,10 +70,14 @@ export default async function AcceptInvitationPage({
         <Message title="No invitation found">
           This page only works from an invitation email. If your link has
           expired or was revoked, ask the administrator for a new invitation.
-          Already have an account? <Link href="/sign-in">Sign in</Link>.
+          Already have an account?{" "}
+          <Link href="/sign-in" className={linkClass}>
+            Sign in
+          </Link>
+          .
         </Message>
       )}
-    </main>
+    </SignedOutPage>
   );
 }
 
@@ -76,8 +89,8 @@ function Message({
   children: React.ReactNode;
 }) {
   return (
-    <section className="max-w-md rounded-lg border bg-card p-6 text-sm">
-      <h1 className="mb-2 text-lg font-semibold">{title}</h1>
+    <section className="max-w-md rounded-xl border bg-card p-7 text-sm leading-relaxed shadow-raised">
+      <h1 className="mb-2 text-xl font-semibold tracking-tight">{title}</h1>
       <div className="text-muted-foreground">{children}</div>
     </section>
   );

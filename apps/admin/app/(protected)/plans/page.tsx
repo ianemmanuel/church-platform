@@ -1,15 +1,18 @@
 import { auth } from "@clerk/nextjs/server";
 import type { AdminPlanListResponse } from "@repo/types";
+import { Button } from "@repo/ui/components/button";
+import { ChevronRightIcon, BookMarkedIcon, PlusIcon } from "lucide-react";
 import Link from "next/link";
 import {
-  Badge,
-  buttonClass,
   Card,
+  EmptyState,
   Page,
-  secondaryButtonClass,
+  Pager,
   Unavailable,
 } from "@/components/admin-ui";
+import { StatusBadge } from "@/components/status-badge";
 import { loadAdmin } from "@/lib/admin-data";
+import { ago } from "@/lib/format";
 
 const PAGE_SIZE = 20;
 
@@ -39,57 +42,55 @@ export default async function PlansPage({
   return (
     <Page
       title="Reading plans"
-      intro="Numbered days of Scripture readings. Only published plans are listed publicly."
+      intro="Days of Scripture readings. Only published plans appear on the public site."
+      action={
+        <Button asChild>
+          <Link href="/plans/new">
+            <PlusIcon aria-hidden />
+            New plan
+          </Link>
+        </Button>
+      }
     >
-      <Card title="All plans">
-        <Link href="/plans/new" className={`${buttonClass} inline-block`}>
-          New plan
-        </Link>
+      <Card title="All reading plans">
         {list.data.items.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No reading plans yet.</p>
+          <EmptyState icon={<BookMarkedIcon />} title="No reading plans yet">
+            Start with a title and add the first day of readings.
+          </EmptyState>
         ) : (
-          <ul className="divide-y">
+          <ul className="-my-2 divide-y">
             {list.data.items.map((item) => (
               <li
                 key={item.id}
-                className="flex flex-wrap items-center gap-3 py-3"
+                className="group relative flex flex-wrap items-center gap-x-4 gap-y-2 py-4"
               >
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-1 basis-64">
                   <Link
                     href={`/plans/${item.id}`}
-                    className="font-medium underline-offset-4 hover:underline"
+                    prefetch={false}
+                    className="font-medium outline-none group-hover:text-link after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50"
                   >
                     {item.title}
                   </Link>
-                  <p className="text-xs text-muted-foreground">
-                    {item.dayCount} {item.dayCount === 1 ? "day" : "days"}
+                  <p className="mt-0.5 text-sm text-muted-foreground">
+                    {item.dayCount} {item.dayCount === 1 ? "day" : "days"},
+                    updated {ago(item.updatedAt)}
                   </p>
                 </div>
-                <Badge>{item.status.toLowerCase()}</Badge>
+                <StatusBadge status={item.status} />
+                <ChevronRightIcon
+                  aria-hidden
+                  className="hidden size-4 text-muted-foreground sm:block"
+                />
               </li>
             ))}
           </ul>
         )}
-        {pages > 1 && (
-          <nav aria-label="Pagination" className="flex gap-3 text-sm">
-            {page > 1 && (
-              <Link
-                href={`/plans?page=${page - 1}`}
-                className={secondaryButtonClass}
-              >
-                Previous
-              </Link>
-            )}
-            {page < pages && (
-              <Link
-                href={`/plans?page=${page + 1}`}
-                className={secondaryButtonClass}
-              >
-                Next
-              </Link>
-            )}
-          </nav>
-        )}
+        <Pager
+          page={page}
+          pages={pages}
+          href={(target) => `/plans?page=${target}`}
+        />
       </Card>
     </Page>
   );

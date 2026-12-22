@@ -1,11 +1,11 @@
 import { ClerkProvider, Show, SignInButton, UserButton } from "@clerk/nextjs";
+import { ClientOnly } from "@repo/ui/components/client-only";
 import { Button } from "@repo/ui/components/button";
-import { Toaster } from "@repo/ui/components/sonner";
 import { BRAND } from "@repo/ui/lib/brand";
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
-import { inter, newsreader } from "./fonts";
+import { inter, newsreader, newsreaderItalic } from "./fonts";
 import "./globals.css";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
@@ -24,7 +24,10 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={`${inter.variable} ${newsreader.variable}`}>
+    <html
+      lang="en"
+      className={`${inter.variable} ${newsreader.variable} ${newsreaderItalic.variable}`}
+    >
       <body className="flex min-h-dvh flex-col">
         {/* Public Clerk instance, configured from apps/web/.env.local only. */}
         <ClerkProvider appearance={clerkAppearance}>
@@ -49,7 +52,11 @@ export default function RootLayout({ children }: { children: ReactNode }) {
                   >
                     Account
                   </Link>
-                  <UserButton />
+                  <ClientOnly
+                    fallback={<span aria-hidden className="block size-7" />}
+                  >
+                    <UserButton />
+                  </ClientOnly>
                 </Show>
               </Suspense>
             }
@@ -57,7 +64,6 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           <div className="flex-1">{children}</div>
           <SiteFooter />
         </ClerkProvider>
-        <Toaster />
       </body>
     </html>
   );
