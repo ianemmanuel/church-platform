@@ -192,6 +192,17 @@ person may hold one account in each, and the two are never linked automatically
 - Never commit secrets or real `.env` files. Commit and push only when asked. Work on
   feature branches, not `main`.
 
+## UI rules
+
+- Reuse shadcn components from `@repo/ui/components/*` first; add missing ones
+  there, never per app. Merge classes only with `cn()` from `@repo/ui/lib/utils`
+  (never the npm package `cn`, which current shadcn registry files import).
+- Semantic tokens only (`bg-primary`, `text-muted-foreground`). No hardcoded
+  colors: no hex values, no palette classes, no `white`/`black`. A missing color
+  becomes a token in `packages/ui/src/styles/globals.css`, the only token set.
+- Mobile-first: style the small screen, then add `sm:`, `md:` and `lg:`.
+- Every data view has loading, empty and error states.
+
 ## Useful facts
 
 - Node `>=22.12`, pnpm 11 (pinned in `package.json`). Postgres via `pnpm docker:up`.

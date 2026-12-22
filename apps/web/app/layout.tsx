@@ -1,4 +1,5 @@
 import { ClerkProvider, Show, SignInButton, UserButton } from "@clerk/nextjs";
+import { Toaster } from "@repo/ui/components/sonner";
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
@@ -57,6 +58,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           </header>
           {children}
         </ClerkProvider>
+        <Toaster />
       </body>
     </html>
   );

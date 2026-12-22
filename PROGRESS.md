@@ -22,6 +22,8 @@ vision.
 | 3C. Phase 3 finalization                    | COMPLETE: see "Phase 3 finalization"                   |
 | 4. Content platform (sermons, media)        | IMPLEMENTED: storage adapter verified vs real Supabase |
 | 5. Discipleship and engagement              | COMPLETE: some manual checks documented                |
+| UI foundation (shadcn, skills)              | COMPLETE: see "UI foundation"                          |
+| UI redesign (both apps)                     | PLANNING: awaiting owner approval                      |
 | 6+. Contributor workflow, auditing          | NOT STARTED                                            |
 
 Phase 2 is not complete until every item of the manual checklist
@@ -30,9 +32,29 @@ real Clerk applications and real webhook deliveries from both.
 
 ## Git
 
+- Current work: `feature/ui-foundation`, then `feature/ui-redesign` (local only).
 - `main` holds Phases 1 to 5. Phase 5 was fast-forwarded from
   `feature/phase-5-discipleship` (based on `4592383`) after acceptance, and the
   feature branch was deleted. Start new work on a new feature branch.
+
+## UI foundation (2026-12-22)
+
+Branch `feature/ui-foundation`; the redesign continues on `feature/ui-redesign`.
+
+- shadcn (new-york-v4, Radix) button, card, input, field, label, separator,
+  dialog, sheet, sonner and skeleton are in `packages/ui`. `<Toaster />` is
+  mounted in both apps; no screen uses the new components or toasts yet.
+- Files were generated from the official registry JSON, not the CLI: the
+  registry now lists an npm package `cn` as a dependency, which must not be
+  installed. Imports point to `@repo/ui/lib/utils`. `next-themes` was dropped
+  (light theme only).
+- New tokens: `--destructive-foreground`, `--overlay`.
+- Agent skills live in `.claude/skills` (`skills-lock.json`).
+- Verified: check-types, lint, test, build (25 tasks; web 24, admin 27,
+  content 31 tests pass; the api tasks were replayed from cache, unchanged),
+  format check and boundaries. No browser check yet.
+- Handoff: about 31 app files still use raw `<button>`/`<input>`; they are
+  converted screen by screen during the redesign.
 
 ## Phase 5: discipleship and engagement
 

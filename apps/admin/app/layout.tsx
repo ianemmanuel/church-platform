@@ -1,4 +1,5 @@
 import { ClerkProvider } from "@clerk/nextjs";
+import { Toaster } from "@repo/ui/components/sonner";
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import "./globals.css";
@@ -23,6 +24,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <body className="min-h-dvh bg-muted/40">
         {/* Privileged Clerk instance, configured from apps/admin/.env.local only. */}
         <ClerkProvider>{children}</ClerkProvider>
+        <Toaster />
       </body>
     </html>
   );
