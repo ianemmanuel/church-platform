@@ -121,3 +121,20 @@ const dateFormat = new Intl.DateTimeFormat("en", {
 });
 export const formatDate = (iso: string): string =>
   dateFormat.format(new Date(iso));
+
+const shortDateFormat = new Intl.DateTimeFormat("en", {
+  dateStyle: "medium",
+  timeZone: "UTC",
+});
+export const formatShortDate = (iso: string): string =>
+  shortDateFormat.format(new Date(iso));
+
+const monthFormat = new Intl.DateTimeFormat("en", {
+  month: "short",
+  timeZone: "UTC",
+});
+/** For calendar tiles: "May" and "19". */
+export const dateParts = (iso: string) => {
+  const date = new Date(iso);
+  return { month: monthFormat.format(date), day: String(date.getUTCDate()) };
+};

@@ -1,4 +1,5 @@
 import { auth } from "@clerk/nextjs/server";
+import { BackLink, PageMain } from "@/components/page";
 import { PlanReader } from "@/components/plan-reader";
 
 export const metadata = { title: "Your reading plan" };
@@ -11,8 +12,9 @@ export default async function MemberPlanPage({
   await auth.protect();
   const { slug } = await params;
   return (
-    <main className="mx-auto max-w-3xl px-6 py-12">
+    <PageMain className="space-y-6">
+      <BackLink href="/account">Your account</BackLink>
       <PlanReader slug={encodeURIComponent(slug)} />
-    </main>
+    </PageMain>
   );
 }

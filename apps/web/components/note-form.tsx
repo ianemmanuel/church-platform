@@ -5,6 +5,9 @@ import { useAuth } from "@clerk/nextjs";
 import type { StudyNote } from "@repo/types";
 import { useUnsavedWarning } from "@repo/ui/hooks/use-unsaved-warning";
 import { scriptureLabel } from "@repo/ui/lib/scripture";
+import { Button } from "@repo/ui/components/button";
+import { Input } from "@repo/ui/components/input";
+import { Textarea } from "@repo/ui/components/textarea";
 import { ScriptureEditor } from "@repo/ui/components/scripture-editor";
 import {
   referenceFromRow,
@@ -12,16 +15,9 @@ import {
   scriptureRowsError,
 } from "@repo/ui/lib/scripture-rows";
 import { useState } from "react";
-import {
-  buttonClass,
-  ErrorText,
-  secondaryButtonClass,
-} from "@/components/member-state";
+import { ErrorText } from "@/components/member-state";
 import { apiGet } from "@/lib/api";
 import { useMemberAction } from "@/lib/member-api";
-
-const field =
-  "rounded-md border bg-background px-3 py-2 text-base focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none";
 
 /** What a new note is about, from the page the member came from. */
 export interface NoteContext {
@@ -154,13 +150,13 @@ export function NoteForm({
   }
 
   const link = (label: string, what: string, remove: () => void) => (
-    <p className="flex flex-wrap items-center gap-2 text-sm">
+    <p className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-ivory px-4 py-2.5 text-sm">
       <span>
         {what}: <strong className="font-medium">{label}</strong>
       </span>
-      <button type="button" className={secondaryButtonClass} onClick={remove}>
+      <Button type="button" variant="outline" onClick={remove}>
         Remove link
-      </button>
+      </Button>
     </p>
   );
 
@@ -172,27 +168,29 @@ export function NoteForm({
       }}
     >
       {/* Nothing typed during a save could be kept, so nothing can be typed. */}
-      <fieldset disabled={pending} className="space-y-5">
+      <fieldset
+        disabled={pending}
+        className="space-y-7 rounded-xl border bg-card p-5 shadow-resting sm:p-8"
+      >
         {keepSermon &&
           sermonLabel &&
           link(sermonLabel, "Sermon", () => setKeepSermon(false))}
         {keepPlan &&
           planLabel &&
           link(planLabel, "Reading plan", () => setKeepPlan(false))}
-        <label className="flex flex-col gap-1 text-sm font-medium">
+        <label className="flex flex-col gap-2 text-sm font-medium">
           Title
-          <input
-            className={field}
+          <Input
             value={title}
             required
             maxLength={NOTE_LIMITS.title}
             onChange={(e) => setTitle(e.target.value)}
           />
         </label>
-        <label className="flex flex-col gap-1 text-sm font-medium">
+        <label className="flex flex-col gap-2 text-sm font-medium">
           Note
-          <textarea
-            className={`${field} min-h-60`}
+          <Textarea
+            className="min-h-72 leading-relaxed"
             value={body}
             maxLength={NOTE_LIMITS.body}
             onChange={(e) => setBody(e.target.value)}
@@ -207,10 +205,9 @@ export function NoteForm({
             onChange={setRows}
           />
         </fieldset>
-        <label className="flex flex-col gap-1 text-sm font-medium">
+        <label className="flex flex-col gap-2 text-sm font-medium">
           Tags (separated by commas)
-          <input
-            className={field}
+          <Input
             value={tags}
             maxLength={400}
             onChange={(e) => setTags(e.target.value)}
@@ -220,19 +217,19 @@ export function NoteForm({
         {error !== null &&
           errorCode === "VERSION_CONFLICT" &&
           latest === null && (
-            <button
+            <Button
               type="button"
-              className={secondaryButtonClass}
+              variant="outline"
               disabled={loadingLatest}
               onClick={() => void loadLatest()}
             >
               {loadingLatest ? "Loading…" : "Show the latest version"}
-            </button>
+            </Button>
           )}
         {latest !== null && (
           <section
             aria-labelledby="latest-version"
-            className="space-y-3 rounded-xl border bg-card p-4"
+            className="space-y-3 rounded-lg border bg-ivory p-5"
           >
             <h2 id="latest-version" className="font-semibold">
               The latest saved version
@@ -253,40 +250,24 @@ export function NoteForm({
                 .filter(Boolean)
                 .join(" — ")}
             </p>
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                className={secondaryButtonClass}
-                onClick={keepMine}
-              >
+            <div className="flex flex-wrap gap-2 *:h-auto *:min-h-11 *:whitespace-normal">
+              <Button type="button" variant="outline" onClick={keepMine}>
                 Keep my text (saving will replace this version)
-              </button>
-              <button
-                type="button"
-                className={secondaryButtonClass}
-                onClick={takeLatest}
-              >
+              </Button>
+              <Button type="button" variant="outline" onClick={takeLatest}>
                 Discard my changes and use this version
-              </button>
+              </Button>
             </div>
           </section>
         )}
         <div className="flex gap-2">
-          <button
-            type="submit"
-            className={buttonClass}
-            disabled={pending || latest !== null}
-          >
+          <Button type="submit" disabled={pending || latest !== null}>
             {pending ? "Saving…" : "Save note"}
-          </button>
+          </Button>
           {onCancel && (
-            <button
-              type="button"
-              className={secondaryButtonClass}
-              onClick={onCancel}
-            >
+            <Button type="button" variant="outline" onClick={onCancel}>
               Cancel
-            </button>
+            </Button>
           )}
         </div>
       </fieldset>

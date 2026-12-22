@@ -23,7 +23,7 @@ vision.
 | 4. Content platform (sermons, media)        | IMPLEMENTED: storage adapter verified vs real Supabase |
 | 5. Discipleship and engagement              | COMPLETE: some manual checks documented                |
 | UI foundation (shadcn, skills)              | COMPLETE: see "UI foundation"                          |
-| UI redesign (both apps)                     | PLANNING: awaiting owner approval                      |
+| UI redesign (both apps)                     | IN PROGRESS: design system and public app done, admin next |
 | 6+. Contributor workflow, auditing          | NOT STARTED                                            |
 
 Phase 2 is not complete until every item of the manual checklist
@@ -55,6 +55,21 @@ Branch `feature/ui-foundation`; the redesign continues on `feature/ui-redesign`.
   format check and boundaries. No browser check yet.
 - Handoff: about 31 app files still use raw `<button>`/`<input>`; they are
   converted screen by screen during the redesign.
+
+## UI redesign (2026-12-22, branch `feature/ui-redesign`, not pushed)
+
+Target: `docs/design/Grace Fellowship Web Experience.png` (untracked). Styling
+only: no route, permission or `apps/api` change.
+
+- **Design system:** `packages/ui/src/styles/globals.css` holds every token
+  (warm public set, grey admin set under `[data-app="admin"]`), shadows, motion
+  and reduced-motion rules. Light theme only. Fonts: Inter and Newsreader.
+- **Name and logo:** `packages/ui/src/lib/brand.ts` and `components/brand.tsx`.
+- **Words to confirm with the church:** `apps/web/lib/site-content.ts` (also
+  names the two placeholder images in `apps/web/public/images`).
+- **Public app:** every screen restyled; no raw controls left. Announcements
+  fill the mockup's events slot, labelled as announcements. Likes are absent; a
+  comment on the sermon page marks their place.
 
 ## Phase 5: discipleship and engagement
 

@@ -1,9 +1,11 @@
 "use client";
 
 import type { MemberPlan } from "@repo/types";
+import { Button } from "@repo/ui/components/button";
+import { Skeleton } from "@repo/ui/components/skeleton";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { buttonClass, ErrorText, MemberState } from "@/components/member-state";
+import { ErrorText, MemberState } from "@/components/member-state";
 import { useMemberAction, useMemberResource } from "@/lib/member-api";
 
 /** "Start" or "Continue" on the public plan page (member data, never cached). */
@@ -23,28 +25,31 @@ export function PlanStart({ slug }: { slug: string }) {
   }
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-3">
       <MemberState
         resource={resource}
         onRetry={reload}
+        skeleton={<Skeleton className="h-12 w-40" />}
         signedOut="Sign in to start this plan and keep your place."
       >
         {(plan) =>
           plan.enrollment === null ? (
-            <button
+            <Button
               type="button"
-              className={buttonClass}
+              size="lg"
               disabled={pending}
               onClick={() => void start()}
             >
               {pending ? "Starting…" : "Start this plan"}
-            </button>
+            </Button>
           ) : (
-            <Link href={`/account/plans/${slug}`} className={buttonClass}>
-              {plan.enrollment.completedAt === null
-                ? "Continue reading"
-                : "Review your completed plan"}
-            </Link>
+            <Button asChild size="lg">
+              <Link href={`/account/plans/${slug}`}>
+                {plan.enrollment.completedAt === null
+                  ? "Continue reading"
+                  : "Review your completed plan"}
+              </Link>
+            </Button>
           )
         }
       </MemberState>

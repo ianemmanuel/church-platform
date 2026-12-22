@@ -1,18 +1,20 @@
 "use client";
 
 import { SignInButton } from "@clerk/nextjs";
+import { Button } from "@repo/ui/components/button";
+import { Skeleton } from "@repo/ui/components/skeleton";
+import { CircleAlertIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import type { Resource } from "@/lib/member-api";
 
-export const buttonClass =
-  "rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-50";
-export const secondaryButtonClass =
-  "rounded-md border px-3 py-1.5 text-sm font-medium hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-50";
-
 export function ErrorText({ children }: { children: ReactNode }) {
   return (
-    <p role="alert" className="text-sm text-destructive">
-      {children}
+    <p
+      role="alert"
+      className="flex items-start gap-2 rounded-lg bg-destructive-soft px-3.5 py-2.5 text-sm font-medium text-destructive"
+    >
+      <CircleAlertIcon aria-hidden className="mt-0.5 size-4 shrink-0" />
+      <span>{children}</span>
     </p>
   );
 }
@@ -22,28 +24,32 @@ export function MemberState<T>({
   resource,
   onRetry,
   signedOut = "Sign in to see this.",
+  skeleton = <Skeleton className="h-20 rounded-xl" />,
   children,
 }: {
   resource: Resource<T>;
   onRetry: () => void;
   signedOut?: string;
+  /** Drawn while loading, in the shape of what is coming. */
+  skeleton?: ReactNode;
   children: (data: T) => ReactNode;
 }) {
   switch (resource.status) {
     case "loading":
       return (
-        <p role="status" className="text-sm text-muted-foreground">
-          Loading…
-        </p>
+        <div>
+          <span role="status" className="sr-only">
+            Loading…
+          </span>
+          {skeleton}
+        </div>
       );
     case "signed-out":
       return (
-        <div className="space-y-3">
-          <p className="text-sm text-muted-foreground">{signedOut}</p>
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border bg-card px-5 py-4">
+          <p className="text-sm font-medium">{signedOut}</p>
           <SignInButton>
-            <button type="button" className={secondaryButtonClass}>
-              Sign in
-            </button>
+            <Button type="button">Sign in</Button>
           </SignInButton>
         </div>
       );
@@ -51,13 +57,9 @@ export function MemberState<T>({
       return (
         <div className="space-y-3">
           <ErrorText>{resource.message}</ErrorText>
-          <button
-            type="button"
-            className={secondaryButtonClass}
-            onClick={onRetry}
-          >
+          <Button type="button" variant="outline" onClick={onRetry}>
             Try again
-          </button>
+          </Button>
         </div>
       );
     case "ready":

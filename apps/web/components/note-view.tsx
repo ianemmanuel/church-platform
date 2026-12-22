@@ -1,16 +1,13 @@
 "use client";
 
 import type { StudyNote } from "@repo/types";
+import { Button } from "@repo/ui/components/button";
 import { MessageBody } from "@repo/ui/components/message-body";
+import { Skeleton } from "@repo/ui/components/skeleton";
 import { scriptureLabel } from "@repo/ui/lib/scripture";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import {
-  buttonClass,
-  ErrorText,
-  MemberState,
-  secondaryButtonClass,
-} from "@/components/member-state";
+import { ErrorText, MemberState } from "@/components/member-state";
 import { NoteForm } from "@/components/note-form";
 import { NoteLinks } from "@/components/note-links";
 import { useMemberAction, useMemberResource } from "@/lib/member-api";
@@ -31,7 +28,17 @@ export function NoteView({ id }: { id: string }) {
   }
 
   return (
-    <MemberState resource={resource} onRetry={reload}>
+    <MemberState
+      resource={resource}
+      onRetry={reload}
+      skeleton={
+        <div className="space-y-6">
+          <Skeleton className="h-12 w-3/4" />
+          <Skeleton className="h-5 w-40" />
+          <Skeleton className="h-48 rounded-xl" />
+        </div>
+      }
+    >
       {(note) =>
         editing ? (
           <NoteForm
@@ -44,60 +51,58 @@ export function NoteView({ id }: { id: string }) {
             }}
           />
         ) : (
-          <article className="space-y-5">
-            <h1 className="text-3xl font-semibold tracking-tight text-balance">
+          <article className="space-y-6">
+            <h1 className="font-serif text-4xl leading-[1.1] font-medium tracking-tight text-balance sm:text-5xl">
               {note.title}
             </h1>
             {note.scripture.length > 0 && (
-              <p className="font-medium">
-                {note.scripture.map(scriptureLabel).join(" · ")}
+              <p className="font-medium text-gold-strong">
+                {note.scripture.map(scriptureLabel).join(", ")}
               </p>
             )}
             <NoteLinks sermon={note.sermon} plan={note.plan} />
-            <MessageBody body={note.body} />
+            <div className="max-w-[39rem]">
+              <MessageBody body={note.body} />
+            </div>
             {note.tags.length > 0 && (
               <p className="text-sm text-muted-foreground">
                 Tags: {note.tags.join(", ")}
               </p>
             )}
             {error !== null && <ErrorText>{error}</ErrorText>}
-            <div className="flex flex-wrap items-center gap-2 border-t pt-4">
-              <button
-                type="button"
-                className={buttonClass}
-                onClick={() => setEditing(true)}
-              >
+            <div className="flex flex-wrap items-center gap-2 border-t pt-6">
+              <Button type="button" onClick={() => setEditing(true)}>
                 Edit
-              </button>
+              </Button>
               {confirming ? (
                 <>
                   <span className="text-sm">
                     Delete permanently? This cannot be undone.
                   </span>
-                  <button
+                  <Button
                     type="button"
-                    className={secondaryButtonClass}
+                    variant="destructive"
                     disabled={pending}
                     onClick={() => void remove()}
                   >
                     Delete note
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
-                    className={secondaryButtonClass}
+                    variant="outline"
                     onClick={() => setConfirming(false)}
                   >
                     Keep it
-                  </button>
+                  </Button>
                 </>
               ) : (
-                <button
+                <Button
                   type="button"
-                  className={secondaryButtonClass}
+                  variant="outline"
                   onClick={() => setConfirming(true)}
                 >
                   Delete…
-                </button>
+                </Button>
               )}
             </div>
           </article>
