@@ -85,6 +85,16 @@ only: no route, permission or `apps/api` change.
 - **Server gaps, unchanged:** a reviewer may approve their own sermon (the
   screen warns), plans and announcements have no approval step, and image
   descriptions are requested but not required.
+- **Verified (2026-12-22):** check-types, lint and tests (api 324, content 31,
+  admin 27, web 24), format, boundaries and build pass. In a browser, on
+  production builds with an isolated database and stand-ins for Clerk and
+  storage: comment, write, submit, request changes, approve, publish, live
+  page, cover upload, plans, announcements, moderation, and what each role sees.
+- **Lighthouse mobile:** accessibility 100, CLS at most 0.003. Performance 83 to
+  84 without extra CPU slowdown and 61 to 68 with the default 4x, on a machine
+  Lighthouse calls too slow to calibrate. The 90 target is **not met**; measure
+  again on the deployed site.
+- **Not verified:** real Clerk sign-in screens and invitations, real storage.
 - **Next:** likes and events backends; real photos; the church's confirmation of
   the wording.
 
