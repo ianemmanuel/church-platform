@@ -25,10 +25,11 @@ const LINKS = [
   { href: "/about", label: "About" },
 ] as const;
 
-/** Both pages ask signed-out visitors to sign in. */
+/** These pages ask signed-out visitors to sign in. */
 const ACCOUNT_LINKS = [
   { href: "/account", label: "Your account" },
   { href: "/account/notes", label: "Your notes" },
+  { href: "/account/saved", label: "Saved sermons" },
 ] as const;
 
 const onScroll = (notify: () => void) => {

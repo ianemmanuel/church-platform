@@ -5,14 +5,15 @@ the church nor a lawyer has approved it. Keep the draft notice until both have.
 
 ## What each statement rests on
 
-| Statement                                                           | Source                                           |
-| ------------------------------------------------------------------- | ------------------------------------------------ |
-| Clerk handles sign-in; we keep name, email, status, Clerk id        | `identity-sync/`, `external_identities`, `users` |
-| Notes private to the account, not end-to-end encrypted              | `notes/`, `docs/discipleship.md`                 |
-| Comments public; deleted text erased                                | `community/comments.ts`                          |
-| Anonymous daily counting, fingerprints removed after about two days | `engagement/`, `pnpm engagement:cleanup`         |
-| Request logs hold IP address and user agent, except engagement      | `infrastructure/log-serializers.ts`              |
-| Account deletion erases notes and progress and clears names         | `members/purge.ts`                               |
+| Statement                                                            | Source                                           |
+| -------------------------------------------------------------------- | ------------------------------------------------ |
+| Clerk handles sign-in; we keep name, email, status, Clerk id         | `identity-sync/`, `external_identities`, `users` |
+| Notes private to the account, not end-to-end encrypted               | `notes/`, `docs/discipleship.md`                 |
+| Saved sermons visible only to their member                           | `bookmarks/`                                     |
+| Comments public; deleted text erased                                 | `community/comments.ts`                          |
+| Anonymous daily counting, fingerprints removed after about two days  | `engagement/`, `pnpm engagement:cleanup`         |
+| Request logs hold IP address and user agent, except engagement       | `infrastructure/log-serializers.ts`              |
+| Account deletion erases notes, saved sermons, progress; clears names | `members/purge.ts`                               |
 
 The fingerprint statement is only true once `pnpm engagement:cleanup` is
 scheduled.

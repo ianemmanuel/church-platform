@@ -109,7 +109,7 @@ const listInclude = {
 } satisfies Prisma.MessageInclude;
 type ListRow = Prisma.MessageGetPayload<{ include: typeof listInclude }>;
 
-const publicInclude = {
+export const publicInclude = {
   coverMedia: true,
   message: { select: { slug: true, firstPublishedAt: true } },
 } satisfies Prisma.MessageRevisionInclude;
@@ -457,6 +457,17 @@ function publicItem(
     scripture: jsonScripture(r.scripture),
     topics: jsonTopics(r.topics),
   };
+}
+
+/** Live revisions as public list items, in the order given. */
+export async function publicItems(
+  media: ContentServiceDeps["media"],
+  rows: readonly RevisionRow[],
+): Promise<PublicMessageListItem[]> {
+  const urls = await media.readUrls(
+    rows.flatMap((r) => (r.coverMedia === null ? [] : [r.coverMedia])),
+  );
+  return rows.map((r) => publicItem(r, urls));
 }
 
 // ---- service ------------------------------------------------------------------
@@ -1031,11 +1042,8 @@ export function createContentService(deps: ContentServiceDeps): ContentService {
       });
       const byId = new Map(found.map((r) => [r.id, r]));
       const rows = ids.flatMap((id) => byId.get(id) ?? []);
-      const urls = await media.readUrls(
-        rows.flatMap((r) => (r.coverMedia === null ? [] : [r.coverMedia])),
-      );
       return {
-        items: rows.map((r) => publicItem(r, urls)),
+        items: await publicItems(media, rows),
         page: params.page,
         pageSize: params.pageSize,
         total,

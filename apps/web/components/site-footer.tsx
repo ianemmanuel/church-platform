@@ -27,6 +27,7 @@ const GROUPS = [
     links: [
       { href: "/account", label: "Account" },
       { href: "/account/notes", label: "Your notes" },
+      { href: "/account/saved", label: "Saved sermons" },
     ],
   },
 ] as const;

@@ -115,16 +115,4 @@ export async function getAnnouncement(
   return read<PublicAnnouncement>(`/announcements/${encodeURIComponent(slug)}`);
 }
 
-const dateFormat = new Intl.DateTimeFormat("en", {
-  dateStyle: "long",
-  timeZone: "UTC",
-});
-export const formatDate = (iso: string): string =>
-  dateFormat.format(new Date(iso));
-
-const shortDateFormat = new Intl.DateTimeFormat("en", {
-  dateStyle: "medium",
-  timeZone: "UTC",
-});
-export const formatShortDate = (iso: string): string =>
-  shortDateFormat.format(new Date(iso));
+export { formatDate, formatShortDate } from "@/lib/format";

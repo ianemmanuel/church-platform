@@ -63,6 +63,16 @@ temporary copy, since dropped) and revision history at desktop width; the three
 admin screens measured at 398 px without overflow. Real Clerk deliveries and
 the Supabase upload path were not re-exercised.
 
+## Part 2: reader bookmarks (2026-12-25)
+
+- Table `sermon_bookmarks` (migration `20261225100000_sermon_bookmarks`),
+  `/v1/public/bookmarks`, "Save sermon" on the sermon page and
+  `/account/saved`. See `docs/discipleship.md`.
+- **The migration is not applied to the development database.** Until
+  `pnpm db:deploy` runs, the bookmark routes and member account deletion fail
+  there.
+- Next planned feature: searchable member directory (not designed yet).
+
 ## UI foundation (2026-12-22)
 
 - shadcn (new-york-v4, Radix) button, card, input, field, label, separator,

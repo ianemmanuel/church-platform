@@ -4,7 +4,8 @@ import { cn } from "@repo/ui/lib/utils";
 import { BookOpenIcon } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { formatShortDate } from "@/lib/content";
+import type { ReactNode } from "react";
+import { formatShortDate } from "@/lib/format";
 
 const ART = ["cover-art-night", "cover-art-dawn", "cover-art-dusk"] as const;
 
@@ -57,10 +58,13 @@ export function SermonCard({
   sermon,
   heading: Heading = "h2",
   excerpt = false,
+  action,
 }: {
   sermon: PublicMessageListItem;
   heading?: "h2" | "h3";
   excerpt?: boolean;
+  /** A control of its own, above the card's full-size link. */
+  action?: ReactNode;
 }) {
   return (
     <li className="group relative flex flex-col transition-transform duration-(--duration-slow) ease-calm hover:-translate-y-1">
@@ -100,6 +104,9 @@ export function SermonCard({
           {", "}
           {sermon.authorName}
         </p>
+        {action && (
+          <div className="relative z-10 mt-3 self-start">{action}</div>
+        )}
       </div>
     </li>
   );
@@ -109,9 +116,11 @@ export function SermonCard({
 function SermonFeature({
   sermon,
   heading: Heading,
+  action,
 }: {
   sermon: PublicMessageListItem;
   heading: "h2" | "h3";
+  action?: ReactNode;
 }) {
   return (
     <li className="group relative grid overflow-hidden rounded-xl border bg-card shadow-resting transition-shadow duration-(--duration-slow) ease-calm focus-within:ring-[3px] focus-within:ring-ring hover:shadow-raised md:grid-cols-[1.25fr_1fr]">
@@ -147,6 +156,7 @@ function SermonFeature({
           </time>
           <span>{sermon.readingMinutes} min read</span>
         </p>
+        {action && <div className="relative z-10 self-start">{action}</div>}
       </div>
     </li>
   );
@@ -158,18 +168,24 @@ export function SermonGrid({
   heading = "h2",
   excerpt = false,
   columns = 3,
+  action,
 }: {
   sermons: readonly PublicMessageListItem[];
   heading?: "h2" | "h3";
   excerpt?: boolean;
   /** The most cards side by side on a wide screen. */
   columns?: 3 | 4;
+  action?: (sermon: PublicMessageListItem) => ReactNode;
 }) {
   const [only] = sermons;
   if (only !== undefined && sermons.length === 1) {
     return (
       <ul>
-        <SermonFeature sermon={only} heading={heading} />
+        <SermonFeature
+          sermon={only}
+          heading={heading}
+          action={action?.(only)}
+        />
       </ul>
     );
   }
@@ -187,6 +203,7 @@ export function SermonGrid({
           sermon={sermon}
           heading={heading}
           excerpt={excerpt}
+          action={action?.(sermon)}
         />
       ))}
     </ul>

@@ -178,6 +178,7 @@ model User {
   createdPlans        ReadingPlan[]
   planEnrollments     ReadingPlanEnrollment[]
   studyNotes          StudyNote[]
+  bookmarks           SermonBookmark[]
   comments            Comment[]               @relation("CommentAuthor")
   moderatedComments   Comment[]               @relation("CommentModerator")
   commentReports      CommentReport[]         @relation("CommentReporter")
@@ -454,6 +455,7 @@ model Message {
   media            MediaUpload[]               @relation("MediaMessage")
   planDays         ReadingPlanDay[]
   studyNotes       StudyNote[]
+  bookmarks        SermonBookmark[]
   comments         Comment[]
   engagementDaily  EngagementDaily[]
   engagementDedup  EngagementDedup[]
@@ -989,4 +991,18 @@ model AuditEvent {
   @@index([action, occurredAt(sort: Desc)])
   @@index([actorUserId, occurredAt(sort: Desc)])
   @@map("audit_events")
+}
+
+/// A sermon a member saved. Private to that member, and it points at the
+/// sermon, not a revision: readers see whatever is published now.
+model SermonBookmark {
+  userId    String   @map("user_id") @db.Uuid
+  messageId String   @map("message_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  message   Message  @relation(fields: [messageId], references: [id], onDelete: Restrict)
+
+  @@id([userId, messageId])
+  @@index([userId, createdAt(sort: Desc), messageId(sort: Desc)])
+  @@map("sermon_bookmarks")
 }

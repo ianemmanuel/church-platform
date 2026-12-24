@@ -8,6 +8,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AddNoteLink } from "@/components/add-note-link";
+import { BookmarkButton } from "@/components/bookmark-button";
 import { Discussion } from "@/components/discussion";
 import { EngagementTracker } from "@/components/engagement-tracker";
 import { PageMain } from "@/components/page";
@@ -130,6 +131,7 @@ export default async function SermonPage({ params }: { params: Params }) {
                 Join the discussion
               </a>
             </Button>
+            <BookmarkButton slug={sermon.slug} />
             <AddNoteLink sermon={sermon.slug} />
           </div>
         </footer>

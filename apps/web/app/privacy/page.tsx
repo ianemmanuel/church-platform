@@ -89,8 +89,8 @@ export default function PrivacyPage() {
         </p>
         <p>
           We keep a copy of your name, email address and account status, and an
-          identifier Clerk gives your account, so that your notes, progress and
-          comments belong to you.
+          identifier Clerk gives your account, so that your notes, saved
+          sermons, progress and comments belong to you.
         </p>
       </Section>
 
@@ -101,6 +101,10 @@ export default function PrivacyPage() {
             staff tool shows them to anyone else. They are not end-to-end
             encrypted: the people who operate the database could technically
             read what is stored.
+          </li>
+          <li>
+            <strong>Saved sermons</strong> are a list only your account can see.
+            No page or staff tool shows it to anyone else.
           </li>
           <li>
             <strong>Reading plan progress</strong> records which plans you
@@ -144,12 +148,12 @@ export default function PrivacyPage() {
       <Section title="Deleting your account">
         <p>
           You can ask for your account to be deleted, or delete it from your
-          account settings where that option is offered. Your study notes and
-          reading progress are then erased, and your name and email address are
-          removed from our records. Comments you posted remain, without your
-          name, unless you delete them first. We keep the internal account
-          record and Clerk&apos;s identifier so that the deletion stays in
-          effect.
+          account settings where that option is offered. Your study notes, saved
+          sermons and reading progress are then erased, and your name and email
+          address are removed from our records. Comments you posted remain,
+          without your name, unless you delete them first. We keep the internal
+          account record and Clerk&apos;s identifier so that the deletion stays
+          in effect.
         </p>
       </Section>
 

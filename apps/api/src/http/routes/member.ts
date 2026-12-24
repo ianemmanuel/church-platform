@@ -7,12 +7,14 @@ import type { DatabaseClient } from "@repo/db";
 import type { MemberMeResponse } from "@repo/types";
 import { Router, type RequestHandler } from "express";
 import { z } from "zod";
+import type { BookmarkService } from "../../bookmarks/bookmarks.js";
 import type { CommentService } from "../../community/comments.js";
 import { getMember, loadMember } from "../../members/middleware.js";
 import { createProfileService } from "../../members/profile.js";
 import type { NoteService } from "../../notes/notes.js";
 import type { PlanReader } from "../../plans/reader.js";
 import { parse, respond } from "../handlers.js";
+import { registerMemberBookmarkRoutes } from "./bookmarks.js";
 import { registerMemberCommentRoutes } from "./community.js";
 import { registerMemberNoteRoutes } from "./notes.js";
 import { registerMemberPlanRoutes } from "./plans.js";
@@ -21,6 +23,7 @@ export interface MemberRouterDeps {
   db: DatabaseClient;
   plans: PlanReader;
   notes: NoteService;
+  bookmarks: BookmarkService;
   comments: CommentService;
   /** Stricter limit for posting, editing and reporting comments. */
   commentLimit: RequestHandler;
@@ -34,6 +37,7 @@ export function createMemberRouter({
   db,
   plans,
   notes,
+  bookmarks,
   comments,
   commentLimit,
   writeLimit,
@@ -60,6 +64,7 @@ export function createMemberRouter({
 
   registerMemberPlanRoutes(router, plans);
   registerMemberNoteRoutes(router, notes);
+  registerMemberBookmarkRoutes(router, bookmarks);
   registerMemberCommentRoutes(router, comments, commentLimit);
   router.patch(
     "/me",

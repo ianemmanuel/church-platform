@@ -30,6 +30,7 @@ Suspension deletes nothing, so reactivation gives the member everything back.
 | Data                              | What happens                        |
 | --------------------------------- | ----------------------------------- |
 | Study notes and their references  | Deleted                             |
+| Saved sermons                     | Deleted                             |
 | Enrollments and completed days    | Deleted                             |
 | Names, including the display name | Cleared                             |
 | Comments                          | Kept, attributed to "Former member" |
@@ -76,6 +77,18 @@ again by the service.
 - The editor warns before the page is left with unsaved work, as the sermon,
   plan and announcement editors do. Like them, it covers closing and reloading,
   not navigation by a link inside the app.
+
+## Saved sermons
+
+- A member saves a sermon from its page and finds it at `/account/saved`.
+- `sermon_bookmarks` holds (member, sermon, time). It points at the sermon,
+  not a revision, so the current published version is shown.
+- "Public" means `live_revision_id` is set, so a sermon with an edit awaiting
+  approval stays listed. An unpublished or archived sermon is hidden, not
+  deleted, and returns when republished.
+- Private: every query carries the member's id, there is no staff endpoint,
+  and nothing enters analytics or the audit log. Request logs show the path,
+  which includes the sermon slug.
 
 ## 5. Discovery
 
@@ -181,6 +194,9 @@ Members (`/v1/public`, public-application token, `no-store`):
   `POST /plans/:slug/enrollment/restart`;
   `PUT|DELETE /plans/:slug/days/:day/completion`
 - `GET|POST /notes`, `GET|PATCH|DELETE /notes/:id`
+- `GET /bookmarks?page&pageSize` (at most 30, newest first),
+  `GET|PUT|DELETE /bookmarks/:slug` (repeatable; `PUT` answers 404 for a draft
+  or unknown sermon)
 - `GET /sermons/:slug/comments/mine`, `POST /sermons/:slug/comments`,
   `PATCH|DELETE /comments/:id`, `POST /comments/:id/reports`
 
@@ -211,4 +227,5 @@ Counters are in memory, per process. One API instance only, as before.
 reference rows for existing revisions), `…220000_phase5_reading_plans`,
 `…230000_phase5_study_notes`, `…240000_phase5_community`,
 `…250000_phase5_engagement`, `…260000_comment_report_versions` (one report per
-comment version). All keep existing data. Apply with `pnpm db:deploy`.
+comment version), and `20261225100000_sermon_bookmarks`. All keep existing
+data. Apply with `pnpm db:deploy`.

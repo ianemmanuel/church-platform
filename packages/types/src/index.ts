@@ -57,6 +57,7 @@ export type {
   UploadStatusResponse,
 } from "./content.js";
 export type { MemberMeResponse } from "./member.js";
+export type { BookmarkListResponse, BookmarkStatus } from "./bookmarks.js";
 export type {
   AdminPlanDay,
   AdminPlanDetail,
