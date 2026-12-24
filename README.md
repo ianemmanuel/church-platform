@@ -9,8 +9,9 @@ monorepo. Product vision and architecture: [`docs/ChurchPlatform.pdf`](docs/Chur
 with webhook identity sync, roles and permissions, and the sermon content
 platform with Supabase-backed covers) are on `main`. Phase 5, discipleship and
 engagement (reading plans, private study notes, Scripture-aware search, comments,
-announcements and anonymous analytics), is implemented on
-`feature/phase-5-discipleship` and awaits manual acceptance. The real-Clerk
+announcements and anonymous analytics), and the redesign are also on `main`, as
+are the audit log and sermon revision history. The application is not yet
+deployed. The real-Clerk
 checklist
 ([`docs/authentication.md`](docs/authentication.md#8-manual-verification-checklist-requires-real-credentials))
 has not been recorded as complete. See [`PROGRESS.md`](PROGRESS.md).
@@ -24,6 +25,7 @@ has not been recorded as complete. See [`PROGRESS.md`](PROGRESS.md).
 | [`docs/authorization.md`](docs/authorization.md)     | Roles, permission pools, SUPER_ADMIN, authorization rules        |
 | [`docs/content.md`](docs/content.md)                 | Sermons, editorial workflow, Supabase Storage setup, cleanup     |
 | [`docs/discipleship.md`](docs/discipleship.md)       | Plans, notes, search, comments, announcements, analytics         |
+| [`docs/privacy.md`](docs/privacy.md)                 | Data handling behind the privacy page; approvals outstanding     |
 | [`PROGRESS.md`](PROGRESS.md)                         | Current phase, decisions, verification results, open issues      |
 | [`CLAUDE.md`](CLAUDE.md)                             | Architecture and security rules for contributors and AI sessions |
 
@@ -305,7 +307,8 @@ operation for another SUPER_ADMIN. There is no HTTP or UI path to
 SUPER_ADMIN. `pnpm admin:revoke-super-admin user_…` removes it, but never
 from the last operational SUPER_ADMIN. Details:
 [`docs/authorization.md`](docs/authorization.md).
-Auditing is deferred to a separate task.
+Sensitive actions are recorded in an append-only
+[audit log](docs/authorization.md#9-audit-log), readable by SUPER_ADMIN only.
 
 ## Rate limiting
 
@@ -315,7 +318,8 @@ Layered `express-rate-limit` middleware in the API
 - **Per IP:** a global baseline (600/min) on everything but `/health`; route
   families `/v1/public` (300/min) and the stricter `/v1/admin` (120/min).
 - **Failed authentication per IP:** public 30 and admin 10 per 15 min. Only
-  `401`s count; once exceeded the IP is blocked for the window.
+  `401`s count (never successful or in-progress requests); once exceeded the
+  IP is blocked for the window.
 - **Per verified identity (`issuer + subject`):** public 60/min, admin
   30/min, so one user or administrator cannot use up another's quota, even
   behind the same Next.js server IP.
@@ -345,6 +349,16 @@ Layered `express-rate-limit` middleware in the API
 - **No test contacts Clerk or receives real deliveries.** Real-Clerk
   behaviour is covered only by the manual checklist.
 
+## Before deployment
+
+- Set `SITE_URL` (the public origin) for `apps/web` at build and run time.
+- Serve both apps over HTTPS and set HSTS where TLS is terminated.
+- Run `pnpm db:deploy`; schedule `pnpm storage:cleanup` and
+  `pnpm engagement:cleanup`.
+- Privileged Clerk application: invite-only sign-up, and MFA.
+- Church: approve the [privacy page](docs/privacy.md) and supply contact and
+  service details (`apps/web/lib/church-details.ts`).
+
 ## Conventions
 
 - Strict TypeScript (`strict`, `noUncheckedIndexedAccess`,
@@ -360,8 +374,8 @@ Layered `express-rate-limit` middleware in the API
 1. Infrastructure foundation (done)
 2. Authentication: two Clerk instances, rate limiting, webhook identity sync
    (implemented; awaiting the recorded real-Clerk checklist)
-3. Internal identities, roles, permissions, SUPER_ADMIN bootstrap (done; audit
-   log deferred)
+3. Internal identities, roles, permissions, SUPER_ADMIN bootstrap (done)
 4. Content platform: sermons, editorial workflow, Supabase media (done)
-5. Discipleship and engagement (implemented; awaiting manual acceptance)
-6. Contributor workflow, auditing and later modules
+5. Discipleship and engagement (implemented; some manual checks open)
+6. Contributor workflow, revision history and audit log (done)
+7. Deployment, then the later modules of the product vision

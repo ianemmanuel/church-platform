@@ -98,9 +98,11 @@ configured in `apps/api/src/http/rate-limit/limiters.ts` and mounted in
   envelope, with `RateLimit`/`RateLimit-Policy` (IETF draft-8) and
   `Retry-After` headers (`legacyHeaders: false`). 429 responses also carry
   CORS headers, so browsers can read them.
-- **Failed-auth limits.** These count only `401` responses. Once exceeded,
-  the IP is blocked for the rest of the window, even when it presents a valid
-  token.
+- **Failed-auth limits.** A failure is counted only when authentication
+  answers `401`; successful and still-running requests are never charged. Once
+  the limit is reached, the IP is blocked for the rest of the window, even
+  with a valid token. Requests already being verified when the limit is
+  reached finish verification and then get `429`.
 - **Per-identity limits** run after verification only. They stop one user (or
   one administrator) from using up another's quota, even when both reach the
   API from the same IP (e.g. the Next.js server).
@@ -236,8 +238,8 @@ pnpm admin:invite-root
 - **Requires** a valid `apps/api/.env`. The command loads the API's normal
   configuration checks, and uses **only `CLERK_ADMIN_SECRET_KEY`**, the
   privileged application's secret key. The public key is never used.
-- **No database or running API needed.** This is a terminal command; there is
-  no HTTP endpoint for it.
+- **Needs the database** (to write its audit record before calling Clerk), but
+  no running API. This is a terminal command; there is no HTTP endpoint.
 
 What it does:
 

@@ -1,3 +1,4 @@
+import { canonical } from "@/lib/seo";
 import { Button } from "@repo/ui/components/button";
 import { MoreLink } from "@repo/ui/components/links";
 import { BRAND } from "@repo/ui/lib/brand";
@@ -17,6 +18,7 @@ import { SITE_CONTENT, SITE_IMAGES } from "@/lib/site-content";
 
 export const metadata: Metadata = {
   title: "About and visit",
+  ...canonical("/about"),
   description: `Who we are at ${BRAND.name}, what we believe we are here for, and how to visit or get involved.`,
 };
 

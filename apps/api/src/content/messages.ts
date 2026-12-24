@@ -14,6 +14,13 @@
  * re-reads the row, checks the version the caller last saw (optimistic
  * concurrency) and the caller's permissions against the CURRENT state.
  */
+import type {
+  AuditAction,
+  RevisionDetail,
+  RevisionListResponse,
+  RevisionSummary,
+} from "@repo/types";
+import { recordAudit, staffAudit } from "../audit/audit.js";
 import {
   compareScriptureReferences,
   countWords,
@@ -123,6 +130,13 @@ export interface ContentService {
   overview(actor: Principal): Promise<ContentOverviewResponse>;
   list(actor: Principal, params: ListParams): Promise<MessageListResponse>;
   get(actor: Principal, id: string): Promise<MessageDetail>;
+  /** Published snapshots, newest first. Read-only: history is immutable. */
+  revisions(actor: Principal, id: string): Promise<RevisionListResponse>;
+  revision(
+    actor: Principal,
+    id: string,
+    number: number,
+  ): Promise<RevisionDetail>;
   create(actor: Principal, input: RawFields): Promise<MessageDetail>;
   update(
     actor: Principal,
@@ -264,6 +278,28 @@ function reviewDto(row: MessageRow["reviews"][number]): ReviewDto {
     createdAt: row.createdAt.toISOString(),
   };
 }
+
+const revisionInclude = {
+  approvedBy: true,
+  publishedBy: true,
+} satisfies Prisma.MessageRevisionInclude;
+type HistoryRow = Prisma.MessageRevisionGetPayload<{
+  include: typeof revisionInclude;
+}>;
+
+const revisionSummary = (
+  row: HistoryRow,
+  liveRevisionId: string | null,
+): RevisionSummary => ({
+  number: row.number,
+  title: row.title,
+  authorName: row.authorName,
+  approvedByName: displayName(row.approvedBy),
+  publishedByName: displayName(row.publishedBy),
+  approvedAt: row.approvedAt.toISOString(),
+  publishedAt: row.publishedAt.toISOString(),
+  isLive: row.id === liveRevisionId,
+});
 
 function listItem(row: MessageRow | ListRow): MessageListItem {
   return {
@@ -425,6 +461,17 @@ function publicItem(
 
 // ---- service ------------------------------------------------------------------
 
+const TRANSITION_EVENT = {
+  submit: "sermon.submitted",
+  withdraw: "sermon.withdrawn",
+  requestChanges: "sermon.changes_requested",
+  approve: "sermon.approved",
+  publish: "sermon.published",
+  unpublish: "sermon.unpublished",
+  archive: "sermon.archived",
+  restore: "sermon.restored",
+} as const satisfies Record<MessageAction, AuditAction>;
+
 export function createContentService(deps: ContentServiceDeps): ContentService {
   const { db, media } = deps;
   const now = deps.now ?? (() => new Date());
@@ -506,7 +553,54 @@ export function createContentService(deps: ContentServiceDeps): ContentService {
     }
   }
 
+  /** A sermon's history is visible to exactly those who may see the sermon. */
+  async function viewable(actor: Principal, id: string) {
+    assertContentAccess(actor);
+    const row = await load(db, id);
+    if (row === null || !canView(actor, row)) throw new NotFoundError();
+    return row;
+  }
+
   return {
+    // ---- privileged: revision history (read-only) ------------------------------
+    async revisions(actor, id) {
+      const message = await viewable(actor, id);
+      const rows = await db.messageRevision.findMany({
+        where: { messageId: id },
+        include: revisionInclude,
+        orderBy: { number: "desc" },
+      });
+      return {
+        messageId: id,
+        currentTitle: message.title,
+        currentStatus: message.status,
+        items: rows.map((r) => revisionSummary(r, message.liveRevisionId)),
+      };
+    },
+
+    async revision(actor, id, number) {
+      const message = await viewable(actor, id);
+      const row = await db.messageRevision.findUnique({
+        where: { messageId_number: { messageId: id, number } },
+        include: { ...revisionInclude, coverMedia: true },
+      });
+      if (row === null) throw new NotFoundError();
+      const urls = await media.readUrls(
+        row.coverMedia === null ? [] : [row.coverMedia],
+      );
+      return {
+        ...revisionSummary(row, message.liveRevisionId),
+        messageId: id,
+        currentTitle: message.title,
+        excerpt: row.excerpt,
+        body: row.body,
+        readingMinutes: row.readingMinutes,
+        scripture: jsonScripture(row.scripture),
+        topics: jsonTopics(row.topics),
+        cover: coverDto(row.coverMedia, urls, row.coverAlt, row.title),
+      };
+    },
+
     // ---- privileged: reading ---------------------------------------------------
     async overview(actor) {
       assertContentAccess(actor);
@@ -702,6 +796,14 @@ export function createContentService(deps: ContentServiceDeps): ContentService {
             : {}),
         };
         await tx.message.update({ where: { id }, data });
+        if (invalidates && row.approvedAt !== null) {
+          await recordAudit(tx, staffAudit(actor), {
+            action: "sermon.approval_discarded",
+            targetType: "sermon",
+            targetId: id,
+            metadata: { from: row.status },
+          });
+        }
         return load(tx, id);
       });
       if (result === null) throw new NotFoundError();
@@ -907,7 +1009,14 @@ export function createContentService(deps: ContentServiceDeps): ContentService {
             });
             break;
         }
-        return load(tx, id);
+        const next = await load(tx, id);
+        await recordAudit(tx, staffAudit(actor), {
+          action: TRANSITION_EVENT[action],
+          targetType: "sermon",
+          targetId: id,
+          metadata: { from: row.status, to: next?.status ?? null },
+        });
+        return next;
       });
       if (row === null) throw new NotFoundError();
       return detail(actor, row);

@@ -1,3 +1,4 @@
+import { webhookAudit } from "./audit/audit.js";
 import { createDatabaseClient, pingDatabase } from "@repo/db";
 import { createApp } from "./app.js";
 import { createContentService } from "./content/messages.js";
@@ -154,7 +155,8 @@ async function main(): Promise<void> {
     ...(invitations === undefined
       ? {}
       : {
-          confirmInvitation: (id: string) => invitations.confirmAcceptance(id),
+          confirmInvitation: (id: string) =>
+            invitations.confirmAcceptance(id, webhookAudit),
         }),
     webhooks: {
       public: {

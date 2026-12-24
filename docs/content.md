@@ -57,9 +57,7 @@ with every message; the admin UI draws buttons from those and decides nothing.
   ARCHIVED.
 - By the author with `content.edit_own`, or by an _editor_: someone holding
   **both** `content.review` and `content.publish` (the Pastor, SUPER_ADMIN).
-- `content.edit_assigned` grants **nothing** yet. It needs a per-item
-  assignment that does not exist, and there is no generic ACL. Treating it as
-  "edit everything" would be unrestricted access, so it is deliberately inert.
+- There is no per-item editing assignment.
 - Editing APPROVED, PUBLISHED or UNPUBLISHED content **invalidates the
   approval**: the message returns to DRAFT and must be submitted and approved
   again. An edit that changes nothing does not.
@@ -274,7 +272,9 @@ needs any content permission and **every service method decides again from the
 current state**; responses are `no-store`):
 
 `GET /overview`, `GET /topics`, `GET|POST /messages`, `GET|PATCH /messages/:id`,
-`POST /messages/:id/actions/:action`, `POST /uploads`,
+`POST /messages/:id/actions/:action`, `GET /messages/:id/revisions`,
+`GET /messages/:id/revisions/:number` (read-only, same visibility as the
+sermon), `POST /uploads`,
 `POST /uploads/:id/finalize`, `DELETE /uploads/:id`.
 
 Request bodies are strict: unknown keys such as `status`, `slug`, `authorId` or
@@ -282,9 +282,9 @@ Request bodies are strict: unknown keys such as `status`, `slug`, `authorId` or
 
 ## 7. Known limitations and next steps
 
-- `content.edit_assigned` has no per-item assignment, so it grants nothing.
-- No audit log (deferred by decision); `message_reviews` is workflow history.
-- Cover image URLs expire (see 5, decisions); social previews can go stale.
+- Signed cover URLs expire. Link previews use the lasting address
+  `/sermons/<slug>/cover` on the public site, which redirects to a fresh one.
+- Revision history is read-only; there is no restore or rollback.
 - JPEG pixel dimensions are not read at finalization.
 - Rate limits are per API process. Each admin page load makes several API
   calls and `RATE_LIMIT_ADMIN_IDENTITY_PER_MINUTE` defaults to 30 per identity;

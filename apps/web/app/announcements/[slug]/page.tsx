@@ -1,3 +1,4 @@
+import { canonical } from "@/lib/seo";
 import { MessageBody } from "@repo/ui/components/message-body";
 import { BackLink } from "@repo/ui/components/links";
 import type { Metadata } from "next";
@@ -14,7 +15,8 @@ export async function generateMetadata({
   params: Params;
 }): Promise<Metadata> {
   const item = await getAnnouncement((await params).slug).catch(() => null);
-  return { title: item?.title ?? "Announcement" };
+  if (item === null) return { title: "Announcement" };
+  return { title: item.title, ...canonical(`/announcements/${item.slug}`) };
 }
 
 export default async function AnnouncementPage({ params }: { params: Params }) {

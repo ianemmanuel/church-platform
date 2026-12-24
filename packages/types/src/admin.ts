@@ -15,7 +15,6 @@ export type PermissionKey =
   // CONTRIBUTOR pool
   | "content.submit"
   | "content.edit_own"
-  | "content.edit_assigned"
   // PASTOR pool
   | "content.review"
   | "content.publish"
@@ -28,6 +27,7 @@ export type PermissionKey =
   | "analytics.view"
   // SUPER_ADMIN pool
   | "pastor.appoint"
+  | "audit.view"
   | "users.view"
   | "users.manage"
   | "permissions.manage";
@@ -149,4 +149,89 @@ export interface SuspendedMemberListResponse {
   page: number;
   pageSize: number;
   total: number;
+}
+
+// ---- Audit log (SUPER_ADMIN only) -------------------------------------------
+
+export type AuditSource = "ADMIN_APP" | "CLI" | "CLERK_WEBHOOK";
+
+export type AuditTargetType =
+  | "user"
+  | "invitation"
+  | "sermon"
+  | "reading_plan"
+  | "announcement"
+  | "comment";
+
+export type AuditAction =
+  | "invitation.created"
+  | "invitation.accepted"
+  | "invitation.revoked"
+  | "invitation.expired"
+  | "invitation.failed"
+  | "root_invitation.requested"
+  | "account.created"
+  | "account.banned"
+  | "account.unbanned"
+  | "account.deleted"
+  | "account.suspended"
+  | "account.reactivated"
+  | "super_admin.granted"
+  | "super_admin.revoked"
+  | "pastor.appointed"
+  | "pastor.removed"
+  | "pastor.appointment_cancelled"
+  | "contributor.added"
+  | "contributor.suspended"
+  | "contributor.reactivated"
+  | "contributor.removed"
+  | "permissions.changed"
+  | "sermon.submitted"
+  | "sermon.withdrawn"
+  | "sermon.changes_requested"
+  | "sermon.approved"
+  | "sermon.approval_discarded"
+  | "sermon.published"
+  | "sermon.unpublished"
+  | "sermon.archived"
+  | "sermon.restored"
+  | "plan.published"
+  | "plan.unpublished"
+  | "plan.archived"
+  | "plan.updated"
+  | "announcement.published"
+  | "announcement.archived"
+  | "announcement.updated"
+  | "comment.hidden"
+  | "comment.restored"
+  | "comment.removed"
+  | "comment.reports_dismissed"
+  | "member.restricted"
+  | "member.restriction_lifted";
+
+export interface AuditEventDto {
+  id: string;
+  occurredAt: string;
+  source: AuditSource;
+  action: AuditAction;
+  /** Null for terminal commands and Clerk webhooks. */
+  actor: { userId: string; name: string | null } | null;
+  target: {
+    type: AuditTargetType;
+    id: string | null;
+    /** Current name or title, looked up when the log is read. */
+    label: string | null;
+  };
+  metadata: Record<string, unknown>;
+  requestId: string | null;
+}
+
+export interface AuditListResponse {
+  items: AuditEventDto[];
+  page: number;
+  pageSize: number;
+  total: number;
+  /** Choices for the filters: only what the log actually contains. */
+  actions: AuditAction[];
+  actors: { userId: string; name: string | null }[];
 }

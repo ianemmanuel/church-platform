@@ -1,3 +1,4 @@
+import { canonical } from "@/lib/seo";
 import { Button } from "@repo/ui/components/button";
 import { EmptyState } from "@repo/ui/components/empty-state";
 import { Pager } from "@repo/ui/components/pager";
@@ -11,6 +12,7 @@ import { parsePage } from "@/lib/search-params";
 
 export const metadata = {
   title: "Reading plans",
+  ...canonical("/plans"),
   description: "Bible reading plans, one day at a time.",
 };
 

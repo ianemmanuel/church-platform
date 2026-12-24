@@ -105,7 +105,9 @@ describe("root administrator invitation flow", () => {
   it("sends one invitation to the normalized address after an explicit yes", async () => {
     const { api, created, sent } = fakeClerk({ users: [], pending: [] });
     const t = terminal(["  Owner@Example.COM ", "yes"]);
-    const outcome = await inviteRootAdministrator(api, config, t.io);
+    const outcome = await inviteRootAdministrator(api, config, t.io, () =>
+      Promise.resolve(),
+    );
     assert.equal(outcome, "invited");
     assert.equal(EXIT_CODES[outcome], 0);
     assert.deepEqual(created, ["owner@example.com"]);
@@ -139,6 +141,7 @@ describe("root administrator invitation flow", () => {
         api,
         config,
         terminal([input, "yes"]).io,
+        () => Promise.resolve(),
       );
       assert.equal(outcome, "invalid-email", input);
       assert.equal(created.length, 0);
@@ -152,6 +155,7 @@ describe("root administrator invitation flow", () => {
         api,
         config,
         terminal(["owner@example.com", answer]).io,
+        () => Promise.resolve(),
       );
       assert.equal(outcome, "cancelled", answer);
       assert.equal(EXIT_CODES[outcome], 1);
@@ -166,6 +170,7 @@ describe("root administrator invitation flow", () => {
         registered.api,
         config,
         terminal(["owner@example.com", "yes"]).io,
+        () => Promise.resolve(),
       ),
       "already-registered",
     );
@@ -175,6 +180,7 @@ describe("root administrator invitation flow", () => {
         invited.api,
         config,
         terminal(["owner@example.com", "yes"]).io,
+        () => Promise.resolve(),
       ),
       "already-invited",
     );
@@ -189,7 +195,9 @@ describe("root administrator invitation flow", () => {
       const { api, created } = fakeClerk(state);
       const t = terminal(["second@example.com", "yes"]);
       assert.equal(
-        await inviteRootAdministrator(api, config, t.io),
+        await inviteRootAdministrator(api, config, t.io, () =>
+          Promise.resolve(),
+        ),
         "not-first-administrator",
       );
       assert.equal(created.length, 0);
@@ -208,7 +216,7 @@ describe("root administrator invitation flow", () => {
     });
     const t = terminal(["owner@example.com", "yes"]);
     assert.equal(
-      await inviteRootAdministrator(api, config, t.io),
+      await inviteRootAdministrator(api, config, t.io, () => Promise.resolve()),
       "clerk-error",
     );
     assert.match(t.output(), /HTTP 422, codes: duplicate_record/);
@@ -221,7 +229,9 @@ describe("root administrator invitation flow", () => {
     });
     const t2 = terminal(["owner@example.com"]);
     assert.equal(
-      await inviteRootAdministrator(unauthorized.api, config, t2.io),
+      await inviteRootAdministrator(unauthorized.api, config, t2.io, () =>
+        Promise.resolve(),
+      ),
       "clerk-error",
     );
     assert.match(t2.output(), /CLERK_ADMIN_SECRET_KEY/);
@@ -236,7 +246,7 @@ describe("root administrator invitation flow", () => {
     });
     const t = terminal(["owner@example.com", "yes"]);
     assert.equal(
-      await inviteRootAdministrator(api, config, t.io),
+      await inviteRootAdministrator(api, config, t.io, () => Promise.resolve()),
       "network-error",
     );
     assert.match(t.output(), /Could not reach Clerk \(TypeError\)/);
@@ -351,7 +361,9 @@ describe("real Clerk SDK binding (local stand-in for the Backend API)", () => {
     );
     const t = terminal(["owner@example.com", "yes"]);
     assert.equal(
-      await inviteRootAdministrator(api, resolved.config, t.io),
+      await inviteRootAdministrator(api, resolved.config, t.io, () =>
+        Promise.resolve(),
+      ),
       "invited",
     );
 

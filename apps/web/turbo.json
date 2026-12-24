@@ -4,7 +4,12 @@
   "tags": ["frontend"],
   "tasks": {
     "build": {
-      "env": ["CLERK_SECRET_KEY", "CLERK_AUTHORIZED_PARTIES"]
+      "env": [
+        "CLERK_SECRET_KEY",
+        "CLERK_AUTHORIZED_PARTIES",
+        "SITE_URL",
+        "NODE_ENV"
+      ]
     }
   }
 }

@@ -35,6 +35,7 @@
  * Authorization: these are internal building blocks. HTTP callers go through
  * the administration service, which checks permissions first.
  */
+import { recordAudit, type AuditContext } from "../audit/audit.js";
 import { isClerkAPIResponseError } from "@clerk/backend/errors";
 import {
   IdentityDomain,
@@ -146,12 +147,19 @@ const appointmentReasonFor: Record<
   EXPIRED: PastorAppointmentEndReason.INVITATION_EXPIRED,
 };
 
+const closedAction = {
+  FAILED: "invitation.failed",
+  REVOKED: "invitation.revoked",
+  EXPIRED: "invitation.expired",
+} as const;
+
 /** Closes an outstanding invitation. Caller holds the invitation lock. */
 async function close(
   tx: Transaction,
   invitation: InvitationRow,
   status: "FAILED" | "REVOKED" | "EXPIRED",
   at: Date,
+  audit: AuditContext,
   failureReason?: InvitationFailureReason,
 ): Promise<void> {
   await tx.invitation.update({
@@ -161,6 +169,15 @@ async function close(
       outstandingKey: null,
       ...(status === "REVOKED" ? { revokedAt: at } : {}),
       ...(failureReason === undefined ? {} : { failureReason }),
+    },
+  });
+  await recordAudit(tx, audit, {
+    action: closedAction[status],
+    targetType: "invitation",
+    targetId: invitation.id,
+    metadata: {
+      purpose: invitation.purpose,
+      ...(failureReason === undefined ? {} : { reason: failureReason }),
     },
   });
   if (invitation.purpose === InvitationPurpose.PASTOR) {
@@ -180,7 +197,12 @@ async function close(
  */
 export async function claimInvitation(
   tx: Transaction,
-  params: { invitationRef: string; identityId: string; at: Date },
+  params: {
+    invitationRef: string;
+    identityId: string;
+    at: Date;
+    audit: AuditContext;
+  },
 ): Promise<ClaimResult> {
   await lock(tx, LockKeys.invitation(params.invitationRef));
   const invitation = await tx.invitation.findUnique({
@@ -205,6 +227,7 @@ export async function claimInvitation(
     invitation,
     "FAILED",
     params.at,
+    params.audit,
     InvitationFailureReason.CORRELATION_MISMATCH,
   );
   return { kind: "mismatch", invitationId: invitation.id };
@@ -214,14 +237,19 @@ export interface InvitationService {
   createInvitation(params: {
     purpose: InvitationPurpose;
     email: string;
+    audit: AuditContext;
     /** Pastor only: replace the currently active Pastor on acceptance. */
     replaceActivePastor?: boolean;
   }): Promise<CreateInvitationResult>;
   revokeInvitation(
     invitationId: string,
+    audit: AuditContext,
   ): Promise<{ clerk: "revoked" | "retry-pending" | "not-created" }>;
-  confirmAcceptance(invitationId: string): Promise<AcceptanceResult>;
-  reconcile(): Promise<ReconcileSummary>;
+  confirmAcceptance(
+    invitationId: string,
+    audit: AuditContext,
+  ): Promise<AcceptanceResult>;
+  reconcile(audit: AuditContext): Promise<ReconcileSummary>;
 }
 
 export interface ReconcileSummary {
@@ -251,6 +279,7 @@ export function createInvitationService(
   const closeById = (
     invitationId: string,
     status: "FAILED" | "REVOKED" | "EXPIRED",
+    audit: AuditContext,
     failureReason?: InvitationFailureReason,
   ) =>
     db.$transaction(async (tx) => {
@@ -259,7 +288,7 @@ export function createInvitationService(
         where: { id: invitationId },
       });
       if (row === null || !isOutstanding(row.status)) return false;
-      await close(tx, row, status, now(), failureReason);
+      await close(tx, row, status, now(), audit, failureReason);
       return true;
     });
 
@@ -278,6 +307,7 @@ export function createInvitationService(
       purpose,
       email: rawEmail,
       replaceActivePastor = false,
+      audit,
     }) {
       const email = normalizeEmail(rawEmail);
       if (email === undefined) throw new InvitationError("INVALID_EMAIL");
@@ -294,6 +324,12 @@ export function createInvitationService(
               status: InvitationStatus.SENDING,
               outstandingKey: outstandingKeyFor(purpose, email),
             },
+          });
+          await recordAudit(tx, audit, {
+            action: "invitation.created",
+            targetType: "invitation",
+            targetId: row.id,
+            metadata: { purpose },
           });
           if (purpose === InvitationPurpose.PASTOR) {
             await createPendingAppointment(tx, {
@@ -327,6 +363,7 @@ export function createInvitationService(
           await closeById(
             invitationId,
             "FAILED",
+            audit,
             InvitationFailureReason.ACCOUNT_EXISTS,
           );
           log.info(
@@ -339,6 +376,7 @@ export function createInvitationService(
         await closeById(
           invitationId,
           "FAILED",
+          audit,
           InvitationFailureReason.CLERK_UNAVAILABLE,
         );
         log.warn(
@@ -364,6 +402,7 @@ export function createInvitationService(
           await closeById(
             invitationId,
             "FAILED",
+            audit,
             InvitationFailureReason.CLERK_REJECTED,
           );
           log.warn(
@@ -415,7 +454,7 @@ export function createInvitationService(
       return { status: "pending", invitationId };
     },
 
-    async revokeInvitation(invitationId) {
+    async revokeInvitation(invitationId, audit) {
       // Local first: from here on, an acceptance can never be honoured.
       const row = await db.$transaction(async (tx) => {
         await lock(tx, LockKeys.invitation(invitationId));
@@ -425,7 +464,7 @@ export function createInvitationService(
         if (found === null) throw new InvitationError("NOT_FOUND");
         if (!isOutstanding(found.status))
           throw new InvitationError("NOT_REVOCABLE");
-        await close(tx, found, "REVOKED", now());
+        await close(tx, found, "REVOKED", now(), audit);
         return found;
       });
       if (row.clerkInvitationId === null) return { clerk: "not-created" };
@@ -442,7 +481,7 @@ export function createInvitationService(
       }
     },
 
-    async confirmAcceptance(invitationId) {
+    async confirmAcceptance(invitationId, audit) {
       const row = await db.invitation.findUnique({
         where: { id: invitationId },
       });
@@ -503,6 +542,7 @@ export function createInvitationService(
               current,
               "FAILED",
               now(),
+              audit,
               InvitationFailureReason.CORRELATION_MISMATCH,
             );
             return { status: "mismatch" };
@@ -517,12 +557,22 @@ export function createInvitationService(
               acceptedAt: at,
             },
           });
+          await recordAudit(tx, audit, {
+            action: "invitation.accepted",
+            targetType: "invitation",
+            targetId: current.id,
+            metadata: {
+              purpose: current.purpose,
+              acceptedUserId: identity.userId,
+            },
+          });
           const isPastor = current.purpose === InvitationPurpose.PASTOR;
           const appointment = isPastor
             ? await activatePendingAppointment(tx, {
                 invitationId: current.id,
                 userId: identity.userId,
                 at,
+                audit,
               })
             : "not-applicable";
           const contributor = isPastor
@@ -530,6 +580,7 @@ export function createInvitationService(
             : await activateContributorMembership(tx, {
                 userId: identity.userId,
                 invitationId: current.id,
+                audit,
               });
           return { status: "accepted", appointment, contributor };
         },
@@ -538,7 +589,7 @@ export function createInvitationService(
       return result;
     },
 
-    async reconcile() {
+    async reconcile(audit) {
       const summary: ReconcileSummary = {
         adopted: 0,
         failed: 0,
@@ -587,6 +638,7 @@ export function createInvitationService(
                 await closeById(
                   row.id,
                   "FAILED",
+                  audit,
                   InvitationFailureReason.NOT_CREATED_AT_CLERK,
                 )
               ) {
@@ -613,16 +665,16 @@ export function createInvitationService(
 
           if (
             atClerk?.status === "revoked" &&
-            (await closeById(row.id, "REVOKED"))
+            (await closeById(row.id, "REVOKED", audit))
           ) {
             summary.revoked += 1;
           } else if (
             atClerk?.status === "expired" &&
-            (await closeById(row.id, "EXPIRED"))
+            (await closeById(row.id, "EXPIRED", audit))
           ) {
             summary.expired += 1;
           } else if (atClerk?.status === "accepted") {
-            const result = await service.confirmAcceptance(row.id);
+            const result = await service.confirmAcceptance(row.id, audit);
             if (result.status === "accepted") summary.accepted += 1;
           }
         } catch (error) {

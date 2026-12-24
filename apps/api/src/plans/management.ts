@@ -3,6 +3,7 @@
  * on the route). Once a plan has been published its days are frozen: they can
  * be corrected but never added, removed or renumbered.
  */
+import { recordAudit, staffAudit } from "../audit/audit.js";
 import {
   isPlanAction,
   planActions,
@@ -193,6 +194,12 @@ async function uniqueSlug(tx: Tx, title: string, ownId?: string) {
   throw new AppError(409, "SLUG_UNAVAILABLE", "Choose a different title.");
 }
 
+const PLAN_EVENT = {
+  publish: "plan.published",
+  unpublish: "plan.unpublished",
+  archive: "plan.archived",
+} as const;
+
 export function createPlanManagement(db: DatabaseClient) {
   async function load(tx: Tx | DatabaseClient, id: string): Promise<Row> {
     const row = await tx.readingPlan.findUnique({ where: { id }, include });
@@ -336,6 +343,14 @@ export function createPlanManagement(db: DatabaseClient) {
                 }),
           },
         });
+        // Editing a live plan changes what members are reading.
+        if (row.status === ReadingPlanStatus.PUBLISHED) {
+          await recordAudit(tx, staffAudit(actor), {
+            action: "plan.updated",
+            targetType: "reading_plan",
+            targetId: id,
+          });
+        }
       }).catch(titleConflict);
       return detail(await load(db, id));
     },
@@ -370,6 +385,12 @@ export function createPlanManagement(db: DatabaseClient) {
               ? { firstPublishedAt: new Date() }
               : {}),
           },
+        });
+        await recordAudit(tx, staffAudit(actor), {
+          action: PLAN_EVENT[action],
+          targetType: "reading_plan",
+          targetId: id,
+          metadata: { from: row.status, to: next },
         });
       });
       return detail(await load(db, id));

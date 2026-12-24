@@ -1,3 +1,4 @@
+import { absoluteUrl, canonical } from "@/lib/seo";
 import { MessageBody } from "@repo/ui/components/message-body";
 import { Button } from "@repo/ui/components/button";
 import { scriptureLabel } from "@repo/ui/lib/scripture";
@@ -24,8 +25,12 @@ export async function generateMetadata({
   // A failure here must not break the page: the page itself reports it.
   const sermon = await getSermon(slug).catch(() => null);
   if (sermon === null) return { title: "Sermon not found" };
+  // A lasting address when the site's own is known.
+  const coverUrl =
+    absoluteUrl(`/sermons/${sermon.slug}/cover`) ?? sermon.cover?.url;
   return {
     title: sermon.title,
+    ...canonical(`/sermons/${sermon.slug}`),
     description: sermon.excerpt,
     authors: [{ name: sermon.authorName }],
     openGraph: {
@@ -35,7 +40,9 @@ export async function generateMetadata({
       publishedTime: sermon.publishedAt,
       authors: [sermon.authorName],
       tags: sermon.topics.map((t) => t.name),
-      ...(sermon.cover === null ? {} : { images: [{ url: sermon.cover.url }] }),
+      ...(sermon.cover === null || coverUrl === undefined
+        ? {}
+        : { images: [{ url: coverUrl, alt: sermon.cover.alt }] }),
     },
     twitter: {
       card: sermon.cover === null ? "summary" : "summary_large_image",

@@ -17,10 +17,6 @@ export const PERMISSION_TEXT: Record<
     label: "Edit own sermons",
     detail: "Change sermons, but only one’s own.",
   },
-  "content.edit_assigned": {
-    label: "Edit assigned sermons",
-    detail: "Has no effect yet: sermons cannot be assigned to people so far.",
-  },
   "content.review": {
     label: "Review sermons",
     detail: "Approve submitted sermons, ask for changes or turn them down.",
@@ -53,6 +49,10 @@ export const PERMISSION_TEXT: Record<
     label: "Moderate comments",
     detail:
       "Handle reported comments, and stop a member from commenting if needed.",
+  },
+  "audit.view": {
+    label: "See the audit log",
+    detail: "Read who changed roles, accounts and published content.",
   },
   "analytics.view": {
     label: "See analytics",

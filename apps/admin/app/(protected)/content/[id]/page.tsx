@@ -1,5 +1,7 @@
 import { auth } from "@clerk/nextjs/server";
 import type { MeResponse, MessageDetail, TopicListResponse } from "@repo/types";
+import { Button } from "@repo/ui/components/button";
+import { HistoryIcon } from "lucide-react";
 import { linkClass } from "@repo/ui/components/links";
 import Link from "next/link";
 import { Card, Page, Unavailable } from "@/components/admin-ui";
@@ -38,6 +40,14 @@ export default async function MessagePage({
       title={message.data.title || "Untitled sermon"}
       back={{ href: "/content", label: "All sermons" }}
       badge={<StatusBadge status={message.data.status} />}
+      action={
+        <Button asChild variant="outline">
+          <Link href={`/content/${id}/revisions`} prefetch={false}>
+            <HistoryIcon aria-hidden />
+            Revision history
+          </Link>
+        </Button>
+      }
       intro={`By ${message.data.author.name ?? "an unknown author"}, updated ${ago(message.data.updatedAt)}`}
     >
       <MessageEditor

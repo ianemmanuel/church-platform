@@ -1,4 +1,5 @@
 /** Staff moderation (`comments.moderate`, checked here and on the route). */
+import { recordAudit, staffAudit } from "../audit/audit.js";
 import { COMMENT_LIMITS, isModerationAction } from "@repo/content";
 import {
   CommentStatus,
@@ -40,6 +41,13 @@ const changes = {
     data: { status: CommentStatus.REMOVED, body: "" },
   },
 };
+
+const MODERATION_EVENT = {
+  hide: "comment.hidden",
+  restore: "comment.restored",
+  remove: "comment.removed",
+  dismiss: "comment.reports_dismissed",
+} as const;
 
 export function createModerationService(db: DatabaseClient) {
   return {
@@ -166,6 +174,11 @@ export function createModerationService(db: DatabaseClient) {
           where: { commentId: comment.id, resolvedAt: null },
           data: { resolvedAt: new Date(), resolvedById: actor.userId },
         });
+        await recordAudit(tx, staffAudit(actor), {
+          action: MODERATION_EVENT[action],
+          targetType: "comment",
+          targetId: comment.id,
+        });
       });
     },
 
@@ -207,7 +220,7 @@ export function createModerationService(db: DatabaseClient) {
           select: { domain: true },
         });
         if (user?.domain !== IdentityDomain.PUBLIC) throw new NotFoundError();
-        await tx.commentRestriction.createMany({
+        const { count } = await tx.commentRestriction.createMany({
           data: [
             {
               userId,
@@ -218,18 +231,33 @@ export function createModerationService(db: DatabaseClient) {
           ],
           skipDuplicates: true,
         });
+        if (count === 0) return;
+        // The reason is free text and stays with the restriction, not here.
+        await recordAudit(tx, staffAudit(actor), {
+          action: "member.restricted",
+          targetType: "user",
+          targetId: userId,
+        });
       });
     },
 
     async lift(actor: Principal, userId: string): Promise<void> {
       assertPermission(actor, "comments.moderate");
-      await db.commentRestriction.updateMany({
-        where: { activeUserId: userId },
-        data: {
-          activeUserId: null,
-          liftedById: actor.userId,
-          liftedAt: new Date(),
-        },
+      await db.$transaction(async (tx) => {
+        const { count } = await tx.commentRestriction.updateMany({
+          where: { activeUserId: userId },
+          data: {
+            activeUserId: null,
+            liftedById: actor.userId,
+            liftedAt: new Date(),
+          },
+        });
+        if (count === 0) return;
+        await recordAudit(tx, staffAudit(actor), {
+          action: "member.restriction_lifted",
+          targetType: "user",
+          targetId: userId,
+        });
       });
     },
   };

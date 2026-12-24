@@ -187,6 +187,28 @@ export function createContentAdminRouter({
       });
     }),
   );
+  router.get(
+    "/messages/:id/revisions",
+    admin((req) => content.revisions(getPrincipal(req), uuidParam(req, "id"))),
+  );
+  router.get(
+    "/messages/:id/revisions/:number",
+    admin((req) => {
+      // Numbers that are not small positive integers cannot exist.
+      const number = z.coerce
+        .number()
+        .int()
+        .min(1)
+        .max(1_000_000)
+        .safeParse(req.params["number"]);
+      if (!number.success) throw new NotFoundError();
+      return content.revision(
+        getPrincipal(req),
+        uuidParam(req, "id"),
+        number.data,
+      );
+    }),
+  );
   router.post(
     "/messages/:id/actions/:action",
     admin((req) => {

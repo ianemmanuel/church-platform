@@ -1,7 +1,11 @@
 /**
  * Entry point: `pnpm admin:invite-root` (repository root).
- * Interactive terminal command; see root-admin-invitation.ts.
+ * Interactive terminal command; see root-admin-invitation.ts. It needs the
+ * database: the request is audited before Clerk is called.
  */
+import { createDatabaseClient } from "@repo/db";
+import { cliAudit, recordAudit } from "../audit/audit.js";
+import { loadEnv } from "../config/env.js";
 import { stdin, stdout } from "node:process";
 import { createInterface } from "node:readline/promises";
 import { createPrivilegedClerkApi } from "../clerk/privileged-clerk-api.js";
@@ -17,6 +21,9 @@ if (!resolved.ok) {
   process.exitCode = 1;
 } else {
   const readline = createInterface({ input: stdin, output: stdout });
+  const db = createDatabaseClient({
+    connectionString: loadEnv(process.env).DATABASE_URL,
+  });
   try {
     const outcome = await inviteRootAdministrator(
       createPrivilegedClerkApi(resolved.config),
@@ -27,9 +34,17 @@ if (!resolved.ok) {
           console.log(line);
         },
       },
+      // The invited address is not recorded: Clerk holds it.
+      () =>
+        recordAudit(db, cliAudit("admin:invite-root"), {
+          action: "root_invitation.requested",
+          targetType: "invitation",
+          targetId: null,
+        }),
     );
     process.exitCode = EXIT_CODES[outcome];
   } finally {
     readline.close();
+    await db.$disconnect();
   }
 }

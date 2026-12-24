@@ -10,9 +10,13 @@ import "./globals.css";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { clerkAppearance } from "@repo/ui/lib/clerk-appearance";
+import { siteUrl } from "@/lib/seo";
 import { SITE_CONTENT } from "@/lib/site-content";
 
+const base = siteUrl();
+
 export const metadata: Metadata = {
+  ...(base === null ? {} : { metadataBase: base }),
   title: { default: BRAND.name, template: `%s · ${BRAND.name}` },
   description: SITE_CONTENT.description,
   applicationName: BRAND.name,

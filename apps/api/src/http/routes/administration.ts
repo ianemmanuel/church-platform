@@ -11,6 +11,7 @@ import {
   AdministrationError,
   type AdministrationService,
 } from "../../authorization/administration.js";
+import { createAuditLog } from "../../audit/audit-log.js";
 import {
   forbidden,
   getPrincipal,
@@ -76,6 +77,14 @@ const contributorStatusBody = z.strictObject({
   status: z.enum(["ACTIVE", "SUSPENDED", "REMOVED"]),
 });
 const id = z.uuid();
+const auditQuery = z.strictObject({
+  page: z.coerce.number().int().min(1).max(100_000).default(1),
+  pageSize: z.coerce.number().int().min(1).max(50).default(25),
+  action: z.string().max(64).optional(),
+  actorId: z.uuid().optional(),
+  from: z.iso.date().optional(),
+  to: z.iso.date().optional(),
+});
 
 function parse<T>(schema: z.ZodType<T>, value: unknown): T {
   const result = schema.safeParse(value);
@@ -130,6 +139,16 @@ export function createAdministrationRouter({
 }: AdministrationRouterDeps): Router {
   const router = Router();
   router.use(loadPrincipal(db));
+  const auditLog = createAuditLog(db);
+
+  // ---- Audit log (SUPER_ADMIN): read-only ---------------------------------
+  router.get(
+    "/audit-events",
+    requirePermission("audit.view"),
+    handle((req) =>
+      auditLog.list(getPrincipal(req), parse(auditQuery, req.query)),
+    ),
+  );
 
   // ---- Any privileged account -------------------------------------------
   router.get(

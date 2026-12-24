@@ -73,7 +73,7 @@ person may hold one account in each, and the two are never linked automatically
 - Fail closed: missing auth configuration must stop startup, never disable checks.
 - Secrets never reach client bundles (only `NEXT_PUBLIC_*` values do), logs or
   responses. Authorization headers and cookies are redacted from logs.
-- Sensitive privileged operations must become auditable (Phase 3).
+- Sensitive privileged operations are audited (see the audit rules below).
 - Rate limits are plain `express-rate-limit` middleware, layered (IP, failed
   auth, verified identity), with its built-in memory store: counters are per
   process, reset on restart and are not shared, which is acceptable only while
@@ -137,15 +137,18 @@ person may hold one account in each, and the two are never linked automatically
   removes the last operational SUPER_ADMIN. Never add an HTTP route, UI action or
   invitation path to either.
   Invitations confer only their backend-fixed role, with no permissions.
-- Auditing is deferred: do not add audit tables, events or middleware
-  until it is designed.
+- Audit log (`docs/authorization.md`, "Audit log"): every sensitive write
+  calls `recordAudit` with its OWN transaction, so both commit or neither.
+  The log is append-only (database triggers), has no write route, and is read
+  only with `audit.view` (SUPER_ADMIN pool). Never store secrets, links,
+  addresses, names, note or comment text in it. Terminal and webhook events
+  have no actor: never invent one. A new sensitive action needs its event.
 - Content (`docs/content.md`): `messages` is the editable working copy,
   `message_revisions` are immutable snapshots, and the public site reads only
   the live revision (`live_revision_id`). Published content is never edited in
   place. Editing approved or published content discards the approval. Every
   content mutation runs under the message advisory lock with the caller's
-  `expectedVersion`. `content.edit_assigned` grants nothing (no per-item
-  assignment exists); never treat it as "edit everything". Message bodies are
+  `expectedVersion`. Per-item editing assignment does not exist. Message bodies are
   stored as text and rendered from a parsed tree; never add raw-HTML rendering
   (`dangerouslySetInnerHTML`). Public content routes (`/v1/content`) read live
   revisions only and expose no internal ids.

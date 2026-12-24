@@ -24,7 +24,8 @@ vision.
 | 5. Discipleship and engagement              | COMPLETE: some manual checks documented                |
 | UI foundation (shadcn, skills)              | COMPLETE: see "UI foundation"                          |
 | UI redesign and design completion           | COMPLETE: merged to `main`; church content open        |
-| 6+. Contributor workflow, auditing          | NOT STARTED                                            |
+| 6. Contributor workflow, revisions, audit   | COMPLETE: see "Application completion, part 1"         |
+| 7. Deployment                               | NOT STARTED                                            |
 
 Phase 2 is not complete until every item of the manual checklist
 (`docs/authentication.md` §8, including webhook checks W1–W10) passes with the
@@ -34,6 +35,33 @@ real Clerk applications and real webhook deliveries from both.
 
 - `main` is the only active branch and holds Phases 1 to 5, the UI foundation and
   the finished design. Start new work on a new feature branch from `main`.
+
+## Application completion, part 1 (2026-12-25)
+
+- **Audit log:** `audit_events` (migration `20261224100000_audit_log`),
+  append-only, written in each action's transaction; `audit.view` (SUPER_ADMIN)
+  and the admin `/audit` screen. See `docs/authorization.md` §9.
+- **Revision history:** read-only API and admin screens over
+  `message_revisions`; same visibility as the sermon. No restore (not in the
+  specification).
+- **Removed** `content.edit_assigned` (never granted anything; the same
+  migration tightens the pool CHECKs).
+- **Failed-auth limit:** counts only real 401s; in-progress requests are not
+  charged. The admin app's four-request cap, a workaround, is gone.
+- **Web:** security headers (both apps), `/privacy` (draft), robots, sitemap,
+  canonical links (`SITE_URL`), real 404s (list skeletons moved into
+  `(list)` route groups), lasting cover address for link previews.
+- **CSP is narrow on purpose** (framing, objects, base, form targets). A script
+  and connection policy needs nonces and the production domains.
+
+**Verification (2026-12-24/25):** API 339 tests in two parallel halves, web 24,
+admin 27, content 31; check-types and lint in all packages; both production
+builds; smoke test of the built apps; `migrate deploy` on the development
+database (row counts unchanged, no schema drift). Browser: public pages, admin
+sign-in form, audit screen (empty on the development database; populated on a
+temporary copy, since dropped) and revision history at desktop width; the three
+admin screens measured at 398 px without overflow. Real Clerk deliveries and
+the Supabase upload path were not re-exercised.
 
 ## UI foundation (2026-12-22)
 
@@ -414,7 +442,7 @@ editor and review UI; public `/sermons` list and detail pages.
   subset → typed tree → React).
 - Private bucket + signed read URLs; no storage RLS policies needed. The
   service-role key is API-only. Storage identity = (provider, bucket, path).
-- `content.edit_assigned` is inert (documented); an _editor_ holds review + publish.
+- An _editor_ holds review + publish.
 - New unauthenticated read prefix `/v1/content` (own per-IP limiter).
 
 **Verification (2026-12-12), all actually run**
@@ -539,22 +567,22 @@ delivery from Clerk has been received yet.
 - **Shared Next.js server IP:** IP-keyed limits treat every server-side Next.js call
   as one client. Size the global and route limits accordingly, and remember that
   repeated server-side 401s would trip that server's failed-auth budget.
+- **Privileged Clerk application** (development instance) allows public sign-up
+  and has no second factor: set invite-only and MFA before launch.
 - **Privileged lockout:** after 10 failures in 15 min, an IP is blocked even for
   valid admin tokens. This is intentional.
 - **In-memory rate limits** are per process; running more than one API instance
   multiplies every limit. Add a shared store first.
 - **Eventual consistency:** a signed-in user may have no `external_identities`
   row yet; authorization reports `NOT_SYNCED` and grants nothing.
-- **No audit trail** (deferred by decision): role and permission changes are
-  only in application logs and current rows.
+- **Audit history** starts at migration `20261224100000`; no retention period.
 - **SUPER_ADMIN revocation** is `pnpm admin:revoke-super-admin`, never from
-  HTTP or the UI, and it keeps no history (auditing is deferred).
+  HTTP or the UI.
   **Suspending the Pastor** removes their authority but keeps the appointment;
   end it explicitly.
-- **`content.edit_assigned`** is documented but inert: it needs a per-item
-  assignment (none exists, no generic ACL), so it grants nothing.
-- **Cover URLs expire** (private bucket, default 6 h): link-preview `og:image`
-  URLs can go stale. See `docs/content.md` §5 for the alternative.
+- **Privacy page** is an unapproved draft; see `docs/privacy.md`.
+- **`SITE_URL`** must be set in production, or there are no canonical links
+  and the sitemap is empty.
 - **JPEG dimensions** are not read at finalization (PNG and WebP are).
 - **Admin identity rate limit** (30/min default) is easy to reach with several
   API calls per page; raise it (must stay ≤ the public one) if staff see 429s.
@@ -579,7 +607,7 @@ delivery from Clerk has been received yet.
 
 ## Remaining manual checks
 
-1. `pnpm db:deploy` (applies the six Phase 5 migrations), then `pnpm dev`.
+1. `pnpm dev`, then review the audit log after a real role change.
 2. As SUPER_ADMIN: make and publish a reading plan and an announcement; check
    Comments and Analytics. Assign the Pastor the four new permissions if wanted.
 3. As a member: start a plan and complete days; write, search and delete a
@@ -595,17 +623,17 @@ delivery from Clerk has been received yet.
   (needs separate authorization).
 - Schedule `pnpm storage:cleanup` (hourly) and `pnpm engagement:cleanup`
   (daily). Neither is scheduled today.
-- Later: auditing design, contributor workflow.
+- Next: part 2, deployment (not started).
 
 ## Session handoff
 
-- **State:** Phases 1–4 are on `main`. Phase 5 is committed on
-  `feature/phase-5-discipleship`, awaiting manual acceptance.
+- **State:** everything through application completion part 1 is on `main`
+  (commit locally; push needs authorization).
 - **Roles:** SUPER_ADMIN, PASTOR and CONTRIBUTOR; 16-key permission catalogue
   in `apps/api/src/authorization/permissions.ts`.
-- **Development database:** holds one intentional SUPER_ADMIN grant and a
-  published test sermon. Do not revoke, recreate or reset. It is at the Phase 4
-  schema until `pnpm db:deploy`.
+- **Development database:** at the latest migration; holds one intentional
+  SUPER_ADMIN grant and a published test sermon. Do not revoke, recreate or
+  reset. Three leftover schemas in `church_platform_test`: leave them.
 - **Local state:** real Clerk and Supabase values are in local env files; never
   print or overwrite them.
 - **CLIs:** `pnpm admin:invite-root`, `admin:grant-super-admin`,

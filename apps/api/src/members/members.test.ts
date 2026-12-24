@@ -1,6 +1,7 @@
 /**
  * Phase 5 member layer: real app, real token verification, real PostgreSQL.
  */
+import { webhookAudit } from "../audit/audit.js";
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { ExternalIdentityStatus, IdentityDomain, UserStatus } from "@repo/db";
@@ -154,7 +155,11 @@ describe("member authorization", { skip: databaseSkip }, () => {
 
   it("does not let a Pastor suspend members", async () => {
     const pastor = await h.account("Pastor");
-    await appointPastor(h.db, { userId: pastor.userId, replaceActive: true });
+    await appointPastor(h.db, {
+      audit: webhookAudit,
+      userId: pastor.userId,
+      replaceActive: true,
+    });
     const m = await h.member("Kim");
     const r = await h.request(
       "POST",

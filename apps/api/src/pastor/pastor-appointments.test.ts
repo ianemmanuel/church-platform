@@ -3,6 +3,7 @@
  * migrations applied (development data is never touched). Skipped without
  * DATABASE_URL.
  */
+import { webhookAudit } from "../audit/audit.js";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { after, before, beforeEach, describe, it } from "node:test";
@@ -89,7 +90,10 @@ describe(
 
     it("appoints an eligible privileged user", async () => {
       const userId = await makeUser();
-      const { appointmentId } = await appointPastor(db, { userId });
+      const { appointmentId } = await appointPastor(db, {
+        audit: webhookAudit,
+        userId,
+      });
       const active = await findActiveAppointment(db);
       assert.equal(active?.id, appointmentId);
       assert.equal(active?.userId, userId);
@@ -100,14 +104,18 @@ describe(
     it("allows only one active Pastor; a second appointment needs an explicit replacement", async () => {
       const first = await makeUser();
       const second = await makeUser();
-      await appointPastor(db, { userId: first });
+      await appointPastor(db, { audit: webhookAudit, userId: first });
       await rejectsWith(
-        appointPastor(db, { userId: second }),
+        appointPastor(db, { audit: webhookAudit, userId: second }),
         "ACTIVE_PASTOR_EXISTS",
       );
-      await rejectsWith(appointPastor(db, { userId: first }), "ALREADY_PASTOR");
+      await rejectsWith(
+        appointPastor(db, { audit: webhookAudit, userId: first }),
+        "ALREADY_PASTOR",
+      );
 
       const { replacedAppointmentId } = await appointPastor(db, {
+        audit: webhookAudit,
         userId: second,
         replaceActive: true,
       });
@@ -129,7 +137,9 @@ describe(
         Array.from({ length: 8 }, () => makeUser()),
       );
       const results = await Promise.allSettled(
-        candidates.map((userId) => appointPastor(db, { userId })),
+        candidates.map((userId) =>
+          appointPastor(db, { audit: webhookAudit, userId }),
+        ),
       );
       assert.equal(results.filter((r) => r.status === "fulfilled").length, 1);
       for (const r of results.filter((x) => x.status === "rejected")) {
@@ -146,8 +156,11 @@ describe(
 
     it("ending an appointment keeps it as history and frees the office", async () => {
       const userId = await makeUser();
-      const { appointmentId } = await appointPastor(db, { userId });
-      await endActivePastorAppointment(db);
+      const { appointmentId } = await appointPastor(db, {
+        audit: webhookAudit,
+        userId,
+      });
+      await endActivePastorAppointment(db, { audit: webhookAudit });
       const ended = await db.pastorAppointment.findUnique({
         where: { id: appointmentId },
       });
@@ -156,7 +169,10 @@ describe(
       assert.equal(ended?.endReason, "ENDED_BY_ADMINISTRATOR");
       assert.equal(ended?.userId, userId, "former Pastor stays attributed");
       assert.equal(await findActiveAppointment(db), null);
-      await rejectsWith(endActivePastorAppointment(db), "NOT_ACTIVE");
+      await rejectsWith(
+        endActivePastorAppointment(db, { audit: webhookAudit }),
+        "NOT_ACTIVE",
+      );
     });
 
     it("refuses public members, deactivated users, banned and deleted Clerk accounts", async () => {
@@ -166,14 +182,17 @@ describe(
         await makeUser({ identityStatus: ExternalIdentityStatus.BANNED }),
         await makeUser({ identityStatus: ExternalIdentityStatus.DELETED }),
       ]) {
-        await rejectsWith(appointPastor(db, { userId }), "USER_NOT_ELIGIBLE");
+        await rejectsWith(
+          appointPastor(db, { audit: webhookAudit, userId }),
+          "USER_NOT_ELIGIBLE",
+        );
       }
     });
 
     it("PostgreSQL itself rejects a second ACTIVE appointment and inconsistent rows", async () => {
       const a = await makeUser();
       const b = await makeUser();
-      await appointPastor(db, { userId: a });
+      await appointPastor(db, { audit: webhookAudit, userId: a });
       // Bypassing the service entirely:
       await assert.rejects(
         db.pastorAppointment.create({

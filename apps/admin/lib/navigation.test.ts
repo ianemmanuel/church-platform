@@ -40,11 +40,6 @@ describe("content navigation", () => {
         key,
       );
     }
-    // edit_assigned grants nothing, so it opens nothing.
-    assert.deepEqual(
-      visibleSections(["content.edit_assigned"]).map((s) => s.href),
-      ["/"],
-    );
   });
 });
 

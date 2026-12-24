@@ -3,6 +3,7 @@
  * locally minted tokens for both Clerk instances and the helpers the Phase 5
  * suites share.
  */
+import { webhookAudit } from "../audit/audit.js";
 import { randomBytes } from "node:crypto";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -41,6 +42,8 @@ type MemberOptions = Partial<
 
 export interface Harness {
   db: DatabaseClient;
+  /** The suite's throwaway schema, for raw SQL. */
+  schema: string;
   adminIssuer: string;
   publicIssuer: string;
   /** Everything the application logged, for "never logged" assertions. */
@@ -121,6 +124,7 @@ export async function createHarness(): Promise<Harness> {
 
   return {
     db,
+    schema: isolated.schema,
     adminIssuer: adminInstance.issuer,
     publicIssuer: publicInstance.issuer,
     logs: () => chunks.join(""),
@@ -166,6 +170,7 @@ export async function createHarness(): Promise<Harness> {
     async pastor(permissions) {
       const a = await account("Pastor");
       const { appointmentId } = await appointPastor(db, {
+        audit: webhookAudit,
         userId: a.userId,
         replaceActive: true,
       });

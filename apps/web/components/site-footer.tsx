@@ -19,6 +19,7 @@ const GROUPS = [
       { href: "/about", label: "About us" },
       { href: "/about#visit", label: "Plan a visit" },
       { href: "/about#get-involved", label: "Get involved" },
+      { href: "/privacy", label: "Privacy" },
     ],
   },
   {

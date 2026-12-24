@@ -15,7 +15,8 @@ export interface AdminSection {
     | "/analytics"
     | "/pastor"
     | "/contributors"
-    | "/users";
+    | "/users"
+    | "/audit";
   label: string;
 }
 
@@ -49,6 +50,7 @@ const SECTIONS: readonly (AdminSection & {
     requires: ["contributors.view"],
   },
   { href: "/users", label: "Accounts", requires: ["users.view"] },
+  { href: "/audit", label: "Audit log", requires: ["audit.view"] },
 ];
 
 export function visibleSections(

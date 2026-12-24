@@ -3,6 +3,7 @@ import { Router, type RequestHandler } from "express";
 import type { ClerkSessionVerifier } from "../../auth/clerk-verifier.js";
 import { getIdentity, requireAuthentication } from "../../auth/middleware.js";
 import type { IdentityDomain } from "../../auth/identity.js";
+import type { FailedAuthLimiter } from "../rate-limit/limiters.js";
 
 /**
  * `GET /identity` for one identity domain: returns the verified, non-sensitive
@@ -10,8 +11,8 @@ import type { IdentityDomain } from "../../auth/identity.js";
  * is not an authorization check and grants nothing.
  */
 export interface IdentityRouterLimits {
-  /** Run before verification (IP-based; includes the failed-auth limiter). */
-  beforeAuthentication: RequestHandler[];
+  /** Per-IP limit on failed authentication, applied around verification. */
+  failedAuthentication: FailedAuthLimiter;
   /** Run after verification (keyed by the verified identity). */
   afterAuthentication: RequestHandler[];
 }
@@ -31,8 +32,9 @@ export function createIdentityRouter(
 
   const router = Router();
   router.use(
-    ...limits.beforeAuthentication,
+    limits.failedAuthentication.block,
     requireAuthentication(verifier),
+    limits.failedAuthentication.count,
     ...limits.afterAuthentication,
   );
 

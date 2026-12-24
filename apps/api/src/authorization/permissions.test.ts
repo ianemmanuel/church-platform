@@ -28,7 +28,6 @@ describe("permission catalogue", () => {
     assert.deepEqual(permissionsInPool("CONTRIBUTOR"), [
       "content.submit",
       "content.edit_own",
-      "content.edit_assigned",
     ]);
     assert.deepEqual(permissionsInPool("PASTOR"), [
       "content.review",
@@ -43,6 +42,7 @@ describe("permission catalogue", () => {
     ]);
     assert.deepEqual(permissionsInPool("SUPER_ADMIN"), [
       "pastor.appoint",
+      "audit.view",
       "users.view",
       "users.manage",
       "permissions.manage",

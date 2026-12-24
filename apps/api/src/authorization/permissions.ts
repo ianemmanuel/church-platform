@@ -11,7 +11,7 @@
  *     assigned to that membership, from the CONTRIBUTOR pool.
  * Assignments outside a grant's pools are ignored here, refused by the
  * services and rejected by CHECK constraints in PostgreSQL (migration
- * 20261210300000; a test compares that SQL with this catalogue).
+ * 20261210300000 and later; a test checks them against this catalogue).
  *
  * Route middleware and services check PERMISSIONS, never role names.
  */
@@ -33,11 +33,6 @@ const definitions = {
   "content.edit_own": {
     pool: "CONTRIBUTOR",
     description: "Edit drafts they created themselves.",
-  },
-  "content.edit_assigned": {
-    pool: "CONTRIBUTOR",
-    description:
-      "Edit content explicitly assigned to them. Never all content: it needs a per-item assignment, which does not exist yet, so this grants nothing today.",
   },
   // ---- PASTOR pool --------------------------------------------------------
   "content.review": {
@@ -89,6 +84,10 @@ const definitions = {
     pool: "SUPER_ADMIN",
     description:
       "Invite, appoint, replace and end the Pastor; revoke Pastor invitations.",
+  },
+  "audit.view": {
+    pool: "SUPER_ADMIN",
+    description: "Read the audit log of security-sensitive actions.",
   },
   "users.view": {
     pool: "SUPER_ADMIN",

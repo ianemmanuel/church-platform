@@ -196,6 +196,33 @@ describe("route policies", () => {
     );
   });
 
+  it("does not charge requests that are still in progress", async () => {
+    const base = await startApp({
+      limits: { adminAuthFailuresPer15Minutes: 3 },
+    });
+    const at = async (token: string) => {
+      const response = await call(`${base}/v1/admin/identity`, { token });
+      await response.body?.cancel();
+      return response.status;
+    };
+    const together = (token: string) =>
+      Promise.all(Array.from({ length: 12 }, () => at(token)));
+
+    // Far more valid requests at once than the failure limit: all succeed.
+    assert.deepEqual(
+      await together(adminUser("user_busy")),
+      Array.from({ length: 12 }, () => 200),
+    );
+    // Concurrent failures are still each counted: exactly three get a 401.
+    const forged = mintToken(adminInstance, ADMIN, {
+      signWith: publicInstance.privateKey,
+    });
+    const results = await together(forged);
+    assert.equal(results.filter((s) => s === 401).length, 3);
+    assert.equal(results.filter((s) => s === 429).length, 9);
+    assert.equal(await at(adminUser("user_busy")), 429, "still locked out");
+  });
+
   it("does not count successful authentications as failures", async () => {
     const base = await startApp({
       limits: { adminAuthFailuresPer15Minutes: 2 },

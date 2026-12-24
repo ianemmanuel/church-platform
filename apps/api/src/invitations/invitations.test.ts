@@ -4,6 +4,7 @@
  * REAL PostgreSQL (isolated throwaway schema with all migrations).
  * Clerk's Backend API is an in-memory fake (no real Clerk is contacted).
  */
+import { webhookAudit } from "../audit/audit.js";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import type { Server } from "node:http";
@@ -99,7 +100,7 @@ async function startApp(): Promise<void> {
     rateLimits: generousRateLimits,
     identitySync: createClerkIdentitySync(db),
     // Late-bound so each test's service (and fake Clerk) is used.
-    confirmInvitation: (id) => service.confirmAcceptance(id),
+    confirmInvitation: (id) => service.confirmAcceptance(id, webhookAudit),
     webhooks: {
       public: { issuer: PUBLIC_ISSUER, signingSecret: publicSecret },
       privileged: { issuer: ADMIN_ISSUER, signingSecret: adminSecret },
@@ -186,6 +187,7 @@ async function invitePastor(
   replaceActivePastor = false,
 ) {
   const result = await service.createInvitation({
+    audit: webhookAudit,
     purpose: InvitationPurpose.PASTOR,
     email,
     replaceActivePastor,
@@ -291,7 +293,7 @@ describe(
           firstName: "Former",
         });
         const { userId } = await identity(ADMIN_ISSUER, subject);
-        await appointPastor(db, { userId });
+        await appointPastor(db, { audit: webhookAudit, userId });
 
         const response = await postDelivery(
           `${base}/v1/webhooks/clerk/admin`,
@@ -348,6 +350,7 @@ describe(
             "d@example.com",
           ].map((email) =>
             service.createInvitation({
+              audit: webhookAudit,
               purpose: InvitationPurpose.PASTOR,
               email,
             }),
@@ -372,10 +375,12 @@ describe(
         const subject = newSubject();
         await deliverUser({ subject, email: "current@example.com" });
         await appointPastor(db, {
+          audit: webhookAudit,
           userId: (await identity(ADMIN_ISSUER, subject)).userId,
         });
         await rejectsWith(
           service.createInvitation({
+            audit: webhookAudit,
             purpose: InvitationPurpose.PASTOR,
             email: "next@example.com",
           }),
@@ -393,6 +398,7 @@ describe(
       it("supports many Contributors but one outstanding invitation per address", async () => {
         for (const email of ["one@example.com", "two@example.com"]) {
           const r = await service.createInvitation({
+            audit: webhookAudit,
             purpose: InvitationPurpose.CONTRIBUTOR,
             email,
           });
@@ -400,6 +406,7 @@ describe(
         }
         await rejectsWith(
           service.createInvitation({
+            audit: webhookAudit,
             purpose: InvitationPurpose.CONTRIBUTOR,
             email: "ONE@example.com",
           }),
@@ -415,6 +422,7 @@ describe(
       it("rejects invalid input and missing Clerk configuration before writing anything", async () => {
         await rejectsWith(
           service.createInvitation({
+            audit: webhookAudit,
             purpose: InvitationPurpose.CONTRIBUTOR,
             email: "nope",
           }),
@@ -429,6 +437,7 @@ describe(
         });
         await rejectsWith(
           unconfigured.createInvitation({
+            audit: webhookAudit,
             purpose: InvitationPurpose.CONTRIBUTOR,
             email: "x@example.com",
           }),
@@ -440,6 +449,7 @@ describe(
       it("existing privileged account: nothing sent, invitation FAILED, office freed", async () => {
         clerk.userEmails.add("existing@example.com");
         const result = await service.createInvitation({
+          audit: webhookAudit,
           purpose: InvitationPurpose.PASTOR,
           email: "existing@example.com",
         });
@@ -460,6 +470,7 @@ describe(
       it("Clerk refusal (4xx) fails the invitation; Clerk outage before sending fails it too", async () => {
         clerk.failures.create = clerkApiError(422, "form_identifier_exists");
         const refused = await service.createInvitation({
+          audit: webhookAudit,
           purpose: InvitationPurpose.PASTOR,
           email: "p@example.com",
         });
@@ -475,6 +486,7 @@ describe(
 
         clerk.failures.countUsers = new TypeError("fetch failed");
         const down = await service.createInvitation({
+          audit: webhookAudit,
           purpose: InvitationPurpose.CONTRIBUTOR,
           email: "c@example.com",
         });
@@ -488,6 +500,7 @@ describe(
       it("unknown outcome (timeout): stays SENDING; reconciliation fails it if Clerk never created it", async () => {
         clerk.failures.create = new TypeError("fetch failed");
         const r = await service.createInvitation({
+          audit: webhookAudit,
           purpose: InvitationPurpose.PASTOR,
           email: "p@example.com",
         });
@@ -500,7 +513,7 @@ describe(
         );
 
         clerk.failures.create = undefined;
-        const summary = await service.reconcile();
+        const summary = await service.reconcile(webhookAudit);
         assert.equal(summary.failed, 1);
         const row = await invitation(r.invitationId);
         assert.deepEqual(
@@ -516,12 +529,13 @@ describe(
       it("created at Clerk but the response was lost: reconciliation adopts it by reference", async () => {
         clerk.setFailAfterCreate(new TypeError("socket hang up"));
         const r = await service.createInvitation({
+          audit: webhookAudit,
           purpose: InvitationPurpose.CONTRIBUTOR,
           email: "c@example.com",
         });
         assert.equal(r.status, "unconfirmed");
         clerk.setFailAfterCreate(undefined);
-        const summary = await service.reconcile();
+        const summary = await service.reconcile(webhookAudit);
         assert.equal(summary.adopted, 1);
         const row = await invitation(r.invitationId);
         assert.equal(row.status, "PENDING");
@@ -558,7 +572,7 @@ describe(
         assert.equal(await findActiveAppointment(db), null);
 
         clerk.accept(row.clerkInvitationId ?? "");
-        const summary = await service.reconcile();
+        const summary = await service.reconcile(webhookAudit);
         assert.equal(summary.accepted, 1);
         row = await invitation(id);
         assert.equal(row.status, "ACCEPTED");
@@ -610,6 +624,7 @@ describe(
         const oldSubject = newSubject();
         await deliverUser({ subject: oldSubject, email: "old@example.com" });
         const { appointmentId: oldAppointment } = await appointPastor(db, {
+          audit: webhookAudit,
           userId: (await identity(ADMIN_ISSUER, oldSubject)).userId,
         });
         const id = await invitePastor("new@example.com", true);
@@ -632,7 +647,7 @@ describe(
           email: "other@example.com",
         });
         const otherUser = (await identity(ADMIN_ISSUER, otherSubject)).userId;
-        await appointPastor(db, { userId: otherUser });
+        await appointPastor(db, { audit: webhookAudit, userId: otherUser });
 
         await acceptAsNewAccount(id, "invitee@example.com");
         assert.equal(
@@ -650,6 +665,7 @@ describe(
 
       it("contributor acceptance links the account and touches no appointment", async () => {
         const r = await service.createInvitation({
+          audit: webhookAudit,
           purpose: InvitationPurpose.CONTRIBUTOR,
           email: "writer@example.com",
         });
@@ -703,7 +719,7 @@ describe(
           ref: id,
         });
         assert.equal(await findActiveAppointment(db), null);
-        assert.equal((await service.reconcile()).accepted, 0);
+        assert.equal((await service.reconcile(webhookAudit)).accepted, 0);
         assert.equal((await invitation(id)).status, "PENDING");
       });
 
@@ -737,7 +753,7 @@ describe(
           ref: id,
         });
         clerk.accept((await invitation(id)).clerkInvitationId ?? "");
-        await service.reconcile();
+        await service.reconcile(webhookAudit);
         const row = await invitation(id);
         assert.deepEqual(
           [row.status, row.failureReason],
@@ -763,7 +779,7 @@ describe(
       it("revoked: local first, so a later acceptance is never honoured; Clerk revoked too", async () => {
         const id = await invitePastor();
         const clerkId = (await invitation(id)).clerkInvitationId ?? "";
-        assert.deepEqual(await service.revokeInvitation(id), {
+        assert.deepEqual(await service.revokeInvitation(id, webhookAudit), {
           clerk: "revoked",
         });
         assert.equal(clerk.invitations.get(clerkId)?.status, "revoked");
@@ -782,19 +798,25 @@ describe(
         });
         assert.equal((await invitation(id)).status, "REVOKED");
         assert.equal(await findActiveAppointment(db), null);
-        await rejectsWith(service.revokeInvitation(id), "NOT_REVOCABLE");
+        await rejectsWith(
+          service.revokeInvitation(id, webhookAudit),
+          "NOT_REVOCABLE",
+        );
       });
 
       it("revocation at Clerk failing is retried by reconciliation", async () => {
         const id = await invitePastor();
         const clerkId = (await invitation(id)).clerkInvitationId ?? "";
         clerk.failures.revoke = new TypeError("fetch failed");
-        assert.deepEqual(await service.revokeInvitation(id), {
+        assert.deepEqual(await service.revokeInvitation(id, webhookAudit), {
           clerk: "retry-pending",
         });
         assert.equal(clerk.invitations.get(clerkId)?.status, "pending");
         clerk.failures.revoke = undefined;
-        assert.equal((await service.reconcile()).clerkRevokesRetried, 1);
+        assert.equal(
+          (await service.reconcile(webhookAudit)).clerkRevokesRetried,
+          1,
+        );
         assert.equal(clerk.invitations.get(clerkId)?.status, "revoked");
       });
 
@@ -804,7 +826,7 @@ describe(
           (await invitation(id)).clerkInvitationId ?? "",
           "expired",
         );
-        assert.equal((await service.reconcile()).expired, 1);
+        assert.equal((await service.reconcile(webhookAudit)).expired, 1);
         assert.equal((await invitation(id)).status, "EXPIRED");
         assert.equal(
           (await appointmentFor(id)).endReason,

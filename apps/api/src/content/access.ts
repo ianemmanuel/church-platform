@@ -21,8 +21,7 @@ export const canAuthor = (p: Principal): boolean =>
 /**
  * Editorial authority: may edit any message they can see. It takes BOTH
  * review and publish (the Pastor's full editorial permissions, and
- * SUPER_ADMIN). `content.edit_assigned` is deliberately not part of this: it
- * needs per-item assignments that do not exist yet, so it grants nothing.
+ * SUPER_ADMIN).
  */
 export const isEditor = (p: Principal): boolean =>
   p.userId !== null && has(p, "content.review") && has(p, "content.publish");

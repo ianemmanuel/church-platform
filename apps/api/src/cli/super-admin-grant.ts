@@ -16,6 +16,7 @@
  * Every check is repeated inside the transaction, under the identity and
  * super-admin advisory locks, so concurrent runs cannot both succeed.
  */
+import { cliAudit, recordAudit } from "../audit/audit.js";
 import {
   ExternalIdentityStatus,
   IdentityDomain,
@@ -171,6 +172,12 @@ export async function grantSuperAdmin(
           userId: current.target.userId,
           bootstrapSlot: params.mode === "bootstrap" ? true : null,
         },
+      });
+      await recordAudit(tx, cliAudit("admin:grant-super-admin"), {
+        action: "super_admin.granted",
+        targetType: "user",
+        targetId: current.target.userId,
+        metadata: { mode: params.mode },
       });
       return {
         kind: "granted",

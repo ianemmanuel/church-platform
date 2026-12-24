@@ -6,8 +6,7 @@ This document covers what that user may do. The **API decides**, from its
 own database, on every request. The admin app's navigation and buttons only
 reflect what the API reports.
 
-Auditing is **deliberately deferred**. There are no audit tables, events,
-middleware or history UI; it will be designed as a separate task.
+Security-sensitive actions are recorded in an append-only audit log (section 9).
 
 ## 1. Roles
 
@@ -37,24 +36,24 @@ A user may hold more than one role; the effective permissions are the union.
 The catalogue lives in `apps/api/src/authorization/permissions.ts`. Every
 permission belongs to exactly one pool.
 
-| Permission              | Pool        | Authorizes                                                                                                                                                  |
-| ----------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `content.submit`        | CONTRIBUTOR | Create drafts and submit them for review (content module)                                                                                                   |
-| `content.edit_own`      | CONTRIBUTOR | Edit drafts they created                                                                                                                                    |
-| `content.edit_assigned` | CONTRIBUTOR | Edit content **explicitly assigned** to them; never all content. **Grants nothing yet**: the per-item assignment does not exist and there is no generic ACL |
-| `content.review`        | PASTOR      | Review submissions: request changes, approve or reject (review and approval are one permission)                                                             |
-| `content.publish`       | PASTOR      | Publish approved content, or unpublish it                                                                                                                   |
-| `contributors.view`     | PASTOR      | See Contributors, their status and permissions, and pending Contributor invitations                                                                         |
-| `contributors.invite`   | PASTOR      | Invite Contributors; revoke pending Contributor invitations                                                                                                 |
-| `contributors.manage`   | PASTOR      | Suspend, reactivate or remove Contributors; assign their permissions                                                                                        |
-| `plans.manage`          | PASTOR      | Create, edit, publish and archive reading plans                                                                                                             |
-| `announcements.manage`  | PASTOR      | Create, edit, publish and archive announcements                                                                                                             |
-| `comments.moderate`     | PASTOR      | Moderate comments; stop or allow a member commenting                                                                                                        |
-| `analytics.view`        | PASTOR      | See anonymous, aggregate engagement                                                                                                                         |
-| `pastor.appoint`        | SUPER_ADMIN | Invite, appoint, replace and end the Pastor; revoke Pastor invitations                                                                                      |
-| `users.view`            | SUPER_ADMIN | See all privileged accounts, their status and roles                                                                                                         |
-| `users.manage`          | SUPER_ADMIN | Suspend or reactivate privileged accounts and public members; make an existing privileged account a Contributor. Never creates SUPER_ADMIN                  |
-| `permissions.manage`    | SUPER_ADMIN | Assign the active Pastor's permissions                                                                                                                      |
+| Permission             | Pool        | Authorizes                                                                                                                                 |
+| ---------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `content.submit`       | CONTRIBUTOR | Create drafts and submit them for review (content module)                                                                                  |
+| `content.edit_own`     | CONTRIBUTOR | Edit drafts they created                                                                                                                   |
+| `content.review`       | PASTOR      | Review submissions: request changes, approve or reject (review and approval are one permission)                                            |
+| `content.publish`      | PASTOR      | Publish approved content, or unpublish it                                                                                                  |
+| `contributors.view`    | PASTOR      | See Contributors, their status and permissions, and pending Contributor invitations                                                        |
+| `contributors.invite`  | PASTOR      | Invite Contributors; revoke pending Contributor invitations                                                                                |
+| `contributors.manage`  | PASTOR      | Suspend, reactivate or remove Contributors; assign their permissions                                                                       |
+| `plans.manage`         | PASTOR      | Create, edit, publish and archive reading plans                                                                                            |
+| `announcements.manage` | PASTOR      | Create, edit, publish and archive announcements                                                                                            |
+| `comments.moderate`    | PASTOR      | Moderate comments; stop or allow a member commenting                                                                                       |
+| `analytics.view`       | PASTOR      | See anonymous, aggregate engagement                                                                                                        |
+| `pastor.appoint`       | SUPER_ADMIN | Invite, appoint, replace and end the Pastor; revoke Pastor invitations                                                                     |
+| `audit.view`           | SUPER_ADMIN | Read the audit log                                                                                                                         |
+| `users.view`           | SUPER_ADMIN | See all privileged accounts, their status and roles                                                                                        |
+| `users.manage`         | SUPER_ADMIN | Suspend or reactivate privileged accounts and public members; make an existing privileged account a Contributor. Never creates SUPER_ADMIN |
+| `permissions.manage`   | SUPER_ADMIN | Assign the active Pastor's permissions                                                                                                     |
 
 **Consolidated from the proposed list:**
 
@@ -71,8 +70,8 @@ The `content.*` permissions drive the editorial workflow (`docs/content.md`):
 - `content.publish`: publish, unpublish, archive and restore.
 - An **editor** (holds both `content.review` and `content.publish`) may edit any
   message they can see.
-- `content.edit_assigned` is **not consumed**: with no per-item assignment it
-  grants nothing, and it must never be read as "edit everything".
+- There is no per-item editing assignment. `content.edit_assigned`, which
+  never granted anything, was removed in migration `20261224100000`.
 
 Every content route and service method checks these against the message's
 current state, from the database, on every request.
@@ -105,7 +104,7 @@ PERMISSION_OUTSIDE_POOL`.
   appointment and account status (`403`).
 - **No delegation beyond your own authority.** A manager can newly grant
   only permissions they hold themselves. A Pastor without
-  `content.edit_assigned` cannot give it to a Contributor. Keeping or
+  `content.edit_own` cannot give it to a Contributor. Keeping or
   removing an existing assignment is always allowed.
 - **Whole-set writes.** A write replaces the grant's whole set
   (`PUT …/permissions`) in one transaction under a lock.
@@ -259,7 +258,7 @@ account's next request.
   still refused (`SUPER_ADMIN_EXISTS`) even if the bootstrap row itself was
   the one revoked; `--additional` remains the way to add administrators,
   including recovery when every holder is banned or deleted.
-- **No history is kept** (auditing is deferred). A banned or deleted Clerk
+- **Recorded** as `super_admin.revoked` in the audit log. A banned or deleted Clerk
   account already has no authority without any revocation.
 
 Exit codes: `0` revoked or not a SUPER_ADMIN, `2` refused, `1` error.
@@ -323,3 +322,43 @@ How the UI relates to the API:
 
 The order is identity → invitation → pastor office → roles(user) →
 super-admin. Code holding a later lock never takes an earlier one.
+
+## 9. Audit log
+
+Table `audit_events`: id, time, source, actor (internal user id), action,
+target type and id, metadata, request id.
+
+- **Atomic.** `recordAudit` (`apps/api/src/audit/audit.ts`) is called with the
+  action's own transaction. A failed or refused action leaves no record; if
+  the record cannot be written, the action rolls back.
+- **Append-only.** Triggers refuse UPDATE, DELETE and TRUNCATE; no route or
+  service changes a record. A database owner can still drop the triggers: this
+  protects against the application, not against the database administrator.
+- **Who.** `ADMIN_APP` events name the signed-in user. `CLI` events have no
+  actor (no application identity exists in a terminal); they record the
+  command and the operating-system account. `CLERK_WEBHOOK` events have no
+  actor.
+- **Never stored:** tokens, secrets, invitation links, email addresses, names,
+  note, comment, review or restriction text.
+- **Read access:** `GET /v1/admin/audit-events` with `audit.view`, checked on
+  the route and again in the service. SUPER_ADMIN only. Filters: `action`,
+  `actorId`, `from`, `to` (UTC days); paginated. Names and titles are looked
+  up when the log is read.
+- **Screen:** `/audit` in the admin app.
+- **Not recorded:** reading, drafts and ordinary edits, member sign-ups and
+  members' own activity.
+- **`pnpm admin:invite-root`** records `root_invitation.requested` before it
+  calls Clerk, so it needs the database. It records the request, not the
+  outcome at Clerk.
+- **Retention:** records are kept indefinitely; no retention period has been
+  decided.
+- **History starts** when migration `20261224100000` is applied.
+
+| Area        | Actions                                                                                                                                                               |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Invitations | `invitation.created / accepted / revoked / expired / failed`, `root_invitation.requested`                                                                             |
+| Accounts    | `account.created` (staff) `/ banned / unbanned / deleted / suspended / reactivated`                                                                                   |
+| Roles       | `super_admin.granted / revoked`, `pastor.appointed / removed / appointment_cancelled`, `contributor.added / suspended / reactivated / removed`, `permissions.changed` |
+| Sermons     | `sermon.submitted / withdrawn / changes_requested / approved / approval_discarded / published / unpublished / archived / restored`                                    |
+| Plans, news | `plan.published / unpublished / archived / updated`, `announcement.published / archived / updated`                                                                    |
+| Comments    | `comment.hidden / restored / removed / reports_dismissed`, `member.restricted / restriction_lifted`                                                                   |

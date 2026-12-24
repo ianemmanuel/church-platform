@@ -35,7 +35,8 @@ export type InvitationOutcome =
   | "cancelled"
   | "not-first-administrator"
   | "clerk-error"
-  | "network-error";
+  | "network-error"
+  | "audit-error";
 
 export interface RootInvitationConfig extends PrivilegedClerkConfig {
   /** Origin of apps/admin; invitees return to <origin>/accept-invitation. */
@@ -105,6 +106,8 @@ export async function inviteRootAdministrator(
   api: PrivilegedClerkApi,
   config: RootInvitationConfig,
   terminal: Terminal,
+  /** Writes the audit record. It runs first: no record, no invitation. */
+  recordRequest: () => Promise<void>,
 ): Promise<InvitationOutcome> {
   const print = (line: string) => {
     terminal.print(line);
@@ -173,6 +176,15 @@ export async function inviteRootAdministrator(
     return "cancelled";
   }
 
+  try {
+    await recordRequest();
+  } catch {
+    print(
+      "Could not write the audit record (is the database running and migrated?). Nothing was sent.",
+    );
+    return "audit-error";
+  }
+
   const redirectUrl = invitationRedirectUrl(config.adminAppOrigin);
   try {
     const invitation = await api.createInvitation({
@@ -210,4 +222,5 @@ export const EXIT_CODES: Record<InvitationOutcome, number> = {
   "not-first-administrator": 1,
   "clerk-error": 1,
   "network-error": 1,
+  "audit-error": 1,
 };

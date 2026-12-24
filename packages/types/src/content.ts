@@ -192,3 +192,39 @@ export interface PublicFacetsResponse {
   topics: (TopicDto & { count: number })[];
   books: { book: string; count: number }[];
 }
+
+// ---- Revision history (privileged, read-only) -------------------------------
+
+/** One published snapshot of a sermon. Snapshots never change. */
+export interface RevisionSummary {
+  /** 1, 2, 3 ... per sermon. */
+  number: number;
+  title: string;
+  authorName: string;
+  approvedByName: string | null;
+  publishedByName: string | null;
+  approvedAt: string;
+  publishedAt: string;
+  /** This is what the public site shows right now. */
+  isLive: boolean;
+}
+
+export interface RevisionListResponse {
+  messageId: string;
+  /** Title of the current working copy. */
+  currentTitle: string;
+  currentStatus: MessageStatus;
+  /** Newest first. */
+  items: RevisionSummary[];
+}
+
+export interface RevisionDetail extends RevisionSummary {
+  messageId: string;
+  currentTitle: string;
+  excerpt: string;
+  body: string;
+  readingMinutes: number;
+  scripture: ScriptureReferenceDto[];
+  topics: TopicDto[];
+  cover: CoverImageDto | null;
+}

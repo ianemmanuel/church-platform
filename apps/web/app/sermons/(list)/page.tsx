@@ -1,3 +1,4 @@
+import { canonical } from "@/lib/seo";
 import { BIBLE_BOOKS } from "@repo/content";
 import { Button } from "@repo/ui/components/button";
 import { Input } from "@repo/ui/components/input";
@@ -21,6 +22,7 @@ import {
 
 export const metadata: Metadata = {
   title: "Sermons",
+  ...canonical("/sermons"),
   description: "Bible-based sermons: read, search and browse by topic or book.",
 };
 

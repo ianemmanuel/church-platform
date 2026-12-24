@@ -1,3 +1,4 @@
+import { recordAudit, webhookAudit } from "../audit/audit.js";
 import {
   ExternalIdentityStatus,
   IdentityDomain as DbIdentityDomain,
@@ -66,6 +67,25 @@ interface Applied {
   identityId?: string;
 }
 
+/** Account status changes are security events; profile edits are not. */
+async function auditAccount(
+  tx: Transaction,
+  action:
+    | "account.created"
+    | "account.banned"
+    | "account.unbanned"
+    | "account.deleted",
+  userId: string,
+  domain: DbIdentityDomain,
+): Promise<void> {
+  await recordAudit(tx, webhookAudit, {
+    action,
+    targetType: "user",
+    targetId: userId,
+    metadata: { domain },
+  });
+}
+
 async function applyEvent(
   tx: Transaction,
   delivery: ClerkWebhookDelivery,
@@ -111,6 +131,7 @@ async function applyEvent(
           ...tombstone,
         },
       });
+      await auditAccount(tx, "account.deleted", user.id, domain);
     } else {
       await tx.externalIdentity.update({ where: key, data: tombstone });
       // Before the row is touched, in the order member writes use.
@@ -136,8 +157,10 @@ async function applyEvent(
           tx,
           stored.userId,
           event.occurredAt,
+          webhookAudit,
         );
       }
+      await auditAccount(tx, "account.deleted", stored.userId, domain);
     }
     return { outcome: WebhookEventOutcome.APPLIED };
   }
@@ -176,10 +199,21 @@ async function applyEvent(
         ...snapshot,
       },
     });
+    // Public sign-ups are ordinary use; a new privileged account is not.
+    if (domain === DbIdentityDomain.ADMIN) {
+      await auditAccount(tx, "account.created", created.id, domain);
+    }
+    if (user.banned) {
+      await auditAccount(tx, "account.banned", created.id, domain);
+    }
     return { outcome: WebhookEventOutcome.APPLIED, identityId: identity.id };
   }
   await tx.externalIdentity.update({ where: key, data: snapshot });
   await tx.user.update({ where: { id: stored.userId }, data: profile });
+  if (stored.banned !== user.banned) {
+    const action = user.banned ? "account.banned" : "account.unbanned";
+    await auditAccount(tx, action, stored.userId, domain);
+  }
   return { outcome: WebhookEventOutcome.APPLIED, identityId: stored.id };
 }
 
@@ -237,6 +271,7 @@ export function createClerkIdentitySync(db: DatabaseClient): ClerkIdentitySync {
               invitationRef: event.user.invitationRef,
               identityId: applied.identityId,
               at: event.occurredAt,
+              audit: webhookAudit,
             });
             if (claim.kind === "claimed")
               claimedInvitationId = claim.invitationId;

@@ -6,7 +6,10 @@ import { DisplayName } from "@/components/display-name";
 import { PageMain, PageTitle } from "@/components/page";
 import { RecentNotes } from "@/components/recent-notes";
 
-export const metadata = { title: "Your account" };
+export const metadata = {
+  title: "Your account",
+  robots: { index: false },
+};
 
 const heading = "font-serif text-2xl font-medium tracking-tight sm:text-3xl";
 

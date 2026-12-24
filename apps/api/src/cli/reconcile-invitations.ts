@@ -6,6 +6,7 @@
  * expired ones, confirms accepted ones, and retries Clerk revocations.
  * Safe to run any number of times. Prints counts only (no emails, no links).
  */
+import { cliAudit } from "../audit/audit.js";
 import { createDatabaseClient } from "@repo/db";
 import {
   createPrivilegedClerkApi,
@@ -44,7 +45,7 @@ try {
     adminAppOrigin: env.ADMIN_APP_ORIGIN,
     adminIssuer: env.CLERK_ADMIN_ISSUER,
     logger: createLogger({ NODE_ENV: env.NODE_ENV, LOG_LEVEL: "warn" }),
-  }).reconcile();
+  }).reconcile(cliAudit("admin:reconcile-invitations"));
   console.log("Invitation reconciliation finished:");
   for (const [name, count] of Object.entries(summary))
     console.log(`  ${name}: ${count}`);

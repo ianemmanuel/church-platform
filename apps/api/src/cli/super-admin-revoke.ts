@@ -18,8 +18,9 @@
  *   - Every check is repeated inside the transaction under the identity and
  *     super-admin advisory locks, so concurrent grants/revocations cannot both
  *     pass the last-administrator check.
- *   - No history row is written: auditing is deliberately deferred.
+ *   - The revocation is recorded in the audit log, in the same transaction.
  */
+import { cliAudit, recordAudit } from "../audit/audit.js";
 import {
   ExternalIdentityStatus,
   IdentityDomain,
@@ -153,6 +154,11 @@ export async function revokeSuperAdmin(
     }
     await tx.superAdminGrant.deleteMany({
       where: { userId: current.target.userId },
+    });
+    await recordAudit(tx, cliAudit("admin:revoke-super-admin"), {
+      action: "super_admin.revoked",
+      targetType: "user",
+      targetId: current.target.userId,
     });
     return { kind: "revoked", userId: current.target.userId };
   });

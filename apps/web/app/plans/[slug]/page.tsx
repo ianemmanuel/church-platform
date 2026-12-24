@@ -1,3 +1,4 @@
+import { canonical } from "@/lib/seo";
 import { BackLink } from "@repo/ui/components/links";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -16,7 +17,11 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const plan = await getPlan((await params).slug).catch(() => null);
   if (plan === null) return { title: "Reading plan" };
-  return { title: plan.title, description: plan.description };
+  return {
+    title: plan.title,
+    description: plan.description,
+    ...canonical(`/plans/${plan.slug}`),
+  };
 }
 
 export default async function PlanPage({ params }: { params: Params }) {

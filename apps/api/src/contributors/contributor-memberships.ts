@@ -4,6 +4,7 @@
  * blocks: callers authorize first (administration service) or are the
  * verified invitation-acceptance path.
  */
+import { recordAudit, type AuditContext } from "../audit/audit.js";
 import { ContributorStatus, type Prisma } from "@repo/db";
 import { lock, LockKeys } from "../infrastructure/advisory-locks.js";
 import { isEligibleForOffice } from "../pastor/pastor-appointments.js";
@@ -19,7 +20,7 @@ export type MembershipActivation = "created" | "existing" | "ineligible";
  */
 export async function activateContributorMembership(
   tx: Transaction,
-  params: { userId: string; invitationId?: string },
+  params: { userId: string; audit: AuditContext; invitationId?: string },
 ): Promise<MembershipActivation> {
   await lock(tx, LockKeys.roles(params.userId));
   if (!(await isEligibleForOffice(tx, params.userId))) return "ineligible";
@@ -34,6 +35,15 @@ export async function activateContributorMembership(
       status: ContributorStatus.ACTIVE,
       invitationId: params.invitationId ?? null,
     },
+  });
+  await recordAudit(tx, params.audit, {
+    action: "contributor.added",
+    targetType: "user",
+    targetId: params.userId,
+    metadata:
+      params.invitationId === undefined
+        ? {}
+        : { invitationId: params.invitationId },
   });
   return "created";
 }

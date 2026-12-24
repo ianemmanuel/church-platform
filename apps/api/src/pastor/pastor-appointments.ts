@@ -11,6 +11,7 @@
  * concurrent attempts are serialised and fail with a clear error instead of
  * a constraint violation.
  */
+import { recordAudit, type AuditContext } from "../audit/audit.js";
 import {
   ExternalIdentityStatus,
   IdentityDomain,
@@ -24,6 +25,22 @@ import {
 import { lock, LockKeys } from "../infrastructure/advisory-locks.js";
 
 type Transaction = Prisma.TransactionClient;
+
+async function auditOffice(
+  tx: Transaction,
+  audit: AuditContext,
+  action:
+    "pastor.appointed" | "pastor.removed" | "pastor.appointment_cancelled",
+  userId: string | null,
+  metadata: Record<string, string>,
+): Promise<void> {
+  await recordAudit(tx, audit, {
+    action,
+    targetType: "user",
+    targetId: userId,
+    metadata,
+  });
+}
 
 export type PastorAppointmentErrorCode =
   | "ACTIVE_PASTOR_EXISTS"
@@ -70,8 +87,9 @@ async function endAppointment(
   appointmentId: string,
   reason: PastorAppointmentEndReason,
   at: Date,
+  audit: AuditContext,
 ): Promise<void> {
-  await tx.pastorAppointment.update({
+  const ended = await tx.pastorAppointment.update({
     where: { id: appointmentId },
     data: {
       status: PastorAppointmentStatus.ENDED,
@@ -79,6 +97,10 @@ async function endAppointment(
       endedAt: at,
       endReason: reason,
     },
+  });
+  await auditOffice(tx, audit, "pastor.removed", ended.userId, {
+    appointmentId,
+    reason,
   });
 }
 
@@ -90,7 +112,12 @@ async function endAppointment(
  */
 export async function appointPastor(
   db: DatabaseClient,
-  params: { userId: string; replaceActive?: boolean; now?: Date },
+  params: {
+    userId: string;
+    audit: AuditContext;
+    replaceActive?: boolean;
+    now?: Date;
+  },
 ): Promise<{
   appointmentId: string;
   replacedAppointmentId: string | undefined;
@@ -115,6 +142,7 @@ export async function appointPastor(
           active.id,
           PastorAppointmentEndReason.REPLACED,
           at,
+          params.audit,
         );
       }
       const created = await tx.pastorAppointment.create({
@@ -125,6 +153,9 @@ export async function appointPastor(
           replacesAppointmentId: active?.id ?? null,
           activatedAt: at,
         },
+      });
+      await auditOffice(tx, params.audit, "pastor.appointed", params.userId, {
+        appointmentId: created.id,
       });
       return { appointmentId: created.id, replacedAppointmentId: active?.id };
     });
@@ -139,7 +170,11 @@ export async function appointPastor(
 /** Ends the active appointment; the row stays as history. */
 export async function endActivePastorAppointment(
   db: DatabaseClient,
-  params: { reason?: PastorAppointmentEndReason; now?: Date } = {},
+  params: {
+    audit: AuditContext;
+    reason?: PastorAppointmentEndReason;
+    now?: Date;
+  },
 ): Promise<{ appointmentId: string }> {
   return db.$transaction(async (tx) => {
     await lock(tx, LockKeys.pastorOffice);
@@ -150,6 +185,7 @@ export async function endActivePastorAppointment(
       active.id,
       params.reason ?? PastorAppointmentEndReason.ENDED_BY_ADMINISTRATOR,
       params.now ?? new Date(),
+      params.audit,
     );
     return { appointmentId: active.id };
   });
@@ -213,7 +249,12 @@ export type ActivationOutcome =
  */
 export async function activatePendingAppointment(
   tx: Transaction,
-  params: { invitationId: string; userId: string; at: Date },
+  params: {
+    invitationId: string;
+    userId: string;
+    at: Date;
+    audit: AuditContext;
+  },
 ): Promise<ActivationOutcome> {
   await lock(tx, LockKeys.pastorOffice);
   const pending = await tx.pastorAppointment.findFirst({
@@ -241,6 +282,16 @@ export async function activatePendingAppointment(
           : PastorAppointmentEndReason.INVITATION_FAILED,
       },
     });
+    await auditOffice(
+      tx,
+      params.audit,
+      "pastor.appointment_cancelled",
+      params.userId,
+      {
+        appointmentId: pending.id,
+        reason: conflict ? "CONFLICTING_ACTIVE_PASTOR" : "INELIGIBLE",
+      },
+    );
     return conflict ? "conflict" : "ineligible";
   }
   if (active !== null) {
@@ -249,6 +300,7 @@ export async function activatePendingAppointment(
       active.id,
       PastorAppointmentEndReason.REPLACED,
       params.at,
+      params.audit,
     );
   }
   await tx.pastorAppointment.update({
@@ -260,6 +312,10 @@ export async function activatePendingAppointment(
       activatedAt: params.at,
     },
   });
+  await auditOffice(tx, params.audit, "pastor.appointed", params.userId, {
+    appointmentId: pending.id,
+    invitationId: params.invitationId,
+  });
   return "activated";
 }
 
@@ -268,6 +324,7 @@ export async function endAppointmentsForDeletedUser(
   tx: Transaction,
   userId: string,
   at: Date,
+  audit: AuditContext,
 ): Promise<void> {
   await lock(tx, LockKeys.pastorOffice);
   const active = await findActiveAppointment(tx);
@@ -277,6 +334,7 @@ export async function endAppointmentsForDeletedUser(
       active.id,
       PastorAppointmentEndReason.IDENTITY_DELETED,
       at,
+      audit,
     );
   }
 }

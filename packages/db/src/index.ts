@@ -14,6 +14,7 @@ export {
   InvitationFailureReason,
   InvitationPurpose,
   InvitationStatus,
+  AuditSource,
   MediaPurpose,
   MediaUploadStatus,
   MessageReviewDecision,

@@ -3,6 +3,7 @@
  * verification (locally minted keys), REAL PostgreSQL in an isolated schema,
  * fake privileged Clerk Backend API for invitations. No real Clerk.
  */
+import { webhookAudit } from "../audit/audit.js";
 import assert from "node:assert/strict";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -129,6 +130,7 @@ async function superAdmin(): Promise<TestAccount> {
 async function pastor(permissions: string[] = []): Promise<TestAccount> {
   const a = await account("Pastor");
   const { appointmentId } = await appointPastor(db, {
+    audit: webhookAudit,
     userId: a.userId,
     replaceActive: true,
   });
@@ -196,15 +198,18 @@ describe("Phase 3B authorization (isolated PostgreSQL, HTTP)", { skip }, () => {
       trustProxy: false,
       rateLimits: generousRateLimits,
       identitySync: createClerkIdentitySync(db),
-      confirmInvitation: (id) => invitations.confirmAcceptance(id),
+      confirmInvitation: (id) =>
+        invitations.confirmAcceptance(id, webhookAudit),
       administration: createAdministrationService({
         db,
         // Late-bound so each test's fake Clerk is used.
         invitations: {
           createInvitation: (p) => invitations.createInvitation(p),
-          revokeInvitation: (id) => invitations.revokeInvitation(id),
-          confirmAcceptance: (id) => invitations.confirmAcceptance(id),
-          reconcile: () => invitations.reconcile(),
+          revokeInvitation: (id) =>
+            invitations.revokeInvitation(id, webhookAudit),
+          confirmAcceptance: (id) =>
+            invitations.confirmAcceptance(id, webhookAudit),
+          reconcile: () => invitations.reconcile(webhookAudit),
         },
       }),
       webhooks: {
@@ -556,7 +561,7 @@ describe("Phase 3B authorization (isolated PostgreSQL, HTTP)", { skip }, () => {
 
     it("SUPER_ADMIN authority does not depend on any appointment", async () => {
       const owner = await superAdmin();
-      await appointPastor(db, { userId: owner.userId });
+      await appointPastor(db, { audit: webhookAudit, userId: owner.userId });
       await call(owner, "POST", "/pastor/end");
       assert.deepEqual(
         (await me(owner)).permissions,
@@ -606,7 +611,11 @@ describe("Phase 3B authorization (isolated PostgreSQL, HTTP)", { skip }, () => {
         userId: owner.userId,
         replaceActive: true,
       }).then((r) => assert.equal(r.status, 403));
-      await appointPastor(db, { userId: owner.userId, replaceActive: true });
+      await appointPastor(db, {
+        audit: webhookAudit,
+        userId: owner.userId,
+        replaceActive: true,
+      });
       assert.equal(
         (await call(owner, "PUT", "/pastor/permissions", { permissions: [] }))
           .status,
@@ -743,12 +752,18 @@ describe("Phase 3B authorization (isolated PostgreSQL, HTTP)", { skip }, () => {
           bad,
         );
       }
+      await db.permissionAssignment.deleteMany({
+        where: {
+          permission: "content.edit_own",
+          pastorAppointmentId: { not: null },
+        },
+      });
       const unheld = await call(
         p,
         "PUT",
         `/contributors/${c.membershipId}/permissions`,
         {
-          permissions: ["content.submit", "content.edit_assigned"],
+          permissions: ["content.submit", "content.edit_own"],
         },
       );
       assert.equal(

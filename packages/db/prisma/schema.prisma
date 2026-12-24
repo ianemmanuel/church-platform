@@ -956,3 +956,37 @@ model EngagementDedup {
   @@id([day, messageId, kind, visitorHash])
   @@map("engagement_dedup")
 }
+
+/// Who or what caused an audited action.
+enum AuditSource {
+  /// A signed-in staff member, through the admin app.
+  ADMIN_APP
+  /// A terminal command. No application identity is known.
+  CLI
+  /// A signature-verified Clerk webhook.
+  CLERK_WEBHOOK
+
+  @@map("audit_source")
+}
+
+/// Append-only record of security-sensitive actions, written in the same
+/// transaction as the action. Triggers (migration SQL) refuse UPDATE, DELETE
+/// and TRUNCATE. No foreign keys: a record never depends on, or blocks, the
+/// rows it describes. Never holds secrets, links, note or comment text.
+model AuditEvent {
+  id          String      @id @default(uuid(7)) @db.Uuid
+  occurredAt  DateTime    @default(now()) @map("occurred_at") @db.Timestamptz(6)
+  source      AuditSource
+  /// Internal user id; null when no application identity performed it.
+  actorUserId String?     @map("actor_user_id") @db.Uuid
+  action      String
+  targetType  String      @map("target_type")
+  targetId    String?     @map("target_id") @db.Uuid
+  metadata    Json        @default("{}")
+  requestId   String?     @map("request_id")
+
+  @@index([occurredAt(sort: Desc), id(sort: Desc)])
+  @@index([action, occurredAt(sort: Desc)])
+  @@index([actorUserId, occurredAt(sort: Desc)])
+  @@map("audit_events")
+}

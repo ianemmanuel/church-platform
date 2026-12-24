@@ -2,6 +2,7 @@
  * Church announcements. Public readers see PUBLISHED ones from their start
  * time until they expire; published ones may be corrected in place.
  */
+import { recordAudit, staffAudit } from "../audit/audit.js";
 import {
   announcementActions,
   announcementTransition,
@@ -250,6 +251,14 @@ export function createAnnouncementService(db: DatabaseClient) {
             }
           }
           assertWindow(publishAt, expiresAt);
+          // Editing a published announcement changes what visitors read.
+          if (row.status === AnnouncementStatus.PUBLISHED) {
+            await recordAudit(tx, staffAudit(actor), {
+              action: "announcement.updated",
+              targetType: "announcement",
+              targetId: id,
+            });
+          }
           return adminDto(
             await tx.announcement.update({
               where: { id },
@@ -291,6 +300,15 @@ export function createAnnouncementService(db: DatabaseClient) {
           }
           assertWindow(publishAt, row.expiresAt);
         }
+        await recordAudit(tx, staffAudit(actor), {
+          action:
+            action === "publish"
+              ? "announcement.published"
+              : "announcement.archived",
+          targetType: "announcement",
+          targetId: id,
+          metadata: { from: row.status, to: next },
+        });
         return adminDto(
           await tx.announcement.update({
             where: { id },

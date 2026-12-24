@@ -8,7 +8,8 @@
     "./eslint/node": "./eslint/node.js",
     "./eslint/next": "./eslint/next.js",
     "./eslint/react-library": "./eslint/react-library.js",
-    "./eslint/clerk": "./eslint/clerk.js"
+    "./eslint/clerk": "./eslint/clerk.js",
+    "./next/security-headers": "./next/security-headers.js"
   },
   "dependencies": {
     "@clerk/eslint-plugin": "0.2.0",

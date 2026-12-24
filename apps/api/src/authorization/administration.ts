@@ -16,6 +16,7 @@
  *   - nobody changes their own permissions, status or roles;
  *   - a manager can newly grant only permissions they hold themselves.
  */
+import { recordAudit, staffAudit } from "../audit/audit.js";
 import {
   ContributorStatus,
   ExternalIdentityStatus,
@@ -217,6 +218,8 @@ async function replaceAssignments(
   actor: Principal,
   target: { pastorAppointmentId: string } | { contributorMembershipId: string },
   desired: readonly PermissionKey[],
+  /** Whose authority changes, and in which role. */
+  holder: { userId: string; role: AssignableRole },
 ): Promise<void> {
   const existing = new Set(
     assignedKeys(await tx.permissionAssignment.findMany({ where: target })),
@@ -233,6 +236,15 @@ async function replaceAssignments(
   await tx.permissionAssignment.createMany({
     data: desired.map((permission) => ({ ...target, permission })),
     skipDuplicates: true,
+  });
+  const granted = desired.filter((key) => !existing.has(key));
+  const revoked = [...existing].filter((key) => !desired.includes(key));
+  if (granted.length === 0 && revoked.length === 0) return;
+  await recordAudit(tx, staffAudit(actor), {
+    action: "permissions.changed",
+    targetType: "user",
+    targetId: holder.userId,
+    metadata: { role: holder.role, granted, revoked },
   });
 }
 
@@ -380,6 +392,7 @@ export function createAdministrationService(
           purpose: InvitationPurpose.PASTOR,
           email,
           replaceActivePastor: replaceActive,
+          audit: staffAudit(actor),
         });
         return { invitationId: result.invitationId, status: result.status };
       } catch (error) {
@@ -404,6 +417,7 @@ export function createAdministrationService(
         const { appointmentId } = await appointPastor(db, {
           userId,
           replaceActive,
+          audit: staffAudit(actor),
         });
         return { appointmentId };
       } catch (error) {
@@ -414,7 +428,9 @@ export function createAdministrationService(
     async endPastorAppointment(actor) {
       assertPermission(actor, "pastor.appoint");
       try {
-        return await endActivePastorAppointment(db);
+        return await endActivePastorAppointment(db, {
+          audit: staffAudit(actor),
+        });
       } catch (error) {
         fromPastorError(error);
       }
@@ -439,6 +455,8 @@ export function createAdministrationService(
           actor,
           { pastorAppointmentId: active.id },
           desired,
+          // ACTIVE appointments always name a user (CHECK).
+          { userId: active.userId as string, role: "PASTOR" },
         );
       });
       return { permissions: desired };
@@ -535,12 +553,21 @@ export function createAdministrationService(
             "This account was deleted in Clerk and cannot be changed.",
           );
         }
+        const next =
+          status === "SUSPENDED" ? UserStatus.SUSPENDED : UserStatus.ACTIVE;
+        if (user.status === next) return;
         await tx.user.update({
           where: { id: userId },
-          data: {
-            status:
-              status === "SUSPENDED" ? UserStatus.SUSPENDED : UserStatus.ACTIVE,
-          },
+          data: { status: next },
+        });
+        await recordAudit(tx, staffAudit(actor), {
+          action:
+            next === UserStatus.SUSPENDED
+              ? "account.suspended"
+              : "account.reactivated",
+          targetType: "user",
+          targetId: userId,
+          metadata: { domain: user.domain },
         });
       });
     },
@@ -549,7 +576,7 @@ export function createAdministrationService(
       assertPermission(actor, "users.manage");
       refuseSelf(actor, userId);
       const result = await db.$transaction((tx) =>
-        activateContributorMembership(tx, { userId }),
+        activateContributorMembership(tx, { userId, audit: staffAudit(actor) }),
       );
       if (result === "ineligible") {
         throw new AdministrationError(
@@ -604,6 +631,7 @@ export function createAdministrationService(
           // Fixed by the backend: this route can only ever invite Contributors.
           purpose: InvitationPurpose.CONTRIBUTOR,
           email,
+          audit: staffAudit(actor),
         });
         return { invitationId: result.invitationId, status: result.status };
       } catch (error) {
@@ -636,7 +664,10 @@ export function createAdministrationService(
           : "contributors.invite",
       );
       try {
-        return await requireInvitations().revokeInvitation(invitationId);
+        return await requireInvitations().revokeInvitation(
+          invitationId,
+          staffAudit(actor),
+        );
       } catch (error) {
         fromInvitationError(error);
       }
@@ -667,6 +698,13 @@ export function createAdministrationService(
             "This Contributor was removed.",
           );
         }
+        const next =
+          status === "REMOVED"
+            ? ContributorStatus.REMOVED
+            : status === "SUSPENDED"
+              ? ContributorStatus.SUSPENDED
+              : ContributorStatus.ACTIVE;
+        if (membership.status === next) return;
         await tx.contributorMembership.update({
           where: { id: membershipId },
           data:
@@ -676,12 +714,18 @@ export function createAdministrationService(
                   currentUserId: null,
                   removedAt: new Date(),
                 }
-              : {
-                  status:
-                    status === "SUSPENDED"
-                      ? ContributorStatus.SUSPENDED
-                      : ContributorStatus.ACTIVE,
-                },
+              : { status: next },
+        });
+        await recordAudit(tx, staffAudit(actor), {
+          action:
+            next === ContributorStatus.REMOVED
+              ? "contributor.removed"
+              : next === ContributorStatus.SUSPENDED
+                ? "contributor.suspended"
+                : "contributor.reactivated",
+          targetType: "user",
+          targetId: found.userId,
+          metadata: { membershipId },
         });
       });
     },
@@ -717,6 +761,7 @@ export function createAdministrationService(
           actor,
           { contributorMembershipId: membershipId },
           desired,
+          { userId: found.userId, role: "CONTRIBUTOR" },
         );
       });
       return { permissions: desired };

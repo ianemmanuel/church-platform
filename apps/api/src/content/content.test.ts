@@ -1,3 +1,4 @@
+import { webhookAudit } from "../audit/audit.js";
 import { randomUUID } from "node:crypto";
 /**
  * Phase 4 content platform end to end: real Express app, real Clerk token
@@ -132,6 +133,7 @@ async function pastor(
   const { appointmentId } = await appointPastor(db, {
     userId: a.userId,
     replaceActive: true,
+    audit: webhookAudit,
   });
   await db.permissionAssignment.createMany({
     data: permissions.map((permission) => ({
@@ -296,15 +298,6 @@ describe(
         assert.equal((await call(null, "GET", "/overview")).status, 401);
         const nobody = await contributor("Nobody", []);
         assert.equal((await call(nobody, "GET", "/overview")).status, 403);
-        // content.edit_assigned is not a working permission yet.
-        const assigned = await contributor("Assigned", [
-          "content.edit_assigned",
-        ]);
-        assert.equal((await call(assigned, "GET", "/messages")).status, 403);
-        assert.equal(
-          (await call(assigned, "POST", "/messages", complete("X"))).status,
-          403,
-        );
       });
 
       it("the public routes need no account and expose no drafts", async () => {

@@ -38,6 +38,7 @@ import {
   MessageSquareWarningIcon,
   MessagesSquareIcon,
   PanelLeftIcon,
+  ScrollTextIcon,
   UserRoundCheckIcon,
   UsersRoundIcon,
   type LucideIcon,
@@ -59,6 +60,7 @@ const ICONS: Record<AdminSection["href"], LucideIcon> = {
   "/pastor": UserRoundCheckIcon,
   "/contributors": FeatherIcon,
   "/users": UsersRoundIcon,
+  "/audit": ScrollTextIcon,
 };
 
 const ATTENTION_ICONS: Record<AttentionItem["key"], LucideIcon> = {

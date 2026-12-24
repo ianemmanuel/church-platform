@@ -1,3 +1,4 @@
+import { securityHeaders } from "@repo/config/next/security-headers";
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
@@ -14,7 +15,10 @@ const nextConfig: NextConfig = {
     Promise.resolve([
       {
         source: "/:path*",
-        headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
+        headers: [
+          ...securityHeaders,
+          { key: "X-Robots-Tag", value: "noindex, nofollow" },
+        ],
       },
       {
         // Ticket in the URL: never leak it as a referrer, never cache it.

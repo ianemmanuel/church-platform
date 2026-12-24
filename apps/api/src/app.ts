@@ -1,3 +1,4 @@
+import { requestContext } from "./infrastructure/request-context.js";
 import { randomUUID } from "node:crypto";
 import type { DatabaseClient } from "@repo/db";
 import cors from "cors";
@@ -164,6 +165,12 @@ export function createApp({
     }),
   );
 
+  // Lets audit records carry the request's correlation id.
+  app.use((req, _res, next) => {
+    // genReqId above always makes a string.
+    requestContext.run({ requestId: req.id as string }, next);
+  });
+
   // CORS only lets listed browser origins read responses. It is NOT access
   // control: every protected route still verifies a bearer token. Tokens
   // travel in the Authorization header, so credentialed (cookie) CORS is off.
@@ -253,7 +260,7 @@ export function createApp({
       publicVerifier,
       "public",
       {
-        beforeAuthentication: [limiters.publicAuthFailures],
+        failedAuthentication: limiters.publicAuthFailures,
         afterAuthentication: [limiters.publicIdentity],
       },
       createMemberRouter({
@@ -273,7 +280,7 @@ export function createApp({
       privilegedVerifier,
       "privileged",
       {
-        beforeAuthentication: [limiters.adminAuthFailures],
+        failedAuthentication: limiters.adminAuthFailures,
         afterAuthentication: [limiters.adminIdentity, adminBodyParser()],
       },
       // Permission-checked administration (roles and permissions from the
