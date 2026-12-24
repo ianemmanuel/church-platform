@@ -23,7 +23,7 @@ vision.
 | 4. Content platform (sermons, media)        | IMPLEMENTED: storage adapter verified vs real Supabase |
 | 5. Discipleship and engagement              | COMPLETE: some manual checks documented                |
 | UI foundation (shadcn, skills)              | COMPLETE: see "UI foundation"                          |
-| UI redesign and design completion           | BUILT locally, not pushed; church content open         |
+| UI redesign and design completion           | COMPLETE: merged to `main`; church content open        |
 | 6+. Contributor workflow, auditing          | NOT STARTED                                            |
 
 Phase 2 is not complete until every item of the manual checklist
@@ -32,14 +32,10 @@ real Clerk applications and real webhook deliveries from both.
 
 ## Git
 
-- Current work: `feature/ui-redesign` (local only, contains `feature/ui-foundation`).
-- `main` holds Phases 1 to 5. Phase 5 was fast-forwarded from
-  `feature/phase-5-discipleship` (based on `4592383`) after acceptance, and the
-  feature branch was deleted. Start new work on a new feature branch.
+- `main` is the only active branch and holds Phases 1 to 5, the UI foundation and
+  the finished design. Start new work on a new feature branch from `main`.
 
 ## UI foundation (2026-12-22)
-
-Branch `feature/ui-foundation`; the redesign continues on `feature/ui-redesign`.
 
 - shadcn (new-york-v4, Radix) button, card, input, field, label, separator,
   dialog, sheet, sonner and skeleton are in `packages/ui`. `<Toaster />` is
@@ -54,7 +50,7 @@ Branch `feature/ui-foundation`; the redesign continues on `feature/ui-redesign`.
   content 31 tests pass; the api tasks were replayed from cache, unchanged),
   format check and boundaries.
 
-## UI redesign and design completion (2026-12-24, `feature/ui-redesign`, not pushed)
+## UI redesign and design completion (2026-12-24)
 
 Reference: `docs/design/Grace Fellowship Web Experience.png` (layout and mood
 only; the church is **The Temple**).
@@ -88,7 +84,7 @@ only; the church is **The Temple**).
   `apps/api/.env` sets `RATE_LIMIT_ADMIN_IDENTITY_PER_MINUTE=60`. **Production
   needs the same.**
 - **OWNER ACTION, security:** the privileged Clerk application is in **public**
-  sign-up mode (seen 2026-12-23), not Invite-only. The link is hidden, which
+  sign-up mode (seen 2026-12-24), not Invite-only. The link is hidden, which
   secures nothing. Set _Access mode_ to Invite-only (`docs/authentication.md`,
   section 4). The API grants such accounts no permission.
 - **Server gaps, unchanged:** a reviewer may approve their own sermon (the
