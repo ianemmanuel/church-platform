@@ -23,7 +23,7 @@ vision.
 | 4. Content platform (sermons, media)        | IMPLEMENTED: storage adapter verified vs real Supabase |
 | 5. Discipleship and engagement              | COMPLETE: some manual checks documented                |
 | UI foundation (shadcn, skills)              | COMPLETE: see "UI foundation"                          |
-| UI redesign (both apps)                     | BUILT locally, not pushed; owner review open           |
+| UI redesign and design completion           | BUILT locally, not pushed; church content open         |
 | 6+. Contributor workflow, auditing          | NOT STARTED                                            |
 
 Phase 2 is not complete until every item of the manual checklist
@@ -32,7 +32,7 @@ real Clerk applications and real webhook deliveries from both.
 
 ## Git
 
-- Current work: `feature/ui-foundation`, then `feature/ui-redesign` (local only).
+- Current work: `feature/ui-redesign` (local only, contains `feature/ui-foundation`).
 - `main` holds Phases 1 to 5. Phase 5 was fast-forwarded from
   `feature/phase-5-discipleship` (based on `4592383`) after acceptance, and the
   feature branch was deleted. Start new work on a new feature branch.
@@ -43,7 +43,7 @@ Branch `feature/ui-foundation`; the redesign continues on `feature/ui-redesign`.
 
 - shadcn (new-york-v4, Radix) button, card, input, field, label, separator,
   dialog, sheet, sonner and skeleton are in `packages/ui`. `<Toaster />` is
-  mounted in both apps; no screen uses the new components or toasts yet.
+  mounted in both apps.
 - Files were generated from the official registry JSON, not the CLI: the
   registry now lists an npm package `cn` as a dependency, which must not be
   installed. Imports point to `@repo/ui/lib/utils`. `next-themes` was dropped
@@ -52,29 +52,34 @@ Branch `feature/ui-foundation`; the redesign continues on `feature/ui-redesign`.
 - Agent skills live in `.claude/skills` (`skills-lock.json`).
 - Verified: check-types, lint, test, build (25 tasks; web 24, admin 27,
   content 31 tests pass; the api tasks were replayed from cache, unchanged),
-  format check and boundaries. No browser check yet.
-- Handoff: about 31 app files still use raw `<button>`/`<input>`; they are
-  converted screen by screen during the redesign.
+  format check and boundaries.
 
-## UI redesign (2026-12-22, branch `feature/ui-redesign`, not pushed)
+## UI redesign and design completion (2026-12-24, `feature/ui-redesign`, not pushed)
 
-Target: `docs/design/Grace Fellowship Web Experience.png` (untracked). Styling
-only: no route, permission or `apps/api` change.
+Reference: `docs/design/Grace Fellowship Web Experience.png` (layout and mood
+only; the church is **The Temple**).
 
 - **Design system:** `packages/ui/src/styles/globals.css` holds every token
-  (warm public set, grey admin set under `[data-app="admin"]`), shadows, motion
-  and reduced-motion rules. Light theme only. Fonts: Inter and Newsreader.
-- **Name and logo:** `packages/ui/src/lib/brand.ts` and `components/brand.tsx`.
-- **Words to confirm with the church:** `apps/web/lib/site-content.ts` (also
-  names the two placeholder images in `apps/web/public/images`).
-- **Public app:** every screen restyled; no raw controls left. Announcements
-  fill the mockup's events slot, labelled as announcements. Likes are absent; a
-  comment on the sermon page marks their place.
-- **Admin app:** every screen restyled: collapsible sidebar (cookie
-  `admin-sidebar`, a sheet on phones), bell built from work that is waiting,
-  overview with chart, review panel, sermon preview, toasts (`?notice=`) and
-  confirmation dialogs. The API's `actions` still decide which steps show.
-  Recharts lives in `apps/admin` only.
+  (warm public set, grey admin set under `[data-app="admin"]`), type sizes,
+  shadows and motion. A new `--text-*` size must also be listed in
+  `lib/utils.ts`, or `cn()` drops it. Light theme only.
+- **Shared by both apps:** `links` (`linkClass`, `MoreLink`, `BackLink`),
+  `empty-state`, `pager`, `lib/clerk-appearance`. `packages/ui` therefore has a
+  `next` peer dependency. Page frames stay local to each app.
+- **Focus:** solid rings. Put `on-navy` on any navy or photographic surface to
+  switch them to the light ring.
+- **Church facts:** `apps/web/lib/church-details.ts` is all `null` until the
+  church supplies them, and the site then says "To be announced"
+  (`data-placeholder` in the page). Never enter guesses. Wording to approve:
+  `apps/web/lib/site-content.ts`.
+- **Photos:** `apps/web/images`, CC0 stock that does not show the church; sources
+  in `docs/image-credits.md`.
+- **Announcements have no event date.** The site shows "Posted on" only, and the
+  editor tells writers to put an event's date in the text.
+- **Admin:** the overview is `components/overview.tsx`; role, permissions and the
+  sign-in check are on `/account`. Permission wording for people is
+  `lib/permissions.ts` (a new key will not compile without it).
+- **API change:** `AnalyticsResponse.topSermons[].coverUrl` (signed, live cover).
 - **Request cap:** `apps/admin/lib/admin-data.ts` sends at most 4 API requests
   at once. The API's failed-sign-in limit (10 per IP) counts requests until they
   finish, and all admin pages come from one server, so more in parallel gave
@@ -82,21 +87,29 @@ only: no route, permission or `apps/api` change.
 - **Rate limit:** the overview makes about 7 requests, so the local
   `apps/api/.env` sets `RATE_LIMIT_ADMIN_IDENTITY_PER_MINUTE=60`. **Production
   needs the same.**
+- **OWNER ACTION, security:** the privileged Clerk application is in **public**
+  sign-up mode (seen 2026-12-23), not Invite-only. The link is hidden, which
+  secures nothing. Set _Access mode_ to Invite-only (`docs/authentication.md`,
+  section 4). The API grants such accounts no permission.
 - **Server gaps, unchanged:** a reviewer may approve their own sermon (the
   screen warns), plans and announcements have no approval step, and image
   descriptions are requested but not required.
-- **Verified (2026-12-22):** check-types, lint and tests (api 324, content 31,
-  admin 27, web 24), format, boundaries and build pass. In a browser, on
-  production builds with an isolated database and stand-ins for Clerk and
-  storage: comment, write, submit, request changes, approve, publish, live
-  page, cover upload, plans, announcements, moderation, and what each role sees.
-- **Lighthouse mobile:** accessibility 100, CLS at most 0.003. Performance 83 to
-  84 without extra CPU slowdown and 61 to 68 with the default 4x, on a machine
-  Lighthouse calls too slow to calibrate. The 90 target is **not met**; measure
-  again on the deployed site.
-- **Not verified:** real Clerk sign-in screens and invitations, real storage.
-- **Next:** likes and events backends; real photos; the church's confirmation of
-  the wording.
+- **Verified (2026-12-24):** check-types, lint, format, boundaries and build
+  pass; tests: api 324, content 31, admin 27, web 24. One API test (SUPER_ADMIN
+  grant) hit its 5 s transaction limit while other checks ran beside it, and
+  passed when the suite ran alone.
+- **In a browser (production builds):** public and signed-out admin pages with
+  the real API at 1440, 1024, 390 and 375 px, no horizontal overflow; keyboard
+  focus, mobile menus, error page and its retry. Lists with several items, the
+  admin overview, account page, permission list and announcement editor were
+  seen with **sample data** in a temporary route, not in a signed-in session.
+- **Load, throttled phone (1.6 Mbit/s, 150 ms), local server:** home page largest
+  paint 1.1 to 1.8 s, layout shift at most 0.006, 585 KB of script (mostly
+  Clerk). Lighthouse was not run again; its 90 target (83 to 84 before) stays
+  open and is best measured on the deployed site.
+- **Not verified:** signed-in admin and member screens after this change, a
+  completed sign-in or invitation, `global-error` screens.
+- **Next:** the church's content and logo; the Clerk setting; owner review.
 
 ## Phase 5: discipleship and engagement
 
