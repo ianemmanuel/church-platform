@@ -2,6 +2,8 @@ import { auth } from "@clerk/nextjs/server";
 import type { AdminAnnouncementListResponse } from "@repo/types";
 import { Badge } from "@repo/ui/components/badge";
 import { Button } from "@repo/ui/components/button";
+import { EmptyState } from "@repo/ui/components/empty-state";
+import { Pager } from "@repo/ui/components/pager";
 import {
   ChevronRightIcon,
   MegaphoneIcon,
@@ -9,13 +11,7 @@ import {
   EyeIcon,
 } from "lucide-react";
 import Link from "next/link";
-import {
-  Card,
-  EmptyState,
-  Page,
-  Pager,
-  Unavailable,
-} from "@/components/admin-ui";
+import { Card, Page, Unavailable } from "@/components/admin-ui";
 import { StatusBadge } from "@/components/status-badge";
 import { loadAdmin } from "@/lib/admin-data";
 import { ago } from "@/lib/format";
@@ -72,7 +68,7 @@ export default async function AnnouncementsPage({
                   <Link
                     href={`/announcements/${item.id}`}
                     prefetch={false}
-                    className="font-medium outline-none group-hover:text-link after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50"
+                    className="font-medium outline-none group-hover:text-link after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-[3px] focus-visible:after:ring-ring"
                   >
                     {item.title}
                   </Link>

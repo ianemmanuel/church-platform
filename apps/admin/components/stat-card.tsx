@@ -38,10 +38,10 @@ export function StatCard({
         {label}
       </dt>
       <dd>
-        <span className="mt-2 block text-2xl font-semibold tracking-tight tabular-nums sm:text-[1.75rem]">
+        <span className="mt-2 block text-2xl font-semibold tracking-tight tabular-nums sm:text-title">
           {value}
         </span>
-        <span className="mt-1.5 flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground sm:text-[0.8125rem]">
+        <span className="mt-1.5 flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground sm:text-sm">
           {trend !== undefined && trend !== null && (
             <span
               className={cn(

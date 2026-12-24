@@ -8,6 +8,7 @@ import {
   TableHeader,
   TableRow,
 } from "@repo/ui/components/table";
+import { EmptyState } from "@repo/ui/components/empty-state";
 import {
   BookCheckIcon,
   BookMarkedIcon,
@@ -15,13 +16,7 @@ import {
   ChartNoAxesCombinedIcon,
   EyeIcon,
 } from "lucide-react";
-import {
-  Card,
-  EmptyState,
-  Page,
-  Unavailable,
-  ViewTabs,
-} from "@/components/admin-ui";
+import { Card, Page, Unavailable, ViewTabs } from "@/components/admin-ui";
 import { EngagementChart } from "@/components/engagement-chart";
 import { number, StatCard } from "@/components/stat-card";
 import { loadAdmin } from "@/lib/admin-data";
@@ -105,7 +100,7 @@ export default async function AnalyticsPage({
           <EngagementChart daily={daily} />
         )}
         <details className="group border-t pt-2">
-          <summary className="flex min-h-11 w-fit cursor-pointer items-center rounded-md text-sm font-medium text-link outline-none hover:underline hover:underline-offset-4 focus-visible:ring-[3px] focus-visible:ring-ring/50">
+          <summary className="flex min-h-11 w-fit cursor-pointer items-center rounded-md text-sm font-medium text-link outline-none hover:underline hover:underline-offset-4 focus-visible:ring-[3px] focus-visible:ring-ring">
             Show the numbers for each day
           </summary>
           <div className="max-h-96 overflow-auto">

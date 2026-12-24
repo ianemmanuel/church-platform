@@ -28,6 +28,7 @@ import {
   BookOpenIcon,
   ChartNoAxesCombinedIcon,
   ChevronsUpDownIcon,
+  CircleUserRoundIcon,
   ClipboardCheckIcon,
   FeatherIcon,
   HouseIcon,
@@ -37,7 +38,6 @@ import {
   MessageSquareWarningIcon,
   MessagesSquareIcon,
   PanelLeftIcon,
-  ShieldCheckIcon,
   UserRoundCheckIcon,
   UsersRoundIcon,
   type LucideIcon,
@@ -72,8 +72,7 @@ interface Person {
   role: string;
 }
 
-const focus =
-  "outline-none focus-visible:ring-[3px] focus-visible:ring-sidebar-foreground/60";
+const focus = "outline-none focus-visible:ring-[3px] focus-visible:ring-ring";
 
 function SidebarContent({
   sections,
@@ -93,7 +92,7 @@ function SidebarContent({
     attention.find((item) => item.href.split("?")[0] === href);
 
   return (
-    <div className="flex h-full flex-col bg-sidebar text-sidebar-foreground">
+    <div className="on-navy flex h-full flex-col bg-sidebar text-sidebar-foreground">
       <Link
         href="/"
         onClick={onNavigate}
@@ -182,9 +181,9 @@ function SidebarContent({
           </DropdownMenuTrigger>
           <DropdownMenuContent side="top" align="start" className="w-60">
             <DropdownMenuItem asChild className="min-h-11 md:min-h-9">
-              <Link href="/#access" onClick={onNavigate}>
-                <ShieldCheckIcon aria-hidden />
-                What I can access
+              <Link href="/account" onClick={onNavigate}>
+                <CircleUserRoundIcon aria-hidden />
+                Your account
               </Link>
             </DropdownMenuItem>
             <DropdownMenuSeparator />
@@ -214,7 +213,7 @@ function Notifications({ items }: { items: AttentionItem[] }) {
           {total > 0 && (
             <span
               aria-hidden
-              className="absolute top-0.5 right-0.5 min-w-4.5 rounded-full bg-destructive px-1 text-center text-[0.6875rem] leading-4.5 font-semibold text-destructive-foreground tabular-nums"
+              className="absolute top-0.5 right-0.5 min-w-4.5 rounded-full bg-destructive px-1 text-center text-2xs leading-4.5 font-semibold text-destructive-foreground tabular-nums"
             >
               {total > 99 ? "99+" : total}
             </span>
@@ -301,7 +300,7 @@ export function AdminShell({
               </SheetTrigger>
               <SheetContent
                 side="left"
-                className="w-[min(18rem,85vw)] border-0 bg-sidebar p-0 text-sidebar-foreground"
+                className="w-[min(18rem,85vw)] on-navy border-0 bg-sidebar p-0 text-sidebar-foreground"
               >
                 <SheetTitle className="sr-only">Menu</SheetTitle>
                 <SheetDescription className="sr-only">
@@ -333,7 +332,7 @@ export function AdminShell({
           <div className="flex items-center gap-3">
             <Notifications items={attention} />
             <ClientOnly
-              fallback={<span aria-hidden className="block size-7" />}
+              fallback={<span aria-hidden className="block size-11" />}
             >
               <UserButton />
             </ClientOnly>

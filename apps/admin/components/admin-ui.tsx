@@ -3,28 +3,15 @@ import { Alert, AlertDescription } from "@repo/ui/components/alert";
 import { Badge } from "@repo/ui/components/badge";
 import { Button } from "@repo/ui/components/button";
 import { Checkbox } from "@repo/ui/components/checkbox";
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@repo/ui/components/empty";
+import { EmptyState } from "@repo/ui/components/empty-state";
+import { BackLink } from "@repo/ui/components/links";
 import { cn } from "@repo/ui/lib/utils";
-import {
-  ArrowLeftIcon,
-  ArrowRightIcon,
-  CircleAlertIcon,
-  LockIcon,
-} from "lucide-react";
+import { CircleAlertIcon, LockIcon } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { ResultToast } from "@/components/result-toast";
 import { feedbackFor } from "@/lib/feedback";
-
-export const linkClass =
-  "text-link underline decoration-link/40 underline-offset-4 hover:decoration-link";
+import { PERMISSION_TEXT } from "@/lib/permissions";
 
 export function Page({
   title,
@@ -48,24 +35,18 @@ export function Page({
     >
       <div className="space-y-2">
         {back !== undefined && (
-          <Link
-            href={back.href}
-            className="-ml-1 inline-flex min-h-11 items-center gap-1.5 rounded-md px-1 text-sm font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 md:min-h-8"
-          >
-            <ArrowLeftIcon aria-hidden className="size-4" />
-            {back.label}
-          </Link>
+          <BackLink href={back.href}>{back.label}</BackLink>
         )}
         <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
           <div className="max-w-3xl min-w-0 space-y-1.5">
             <div className="flex flex-wrap items-center gap-3">
-              <h1 className="text-2xl leading-tight font-semibold tracking-tight text-balance break-words sm:text-[1.75rem]">
+              <h1 className="text-2xl leading-tight font-semibold tracking-tight text-balance break-words sm:text-title">
                 {title}
               </h1>
               {badge}
             </div>
             {intro !== undefined && (
-              <p className="text-sm leading-relaxed text-pretty text-muted-foreground sm:text-[0.9375rem]">
+              <p className="text-sm leading-relaxed text-pretty text-muted-foreground">
                 {intro}
               </p>
             )}
@@ -105,52 +86,6 @@ export function Card({
       </div>
       {children}
     </section>
-  );
-}
-
-export function MoreLink({
-  href,
-  children,
-}: {
-  href: string;
-  children: ReactNode;
-}) {
-  return (
-    <Link
-      href={href}
-      prefetch={false}
-      className="mt-auto inline-flex min-h-11 items-center gap-1.5 self-start rounded-md text-sm font-medium text-link outline-none hover:underline hover:underline-offset-4 focus-visible:ring-[3px] focus-visible:ring-ring/50 md:min-h-8"
-    >
-      {children}
-      <ArrowRightIcon aria-hidden className="size-4" />
-    </Link>
-  );
-}
-
-export function EmptyState({
-  icon,
-  title,
-  action,
-  children,
-}: {
-  icon: ReactNode;
-  title: string;
-  action?: ReactNode;
-  children?: ReactNode;
-}) {
-  return (
-    <Empty className="py-10">
-      <EmptyHeader>
-        <EmptyMedia variant="icon" aria-hidden className="bg-muted text-link">
-          {icon}
-        </EmptyMedia>
-        <EmptyTitle className="text-base">{title}</EmptyTitle>
-        {children !== undefined && (
-          <EmptyDescription>{children}</EmptyDescription>
-        )}
-      </EmptyHeader>
-      {action !== undefined && <EmptyContent>{action}</EmptyContent>}
-    </Empty>
   );
 }
 
@@ -223,47 +158,6 @@ export function Unavailable({
   );
 }
 
-export function Pager({
-  page,
-  pages,
-  href,
-  label = "Pagination",
-  detail,
-}: {
-  page: number;
-  pages: number;
-  href: (page: number) => string;
-  label?: string;
-  detail?: string;
-}) {
-  if (pages <= 1) return null;
-  return (
-    <nav
-      aria-label={label}
-      className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 border-t pt-4 text-sm"
-    >
-      <span>
-        {page > 1 && (
-          <Button asChild variant="outline" size="sm">
-            <Link href={href(page - 1)}>Previous</Link>
-          </Button>
-        )}
-      </span>
-      <span className="text-muted-foreground tabular-nums">
-        Page {page} of {pages}
-        {detail !== undefined && ` · ${detail}`}
-      </span>
-      <span className="text-right">
-        {page < pages && (
-          <Button asChild variant="outline" size="sm">
-            <Link href={href(page + 1)}>Next</Link>
-          </Button>
-        )}
-      </span>
-    </nav>
-  );
-}
-
 /** Links that look like tabs: each view has its own address. */
 export function ViewTabs({
   label,
@@ -281,7 +175,7 @@ export function ViewTabs({
               href={item.href}
               prefetch={false}
               aria-current={item.current ? "page" : undefined}
-              className="-mb-px flex min-h-11 items-center gap-1.5 border-b-2 border-transparent text-sm font-medium text-muted-foreground transition-colors duration-(--duration-fast) outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-[current=page]:border-link aria-[current=page]:text-foreground"
+              className="-mb-px flex min-h-11 items-center gap-1.5 border-b-2 border-transparent text-sm font-medium text-muted-foreground transition-colors duration-(--duration-fast) outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring aria-[current=page]:border-link aria-[current=page]:text-foreground"
             >
               {item.label}
               {item.count !== undefined && (
@@ -334,11 +228,11 @@ export function PermissionChecklist({
                   />
                   <span>
                     <span className="block leading-snug font-medium">
-                      {p.description}
+                      {PERMISSION_TEXT[p.key].label}
                     </span>
-                    <code className="text-xs text-muted-foreground">
-                      {p.key}
-                    </code>
+                    <span className="mt-0.5 block text-muted-foreground">
+                      {PERMISSION_TEXT[p.key].detail}
+                    </span>
                   </span>
                 </label>
               ))}
@@ -360,7 +254,7 @@ export function PermissionList({
     <ul className="flex flex-wrap gap-1.5">
       {permissions.map((p) => (
         <li key={p}>
-          <Badge variant="muted">{p}</Badge>
+          <Badge variant="muted">{PERMISSION_TEXT[p].label}</Badge>
         </li>
       ))}
     </ul>

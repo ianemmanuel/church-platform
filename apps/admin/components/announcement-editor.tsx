@@ -203,7 +203,9 @@ function Editor({ initial }: { initial: AdminAnnouncement | null }) {
               onChange={(e) => edit(setBody)(e.target.value)}
             />
             <span className="text-sm font-normal text-muted-foreground">
-              The same simple formatting as sermons.
+              For an event, write its date, time and place here: the site shows
+              only the day this was posted. The same simple formatting as
+              sermons.
             </span>
           </label>
           <div className="grid gap-4 sm:grid-cols-2">

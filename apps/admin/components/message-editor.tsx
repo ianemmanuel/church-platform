@@ -303,7 +303,7 @@ export function MessageEditor({
                     <span className="text-sm font-medium" id="body-label">
                       Sermon text
                     </span>
-                    <div className="overflow-hidden rounded-lg border border-input focus-within:ring-[3px] focus-within:ring-ring/50">
+                    <div className="overflow-hidden rounded-lg border border-input focus-within:ring-[3px] focus-within:ring-ring">
                       <div
                         className="flex gap-0.5 border-b bg-muted p-1"
                         role="toolbar"

@@ -28,7 +28,7 @@ export function SermonPreview({
         {scripture.length > 0 && (
           <p className="font-medium text-gold-strong">{scripture.join(", ")}</p>
         )}
-        <p className="mt-3 font-serif text-3xl leading-[1.1] font-medium tracking-tight text-balance break-words sm:text-[2.75rem]">
+        <p className="mt-3 font-serif text-3xl leading-[1.1] font-medium tracking-tight text-balance break-words sm:text-display-sm">
           {form.title.trim() === "" ? "Untitled sermon" : form.title}
         </p>
         {form.excerpt.trim() !== "" && (

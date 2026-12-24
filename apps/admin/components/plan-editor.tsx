@@ -43,6 +43,7 @@ import {
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useUnsavedWarning } from "@repo/ui/hooks/use-unsaved-warning";
+import { EmptyState } from "@repo/ui/components/empty-state";
 import { Fragment, useState, useTransition } from "react";
 import {
   createPlanAction,
@@ -50,7 +51,7 @@ import {
   transitionPlanAction,
   type PlanActionResult,
 } from "@/app/(protected)/plans/actions";
-import { Card, EmptyState, Notice } from "@/components/admin-ui";
+import { Card, Notice } from "@/components/admin-ui";
 
 interface Day {
   key: number;
@@ -314,7 +315,7 @@ export function PlanEditor({
               key={day.key}
               className="group rounded-lg border open:shadow-resting"
             >
-              <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 rounded-lg px-4 text-sm outline-none hover:bg-muted/60 focus-visible:ring-[3px] focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
+              <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 rounded-lg px-4 text-sm outline-none hover:bg-muted/60 focus-visible:ring-[3px] focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
                 <span
                   aria-hidden
                   className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted font-semibold tabular-nums"

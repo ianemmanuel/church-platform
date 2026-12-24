@@ -6,10 +6,10 @@ import type {
 } from "@repo/types";
 import { Badge } from "@repo/ui/components/badge";
 import { Input } from "@repo/ui/components/input";
+import { EmptyState } from "@repo/ui/components/empty-state";
 import { BanIcon, CircleCheckIcon, FeatherIcon, MailIcon } from "lucide-react";
 import {
   Card,
-  EmptyState,
   Feedback,
   Page,
   PermissionChecklist,

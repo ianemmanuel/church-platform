@@ -5,13 +5,13 @@ import type {
   ModerationView,
   RestrictionListResponse,
 } from "@repo/types";
+import { EmptyState } from "@repo/ui/components/empty-state";
+import { Pager } from "@repo/ui/components/pager";
 import { CircleCheckIcon } from "lucide-react";
 import {
   Card,
-  EmptyState,
   Feedback,
   Page,
-  Pager,
   Unavailable,
   ViewTabs,
 } from "@/components/admin-ui";

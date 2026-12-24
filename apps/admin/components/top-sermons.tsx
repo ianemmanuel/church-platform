@@ -1,39 +1,42 @@
 import type { AnalyticsResponse } from "@repo/types";
+import Image from "next/image";
 import { number } from "@/components/stat-card";
 
-/** A ranked list; the bar behind each row is its share of the top one. */
+/** A ranked list, with each sermon's cover where it has one. */
 export function TopSermons({
   items,
 }: {
   items: AnalyticsResponse["topSermons"];
 }) {
-  const most = Math.max(1, ...items.map((item) => item.views));
   return (
-    <ol className="space-y-4">
+    <ol className="-my-1 divide-y">
       {items.map((item, index) => (
-        <li key={item.slug} className="flex items-start gap-3.5">
+        <li key={item.slug} className="flex items-center gap-3.5 py-3">
           <span
             aria-hidden
-            className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-sm font-semibold text-muted-foreground tabular-nums"
+            className="w-4 shrink-0 text-center text-sm font-semibold text-muted-foreground tabular-nums"
           >
             {index + 1}
           </span>
-          <div className="min-w-0 flex-1">
-            <p className="flex items-baseline justify-between gap-3 text-sm">
-              <span className="line-clamp-2 font-medium">{item.title}</span>
-              <span className="shrink-0 text-muted-foreground tabular-nums">
-                {number(item.views)} views
-              </span>
-            </p>
-            <span
-              aria-hidden
-              className="mt-2 block h-1.5 overflow-hidden rounded-full bg-muted"
-            >
-              <span
-                className="block h-full rounded-full bg-chart-1"
-                style={{ width: `${(item.views / most) * 100}%` }}
+          {item.coverUrl !== null && (
+            <span className="relative aspect-video w-18 shrink-0 overflow-hidden rounded-md bg-muted">
+              <Image
+                src={item.coverUrl}
+                alt=""
+                fill
+                unoptimized
+                className="object-cover"
               />
             </span>
+          )}
+          <div className="min-w-0 flex-1 text-sm">
+            <p className="line-clamp-2 leading-snug font-medium">
+              {item.title}
+            </p>
+            <p className="mt-0.5 text-muted-foreground tabular-nums">
+              {number(item.views)} {item.views === 1 ? "view" : "views"},{" "}
+              {number(item.reads)} {item.reads === 1 ? "read" : "reads"}
+            </p>
           </div>
         </li>
       ))}

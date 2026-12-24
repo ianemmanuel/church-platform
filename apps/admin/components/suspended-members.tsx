@@ -1,6 +1,8 @@
 import type { SuspendedMemberListResponse } from "@repo/types";
+import { EmptyState } from "@repo/ui/components/empty-state";
+import { Pager } from "@repo/ui/components/pager";
 import { UserRoundCheckIcon } from "lucide-react";
-import { Card, EmptyState, Pager } from "@/components/admin-ui";
+import { Card } from "@/components/admin-ui";
 import { SubmitButton } from "@/components/confirm-action";
 
 /**

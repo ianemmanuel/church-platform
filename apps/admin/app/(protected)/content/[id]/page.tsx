@@ -1,7 +1,8 @@
 import { auth } from "@clerk/nextjs/server";
 import type { MeResponse, MessageDetail, TopicListResponse } from "@repo/types";
+import { linkClass } from "@repo/ui/components/links";
 import Link from "next/link";
-import { Card, linkClass, Page, Unavailable } from "@/components/admin-ui";
+import { Card, Page, Unavailable } from "@/components/admin-ui";
 import { MessageEditor } from "@/components/message-editor";
 import { StatusBadge } from "@/components/status-badge";
 import { loadAdmin } from "@/lib/admin-data";

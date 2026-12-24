@@ -1,7 +1,8 @@
 import { auth } from "@clerk/nextjs/server";
 import type { MeResponse, TopicListResponse } from "@repo/types";
+import { linkClass } from "@repo/ui/components/links";
 import Link from "next/link";
-import { Card, linkClass, Page, Unavailable } from "@/components/admin-ui";
+import { Card, Page, Unavailable } from "@/components/admin-ui";
 import { MessageEditor } from "@/components/message-editor";
 import { loadAdmin } from "@/lib/admin-data";
 import { supabasePublicConfig } from "@/lib/supabase-config";

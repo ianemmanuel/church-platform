@@ -1,11 +1,11 @@
 import { ClerkProvider } from "@clerk/nextjs";
 import { Toaster } from "@repo/ui/components/sonner";
 import { BRAND } from "@repo/ui/lib/brand";
+import { clerkAppearance } from "@repo/ui/lib/clerk-appearance";
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { inter, newsreader, newsreaderItalic } from "./fonts";
 import "./globals.css";
-import { clerkAppearance } from "@/lib/clerk-appearance";
 
 export const metadata: Metadata = {
   title: {

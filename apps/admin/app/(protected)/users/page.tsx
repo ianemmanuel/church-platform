@@ -2,15 +2,10 @@ import { auth } from "@clerk/nextjs/server";
 import type { SuspendedMemberListResponse, UsersResponse } from "@repo/types";
 import { Avatar, AvatarFallback } from "@repo/ui/components/avatar";
 import { Badge } from "@repo/ui/components/badge";
+import { linkClass } from "@repo/ui/components/links";
 import { BanIcon } from "lucide-react";
 import Link from "next/link";
-import {
-  Card,
-  Feedback,
-  linkClass,
-  Page,
-  Unavailable,
-} from "@/components/admin-ui";
+import { Card, Feedback, Page, Unavailable } from "@/components/admin-ui";
 import { ConfirmAction, SubmitButton } from "@/components/confirm-action";
 import { SuspendedMembers } from "@/components/suspended-members";
 import { loadAdmin } from "@/lib/admin-data";

@@ -11,10 +11,10 @@ import {
   NativeSelect,
   NativeSelectOption,
 } from "@repo/ui/components/native-select";
+import { EmptyState } from "@repo/ui/components/empty-state";
 import { MailIcon, UserRoundIcon } from "lucide-react";
 import {
   Card,
-  EmptyState,
   Feedback,
   Page,
   PermissionChecklist,

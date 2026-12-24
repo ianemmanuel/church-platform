@@ -172,7 +172,7 @@ export function CoverUploader({
         <Button
           asChild
           variant="outline"
-          className="cursor-pointer peer-focus-visible:ring-[3px] peer-focus-visible:ring-ring/50 peer-disabled:pointer-events-none peer-disabled:opacity-50"
+          className="cursor-pointer peer-focus-visible:ring-[3px] peer-focus-visible:ring-ring peer-disabled:pointer-events-none peer-disabled:opacity-50"
         >
           <label htmlFor="cover-file">
             {busy ? <Spinner aria-hidden /> : <UploadIcon aria-hidden />}

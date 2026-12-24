@@ -1,10 +1,11 @@
 import { SignIn, SignOutButton, SignUp } from "@clerk/nextjs";
 import { auth } from "@clerk/nextjs/server";
 import { Button } from "@repo/ui/components/button";
+import { linkClass } from "@repo/ui/components/links";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { linkClass } from "@/components/admin-ui";
 import { SignedOutPage } from "@/components/signed-out-page";
+import { invitedOnly } from "@/lib/clerk-appearance";
 import { invitationView } from "@/lib/invitation-ticket";
 
 export const metadata: Metadata = {
@@ -38,7 +39,12 @@ export default async function AcceptInvitationPage({
         <SignUp routing="hash" signInUrl="/sign-in" forceRedirectUrl="/" />
       )}
       {view === "sign-in" && (
-        <SignIn routing="hash" withSignUp={false} forceRedirectUrl="/" />
+        <SignIn
+          routing="hash"
+          withSignUp={false}
+          forceRedirectUrl="/"
+          appearance={invitedOnly}
+        />
       )}
       {view === "already-accepted" && (
         <Message title="Invitation already accepted">

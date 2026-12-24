@@ -9,6 +9,8 @@ import { Badge } from "@repo/ui/components/badge";
 import { Button } from "@repo/ui/components/button";
 import { Checkbox } from "@repo/ui/components/checkbox";
 import { Input } from "@repo/ui/components/input";
+import { EmptyState } from "@repo/ui/components/empty-state";
+import { Pager } from "@repo/ui/components/pager";
 import {
   BookOpenIcon,
   ChevronRightIcon,
@@ -16,14 +18,7 @@ import {
   PlusIcon,
 } from "lucide-react";
 import Link from "next/link";
-import {
-  Card,
-  EmptyState,
-  Page,
-  Pager,
-  Unavailable,
-  ViewTabs,
-} from "@/components/admin-ui";
+import { Card, Page, Unavailable, ViewTabs } from "@/components/admin-ui";
 import { StatusBadge } from "@/components/status-badge";
 import { loadAdmin } from "@/lib/admin-data";
 import { STATUS_LABELS } from "@/lib/content-messages";
@@ -220,7 +215,7 @@ export default async function ContentPage({
                   <Link
                     href={`/content/${item.id}`}
                     prefetch={false}
-                    className="font-medium outline-none group-hover:text-link after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50"
+                    className="font-medium outline-none group-hover:text-link after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-[3px] focus-visible:after:ring-ring"
                   >
                     {item.title}
                   </Link>
