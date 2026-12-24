@@ -80,7 +80,7 @@ describe("engagement analytics", { skip: databaseSkip }, () => {
     assert.equal(body.totals.reads, 1);
     assert.equal(body.daily.length, 7);
     assert.deepEqual(body.topSermons, [
-      { slug, title: "Counted", views: 2, reads: 1 },
+      { slug, title: "Counted", coverUrl: null, views: 2, reads: 1 },
     ]);
   });
 
@@ -106,7 +106,7 @@ describe("engagement analytics", { skip: databaseSkip }, () => {
       kind: "VIEW",
       visitorId,
     });
-    await createEngagementService(h.db, tomorrow).record(slug, {
+    await createEngagementService(h.db, { now: tomorrow }).record(slug, {
       kind: "VIEW",
       visitorId,
     });

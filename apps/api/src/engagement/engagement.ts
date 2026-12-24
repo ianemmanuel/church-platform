@@ -15,6 +15,7 @@ import {
   type Principal,
 } from "../authorization/principal.js";
 import { NotFoundError } from "../http/errors.js";
+import type { MediaService } from "../media/media-service.js";
 
 const DAY_MS = 86_400_000;
 /** UTC midnight of the day containing `at`. */
@@ -24,7 +25,14 @@ const isoDay = (at: Date) => at.toISOString().slice(0, 10);
 
 export function createEngagementService(
   db: DatabaseClient,
-  now: () => Date = () => new Date(),
+  {
+    now = () => new Date(),
+    media,
+  }: {
+    now?: () => Date;
+    /** Signs cover images; without it every cover is null. */
+    media?: Pick<MediaService, "readUrls">;
+  } = {},
 ) {
   return {
     /** Counts once per visitor, sermon, kind and UTC day. */
@@ -106,10 +114,20 @@ export function createEngagementService(
         select: {
           id: true,
           slug: true,
-          liveRevision: { select: { title: true } },
+          liveRevision: {
+            select: {
+              title: true,
+              coverMedia: {
+                select: { id: true, bucket: true, objectPath: true },
+              },
+            },
+          },
         },
       });
       const found = new Map(sermons.map((s) => [s.id, s]));
+      const coverUrls = await media?.readUrls(
+        sermons.flatMap((s) => s.liveRevision?.coverMedia ?? []),
+      );
       const series = [...byDay].map(([day, counts]) => ({ day, ...counts }));
 
       return {
@@ -123,11 +141,15 @@ export function createEngagementService(
           planCompletions,
         },
         daily: series,
-        topSermons: top.map(([id, counts]) => ({
-          slug: found.get(id)?.slug ?? "",
-          title: found.get(id)?.liveRevision?.title ?? "Unpublished sermon",
-          ...counts,
-        })),
+        topSermons: top.map(([id, counts]) => {
+          const live = found.get(id)?.liveRevision;
+          return {
+            slug: found.get(id)?.slug ?? "",
+            title: live?.title ?? "Unpublished sermon",
+            coverUrl: coverUrls?.get(live?.coverMedia?.id ?? "") ?? null,
+            ...counts,
+          };
+        }),
       };
     },
   };
