@@ -31,6 +31,7 @@ Suspension deletes nothing, so reactivation gives the member everything back.
 | --------------------------------- | ----------------------------------- |
 | Study notes and their references  | Deleted                             |
 | Saved sermons                     | Deleted                             |
+| Member directory listing          | Deleted                             |
 | Enrollments and completed days    | Deleted                             |
 | Names, including the display name | Cleared                             |
 | Comments                          | Kept, attributed to "Former member" |
@@ -89,6 +90,27 @@ again by the service.
 - Private: every query carries the member's id, there is no staff endpoint,
   and nothing enters analytics or the audit log. Request logs show the path,
   which includes the sermon slug.
+
+## Member directory
+
+- **Who can browse:** any active, signed-in account of the public application,
+  listed or not. Anyone can register, and church membership is not verified, so
+  treat a listed name as visible to any signed-up stranger. There is no age
+  restriction.
+- **Who is listed:** only members who turn it on (`/account`). A row in
+  `directory_listings` means listed; none means hidden.
+- **What is shown:** the chosen display name and a random id. Never the Clerk
+  first name, surname, email, internal ids, dates or activity. A display name is
+  required; clearing it removes the listing in the same transaction.
+- Suspended and banned members are hidden and cannot browse; the listing
+  returns on reactivation. Account deletion removes it.
+- Search is a case-insensitive substring of the name, wildcards literal.
+  Sorted by name, then id. Search words are not logged.
+- Reads are limited per member (`RATE_LIMIT_DIRECTORY_READ_PER_MINUTE`, 20).
+  This slows copying; it does not prevent it.
+- No reporting or moderation tool exists for names. Banning the account in the
+  Clerk dashboard hides it; in-app suspension is reachable only from the comment
+  queue.
 
 ## 5. Discovery
 
@@ -199,6 +221,8 @@ Members (`/v1/public`, public-application token, `no-store`):
   or unknown sermon)
 - `GET /sermons/:slug/comments/mine`, `POST /sermons/:slug/comments`,
   `PATCH|DELETE /comments/:id`, `POST /comments/:id/reports`
+- `GET /directory?q&page&pageSize` (20, at most 30), `GET /directory/:id`,
+  `GET|PUT|DELETE /directory/me`. Hidden, deleted and unknown ids are one 404
 
 Staff (`/v1/admin`, privileged token):
 
@@ -213,11 +237,12 @@ Staff (`/v1/admin`, privileged token):
 
 In addition to the existing layers:
 
-| Variable                              | Default | Applies to                       |
-| ------------------------------------- | ------- | -------------------------------- |
-| `RATE_LIMIT_MEMBER_WRITE_PER_MINUTE`  | 30      | Member changes, per identity     |
-| `RATE_LIMIT_COMMENT_WRITE_PER_MINUTE` | 10      | Post, edit, report, per identity |
-| `RATE_LIMIT_ENGAGEMENT_PER_MINUTE`    | 120     | Engagement records, per IP       |
+| Variable                               | Default | Applies to                       |
+| -------------------------------------- | ------- | -------------------------------- |
+| `RATE_LIMIT_MEMBER_WRITE_PER_MINUTE`   | 30      | Member changes, per identity     |
+| `RATE_LIMIT_COMMENT_WRITE_PER_MINUTE`  | 10      | Post, edit, report, per identity |
+| `RATE_LIMIT_ENGAGEMENT_PER_MINUTE`     | 120     | Engagement records, per IP       |
+| `RATE_LIMIT_DIRECTORY_READ_PER_MINUTE` | 20      | Directory reads, per identity    |
 
 Counters are in memory, per process. One API instance only, as before.
 
@@ -227,5 +252,5 @@ Counters are in memory, per process. One API instance only, as before.
 reference rows for existing revisions), `…220000_phase5_reading_plans`,
 `…230000_phase5_study_notes`, `…240000_phase5_community`,
 `…250000_phase5_engagement`, `…260000_comment_report_versions` (one report per
-comment version), and `20261225100000_sermon_bookmarks`. All keep existing
+comment version), and `20261225100000_sermon_bookmarks`, `20261225110000_directory_listings`. All keep existing
 data. Apply with `pnpm db:deploy`.

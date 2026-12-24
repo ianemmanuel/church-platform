@@ -2,7 +2,7 @@ import { SignOutButton } from "@clerk/nextjs";
 import { auth } from "@clerk/nextjs/server";
 import { Button } from "@repo/ui/components/button";
 import { ContinueReading } from "@/components/continue-reading";
-import { DisplayName } from "@/components/display-name";
+import { NameAndDirectory } from "@/components/name-and-directory";
 import { PageMain, PageTitle } from "@/components/page";
 import { RecentNotes } from "@/components/recent-notes";
 
@@ -42,12 +42,7 @@ export default async function AccountPage() {
         </h2>
         <RecentNotes />
       </section>
-      <section aria-labelledby="name" className="space-y-5">
-        <h2 id="name" className={heading}>
-          Your name
-        </h2>
-        <DisplayName />
-      </section>
+      <NameAndDirectory />
     </PageMain>
   );
 }

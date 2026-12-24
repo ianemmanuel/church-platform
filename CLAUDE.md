@@ -167,6 +167,11 @@ person may hold one account in each, and the two are never linked automatically
   PUBLIC identity (`loadMember`); never accept a user id. Every member change
   goes through `memberWrite`, and new member data must be handled in
   `purgeMemberData`.
+- Member directory (`docs/discipleship.md`): listing is opt-in; any active
+  public account may browse, listed or not. It exposes only the chosen
+  display name and the listing's random public id. Never add another field, a
+  Clerk-name fallback or a staff route without approval. Visibility is checked
+  at read time against the account's status.
 - Study notes are private: ownership in every query, no staff endpoint, never
   logged, always `no-store`.
 - Request logs carry the path without its query string, never request bodies

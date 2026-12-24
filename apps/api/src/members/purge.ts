@@ -16,6 +16,7 @@ export async function purgeMemberData(
   // Private notes are erased outright (their references cascade).
   await tx.studyNote.deleteMany({ where: { userId } });
   await tx.sermonBookmark.deleteMany({ where: { userId } });
+  await tx.directoryListing.deleteMany({ where: { userId } });
   // Their reports stand, without the words they wrote.
   await tx.commentReport.updateMany({
     where: { reporterId: userId },

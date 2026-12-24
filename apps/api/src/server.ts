@@ -183,6 +183,7 @@ async function main(): Promise<void> {
       memberWritePerMinute: env.RATE_LIMIT_MEMBER_WRITE_PER_MINUTE,
       commentWritePerMinute: env.RATE_LIMIT_COMMENT_WRITE_PER_MINUTE,
       engagementPerMinute: env.RATE_LIMIT_ENGAGEMENT_PER_MINUTE,
+      directoryReadPerMinute: env.RATE_LIMIT_DIRECTORY_READ_PER_MINUTE,
     },
   });
   const server = app.listen(env.PORT, env.HOST, () => {

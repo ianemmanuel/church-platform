@@ -15,6 +15,7 @@ import type {
 } from "@repo/types";
 import { AppError, NotFoundError } from "../http/errors.js";
 import {
+  escapeLike,
   invalidField,
   lineField,
   scriptureList,
@@ -116,8 +117,6 @@ function excerpt(body: string): string {
   const flat = body.replace(/\s+/g, " ").trim();
   return flat.length > 180 ? `${flat.slice(0, 180)}…` : flat;
 }
-
-const escapeLike = (value: string) => value.replace(/[\\%_]/g, "\\$&");
 
 /** Validates the supplied fields (absent ones are left out). */
 function normalize(input: NoteInput) {

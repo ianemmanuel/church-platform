@@ -30,6 +30,7 @@ const ACCOUNT_LINKS = [
   { href: "/account", label: "Your account" },
   { href: "/account/notes", label: "Your notes" },
   { href: "/account/saved", label: "Saved sermons" },
+  { href: "/account/directory", label: "Member directory" },
 ] as const;
 
 const onScroll = (notify: () => void) => {

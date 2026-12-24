@@ -59,6 +59,11 @@ export type {
 export type { MemberMeResponse } from "./member.js";
 export type { BookmarkListResponse, BookmarkStatus } from "./bookmarks.js";
 export type {
+  DirectoryEntry,
+  DirectoryListResponse,
+  DirectoryStatus,
+} from "./directory.js";
+export type {
   AdminPlanDay,
   AdminPlanDetail,
   AdminPlanListItem,

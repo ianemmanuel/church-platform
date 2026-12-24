@@ -28,6 +28,7 @@ const GROUPS = [
       { href: "/account", label: "Account" },
       { href: "/account/notes", label: "Your notes" },
       { href: "/account/saved", label: "Saved sermons" },
+      { href: "/account/directory", label: "Member directory" },
     ],
   },
 ] as const;

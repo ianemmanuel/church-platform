@@ -10,14 +10,18 @@ import { useMemberAction, useMemberResource } from "@/lib/member-api";
 
 function Form({
   me,
+  listed,
   saved,
 }: {
   me: MemberMeResponse;
+  /** In the member directory: clearing the name takes them out of it. */
+  listed: boolean;
   saved: (displayName: string | null) => void;
 }) {
   const [name, setName] = useState(me.displayName ?? "");
   const [done, setDone] = useState(false);
   const { run, pending, error } = useMemberAction();
+  const leaving = listed && name.trim() === "";
 
   async function save() {
     const displayName = name.trim() === "" ? null : name.trim();
@@ -52,9 +56,14 @@ function Form({
       <p className="text-sm text-muted-foreground">
         Leave it empty to use your first name.
       </p>
+      {leaving && (
+        <p role="alert" className="text-sm font-medium text-destructive">
+          Saving an empty name also removes you from the member directory.
+        </p>
+      )}
       {error !== null && <ErrorText>{error}</ErrorText>}
       <Button type="submit" variant="outline" disabled={pending}>
-        Save name
+        {leaving ? "Clear name and leave the directory" : "Save name"}
       </Button>
       {done && (
         <span role="status" className="ml-3 text-sm font-medium text-success">
@@ -65,7 +74,13 @@ function Form({
   );
 }
 
-export function DisplayName() {
+export function DisplayName({
+  listed,
+  onSaved,
+}: {
+  listed: boolean;
+  onSaved: () => void;
+}) {
   const { resource, reload, setData } =
     useMemberResource<MemberMeResponse>("/v1/public/me");
   return (
@@ -73,7 +88,11 @@ export function DisplayName() {
       {(me) => (
         <Form
           me={me}
-          saved={(displayName) => setData({ ...me, displayName })}
+          listed={listed}
+          saved={(displayName) => {
+            setData({ ...me, displayName });
+            onSaved();
+          }}
         />
       )}
     </MemberState>

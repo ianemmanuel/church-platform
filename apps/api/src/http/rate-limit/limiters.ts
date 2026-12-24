@@ -28,6 +28,8 @@ export interface RateLimitSettings {
   commentWritePerMinute: number;
   /** Anonymous engagement records (per IP). */
   engagementPerMinute: number;
+  /** Reads of other members' directory entries (per identity). */
+  directoryReadPerMinute: number;
 }
 
 export interface RateLimiters {
@@ -40,6 +42,7 @@ export interface RateLimiters {
   adminIdentity: RequestHandler;
   contentRoutes: RequestHandler;
   memberWrite: RequestHandler;
+  directoryRead: RequestHandler;
   commentWrite: RequestHandler;
   engagement: RequestHandler;
   publicWebhook: RequestHandler;
@@ -178,6 +181,13 @@ export function createRateLimiters(settings: RateLimitSettings): RateLimiters {
       identifier: "member-write",
       windowMs: MINUTE,
       limit: settings.memberWritePerMinute,
+      keyGenerator: verifiedIdentityKey,
+    }),
+    directoryRead: rateLimit({
+      ...common,
+      identifier: "directory-read",
+      windowMs: MINUTE,
+      limit: settings.directoryReadPerMinute,
       keyGenerator: verifiedIdentityKey,
     }),
     publicWebhook: perIp("public-webhook", MINUTE, settings.webhookPerMinute),

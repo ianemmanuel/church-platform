@@ -179,6 +179,7 @@ model User {
   planEnrollments     ReadingPlanEnrollment[]
   studyNotes          StudyNote[]
   bookmarks           SermonBookmark[]
+  directoryListing    DirectoryListing?
   comments            Comment[]               @relation("CommentAuthor")
   moderatedComments   Comment[]               @relation("CommentModerator")
   commentReports      CommentReport[]         @relation("CommentReporter")
@@ -1005,4 +1006,16 @@ model SermonBookmark {
   @@id([userId, messageId])
   @@index([userId, createdAt(sort: Desc), messageId(sort: Desc)])
   @@map("sermon_bookmarks")
+}
+
+/// A member who chose to appear in the member directory. No row: hidden. The
+/// name shown is the user's display name; nothing else is published.
+model DirectoryListing {
+  userId    String   @id @map("user_id") @db.Uuid
+  /// The only identifier that leaves the API. New on every opt-in.
+  publicId  String   @unique @default(uuid(4)) @map("public_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@map("directory_listings")
 }

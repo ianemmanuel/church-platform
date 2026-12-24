@@ -164,6 +164,8 @@ const envSchema = z
     RATE_LIMIT_MEMBER_WRITE_PER_MINUTE: limit(30),
     // Comments posted, edited or reported, per verified identity.
     RATE_LIMIT_COMMENT_WRITE_PER_MINUTE: limit(10),
+    // Member directory searches and lookups, per verified identity.
+    RATE_LIMIT_DIRECTORY_READ_PER_MINUTE: limit(20),
     // Anonymous view and read records, per client IP.
     RATE_LIMIT_ENGAGEMENT_PER_MINUTE: limit(120),
 

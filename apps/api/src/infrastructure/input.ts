@@ -61,3 +61,6 @@ export function scriptureList(
   }
   return [...seen.values()].sort(compareScriptureReferences);
 }
+
+/** Makes a search term literal inside a LIKE pattern. */
+export const escapeLike = (value: string) => value.replace(/[\\%_]/g, "\\$&");

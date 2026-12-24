@@ -68,10 +68,22 @@ the Supabase upload path were not re-exercised.
 - Table `sermon_bookmarks` (migration `20261225100000_sermon_bookmarks`),
   `/v1/public/bookmarks`, "Save sermon" on the sermon page and
   `/account/saved`. See `docs/discipleship.md`.
+- The migration is applied to the development database (verified: no schema
+  drift).
+
+## Part 3: member directory (2026-12-25)
+
+- Table `directory_listings` (migration `20261225110000_directory_listings`),
+  `/v1/public/directory`, the listing control on `/account`,
+  `/account/directory` and `/account/directory/[id]`. See
+  `docs/discipleship.md`.
+- Opt-in; any active public account may browse. Display name only.
 - **The migration is not applied to the development database.** Until
-  `pnpm db:deploy` runs, the bookmark routes and member account deletion fail
-  there.
-- Next planned feature: searchable member directory (not designed yet).
+  `pnpm db:deploy` runs, the directory, display-name clearing and member
+  account deletion fail there.
+- **Admin sign-up:** nothing in the code rejects, signs out or deletes an
+  uninvited privileged Clerk account. Protection is Clerk's Invite-only mode
+  (a dashboard setting) plus the API granting no permissions.
 
 ## UI foundation (2026-12-22)
 

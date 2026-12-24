@@ -15,6 +15,7 @@ export const generousRateLimits: RateLimitSettings = {
   memberWritePerMinute: 100_000,
   commentWritePerMinute: 100_000,
   engagementPerMinute: 100_000,
+  directoryReadPerMinute: 100_000,
 };
 
 /** For apps whose test never reaches the webhook processing step. */

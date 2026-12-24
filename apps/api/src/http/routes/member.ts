@@ -8,6 +8,7 @@ import type { MemberMeResponse } from "@repo/types";
 import { Router, type RequestHandler } from "express";
 import { z } from "zod";
 import type { BookmarkService } from "../../bookmarks/bookmarks.js";
+import type { DirectoryService } from "../../directory/directory.js";
 import type { CommentService } from "../../community/comments.js";
 import { getMember, loadMember } from "../../members/middleware.js";
 import { createProfileService } from "../../members/profile.js";
@@ -15,6 +16,7 @@ import type { NoteService } from "../../notes/notes.js";
 import type { PlanReader } from "../../plans/reader.js";
 import { parse, respond } from "../handlers.js";
 import { registerMemberBookmarkRoutes } from "./bookmarks.js";
+import { registerMemberDirectoryRoutes } from "./directory.js";
 import { registerMemberCommentRoutes } from "./community.js";
 import { registerMemberNoteRoutes } from "./notes.js";
 import { registerMemberPlanRoutes } from "./plans.js";
@@ -25,6 +27,8 @@ export interface MemberRouterDeps {
   notes: NoteService;
   bookmarks: BookmarkService;
   comments: CommentService;
+  directory: DirectoryService;
+  directoryReadLimit: RequestHandler;
   /** Stricter limit for posting, editing and reporting comments. */
   commentLimit: RequestHandler;
   /** Identity-keyed limit applied to every request that changes something. */
@@ -39,6 +43,8 @@ export function createMemberRouter({
   notes,
   bookmarks,
   comments,
+  directory,
+  directoryReadLimit,
   commentLimit,
   writeLimit,
 }: MemberRouterDeps): Router {
@@ -65,6 +71,7 @@ export function createMemberRouter({
   registerMemberPlanRoutes(router, plans);
   registerMemberNoteRoutes(router, notes);
   registerMemberBookmarkRoutes(router, bookmarks);
+  registerMemberDirectoryRoutes(router, directory, directoryReadLimit);
   registerMemberCommentRoutes(router, comments, commentLimit);
   router.patch(
     "/me",

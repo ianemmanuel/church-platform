@@ -20,6 +20,12 @@ export function createProfileService(db: DatabaseClient) {
           where: { id: member.userId },
           data: { displayName },
         });
+        // A listing shows the display name: without one there is none.
+        if (displayName === null) {
+          await tx.directoryListing.deleteMany({
+            where: { userId: member.userId },
+          });
+        }
       });
     },
 

@@ -44,6 +44,7 @@ import {
 import { createPublicPlanRouter } from "./http/routes/plans.js";
 import { createNoteService } from "./notes/notes.js";
 import { createBookmarkService } from "./bookmarks/bookmarks.js";
+import { createDirectoryService } from "./directory/directory.js";
 import { createPlanManagement } from "./plans/management.js";
 import { createPlanReader } from "./plans/reader.js";
 import {
@@ -269,6 +270,8 @@ export function createApp({
         plans: planReader,
         notes: createNoteService(db),
         bookmarks: createBookmarkService(db, media),
+        directory: createDirectoryService(db),
+        directoryReadLimit: limiters.directoryRead,
         comments,
         commentLimit: limiters.commentWrite,
         writeLimit: limiters.memberWrite,

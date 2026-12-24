@@ -107,6 +107,13 @@ export default function PrivacyPage() {
             No page or staff tool shows it to anyone else.
           </li>
           <li>
+            <strong>Member directory</strong> listing is off unless you turn it
+            on. If you do, your display name, and nothing else, is shown to
+            anyone signed in to this site. Anyone can create an account, and
+            people may recognise the name from your public comments. You can
+            remove yourself at any time.
+          </li>
+          <li>
             <strong>Reading plan progress</strong> records which plans you
             joined and which days you completed.
           </li>
@@ -149,11 +156,11 @@ export default function PrivacyPage() {
         <p>
           You can ask for your account to be deleted, or delete it from your
           account settings where that option is offered. Your study notes, saved
-          sermons and reading progress are then erased, and your name and email
-          address are removed from our records. Comments you posted remain,
-          without your name, unless you delete them first. We keep the internal
-          account record and Clerk&apos;s identifier so that the deletion stays
-          in effect.
+          sermons, directory listing and reading progress are then erased, and
+          your name and email address are removed from our records. Comments you
+          posted remain, without your name, unless you delete them first. We
+          keep the internal account record and Clerk&apos;s identifier so that
+          the deletion stays in effect.
         </p>
       </Section>
 

@@ -67,7 +67,9 @@ export interface Harness {
   close(): Promise<void>;
 }
 
-export async function createHarness(): Promise<Harness> {
+export async function createHarness(
+  limits: Partial<typeof generousRateLimits> = {},
+): Promise<Harness> {
   const adminInstance = createFakeClerkInstance("admin");
   const publicInstance = createFakeClerkInstance("public");
   const chunks: string[] = [];
@@ -102,7 +104,7 @@ export async function createHarness(): Promise<Harness> {
     privilegedVerifier: verifier("privileged", adminInstance, ADMIN_ORIGIN),
     corsAllowedOrigins: [WEB_ORIGIN],
     trustProxy: false,
-    rateLimits: generousRateLimits,
+    rateLimits: { ...generousRateLimits, ...limits },
     webhooks: {
       public: {
         issuer: publicInstance.issuer,
