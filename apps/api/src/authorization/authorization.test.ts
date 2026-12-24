@@ -295,6 +295,7 @@ describe("Phase 3B authorization (isolated PostgreSQL, HTTP)", { skip }, () => {
       const unknown = `user_${"x".repeat(20)}`;
       const body = await me(unknown);
       assert.deepEqual(body, {
+        access: "SETTING_UP",
         userId: null,
         name: null,
         accountStatus: "NOT_SYNCED",

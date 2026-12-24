@@ -73,6 +73,9 @@ person may hold one account in each, and the two are never linked automatically
 - Fail closed: missing auth configuration must stop startup, never disable checks.
 - Secrets never reach client bundles (only `NEXT_PUBLIC_*` values do), logs or
   responses. Authorization headers and cookies are redacted from logs.
+- Privileged accounts are provisioned, not self-made: `/v1/admin/me` reports
+  `access` and the admin app opens only on `GRANTED`. It grants no permission
+  and does not replace Clerk's Invite-only mode.
 - Sensitive privileged operations are audited (see the audit rules below).
 - Rate limits are plain `express-rate-limit` middleware, layered (IP, failed
   auth, verified identity), with its built-in memory store: counters are per

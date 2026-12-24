@@ -16,6 +16,8 @@
  *   - nobody changes their own permissions, status or roles;
  *   - a manager can newly grant only permissions they hold themselves.
  */
+import type { AdminAccess } from "@repo/types";
+import { adminAccess } from "./access.js";
 import { recordAudit, staffAudit } from "../audit/audit.js";
 import {
   ContributorStatus,
@@ -91,6 +93,8 @@ const OUTSTANDING_INVITATION = [
 
 export interface AdministrationService {
   permissionCatalogue(): readonly PermissionDefinition[];
+  /** Whether the caller was provisioned for the administration app. */
+  access(actor: Principal): Promise<AdminAccess>;
   pastorOverview(actor: Principal): Promise<PastorOverviewResponse>;
   invitePastor(
     actor: Principal,
@@ -336,6 +340,7 @@ export function createAdministrationService(
 
   return {
     permissionCatalogue: () => PERMISSION_CATALOGUE,
+    access: (actor) => adminAccess(db, actor.userId),
 
     async pastorOverview(actor) {
       assertPermission(actor, "pastor.appoint");

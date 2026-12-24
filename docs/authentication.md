@@ -222,6 +222,28 @@ application):
 Clerk's sign-up API with the publishable key, so the dashboard setting is
 what actually prevents account creation. Checklist item 5c verifies it.
 
+**Enforced by the app (second line, not a replacement):** every sign-up in
+the privileged application is synchronised, invited or not. `GET /v1/admin/me`
+therefore reports `access`, and the admin app opens only on `GRANTED`:
+
+| `access`     | When                                                                          | Admin app shows                     |
+| ------------ | ----------------------------------------------------------------------------- | ----------------------------------- |
+| `GRANTED`    | SUPER_ADMIN, the active Pastor, or a current (also suspended) Contributor     | the app                             |
+| `SETTING_UP` | Not synchronised yet, or a claimed invitation is still `SENDING` or `PENDING` | `/no-access`: "being set up"        |
+| `NONE`       | Anything else, including a removed Contributor and a former Pastor            | `/no-access`: "no access", sign out |
+
+If the API cannot answer, the app stays closed. The redirect is in the
+protected layout, so access revoked mid-session is enforced by the API at once
+and by the redirect on the next full page load. The root administrator sees
+"no access" between accepting the Clerk invitation and
+`pnpm admin:grant-super-admin`. No Clerk account is deleted or changed.
+
+**To set Invite-only** (manual, per Clerk application, development and
+production separately): Clerk Dashboard → select the **privileged** application
+and the instance → _User & authentication_ → _Access mode_ (also listed under
+_Restrictions_) → **Restricted** → save. Leave the public application open.
+Then run checklist item 5c.
+
 **Enforced by the API since Phase 3B:** what an authenticated privileged
 account may do. Roles, permission pools and every administration route are
 described in [`docs/authorization.md`](authorization.md). Signing in to the

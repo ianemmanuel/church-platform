@@ -153,9 +153,10 @@ export function createAdministrationRouter({
   // ---- Any privileged account -------------------------------------------
   router.get(
     "/me",
-    handle((req) => {
+    handle(async (req) => {
       const p = getPrincipal(req);
       const body: MeResponse = {
+        access: await admin.access(p),
         userId: p.userId,
         name: p.name,
         accountStatus: p.accountStatus,
@@ -163,7 +164,7 @@ export function createAdministrationRouter({
         permissions: [...p.permissions].sort(),
         contributorStatus: p.contributorStatus,
       };
-      return Promise.resolve(body);
+      return body;
     }),
   );
   router.get(

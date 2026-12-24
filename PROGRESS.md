@@ -78,12 +78,23 @@ the Supabase upload path were not re-exercised.
   `/account/directory` and `/account/directory/[id]`. See
   `docs/discipleship.md`.
 - Opt-in; any active public account may browse. Display name only.
-- **The migration is not applied to the development database.** Until
-  `pnpm db:deploy` runs, the directory, display-name clearing and member
-  account deletion fail there.
-- **Admin sign-up:** nothing in the code rejects, signs out or deletes an
-  uninvited privileged Clerk account. Protection is Clerk's Invite-only mode
-  (a dashboard setting) plus the API granting no permissions.
+- The migration is applied to the development database (no drift; other
+  tables unchanged). Opt-in, removal, name clearing, suspension, ban and
+  deletion were checked there inside a rolled-back transaction.
+- Checked in a browser on a temporary database copy: pagination (45 entries,
+  20/20/5, none repeated or missing), signed-out redirect, header menu and
+  footer links, 398px layout. The admin `/no-access` page was checked the same
+  way (no redirect loop); its "Sign out" button was not clicked.
+
+## Finalization (2026-12-25)
+
+- **Admin access safeguard:** the admin app opens only for provisioned
+  accounts; others get `/no-access` (`docs/authentication.md` §4).
+- **Manual, still to do:** set the privileged Clerk application to Restricted
+  (Invite-only), development and later production; enable MFA.
+- **Before launch:** `SITE_URL`, HTTPS with HSTS, `pnpm db:deploy`, scheduled
+  `storage:cleanup` and `engagement:cleanup`, privacy page approval and contact
+  details, retention periods, real Clerk and Supabase checks on production.
 
 ## UI foundation (2026-12-22)
 

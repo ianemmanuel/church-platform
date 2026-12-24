@@ -53,8 +53,16 @@ export type AccountStatus =
 
 export type ContributorStatus = "ACTIVE" | "SUSPENDED" | "REMOVED";
 
+/**
+ * Whether this account belongs in the administration app at all.
+ * SETTING_UP: not synchronised yet, or its invitation is still being confirmed.
+ * NONE: signed in to the privileged application but never provisioned.
+ */
+export type AdminAccess = "GRANTED" | "SETTING_UP" | "NONE";
+
 /** `GET /v1/admin/me`: the caller's effective authority. */
 export interface MeResponse {
+  access: AdminAccess;
   userId: string | null;
   name: string | null;
   accountStatus: AccountStatus;

@@ -7,6 +7,7 @@ export type {
 export type { IdentityDomain, IdentityResponse } from "./auth.js";
 export type {
   AccountStatus,
+  AdminAccess,
   AppointmentSummary,
   ContributorStatus,
   ContributorSummary,
