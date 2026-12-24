@@ -1,4 +1,5 @@
 import type { NotePlanLink, NoteSermonLink } from "@repo/types";
+import { linkClass } from "@repo/ui/components/links";
 import Link from "next/link";
 
 export function NoteLinks({
@@ -15,7 +16,7 @@ export function NoteLinks({
         <li>
           Sermon:{" "}
           {sermon.available ? (
-            <Link href={`/sermons/${sermon.slug}`} className="underline">
+            <Link href={`/sermons/${sermon.slug}`} className={linkClass}>
               {sermon.title}
             </Link>
           ) : (
@@ -27,7 +28,7 @@ export function NoteLinks({
         <li>
           Reading plan:{" "}
           {plan.available ? (
-            <Link href={`/account/plans/${plan.slug}`} className="underline">
+            <Link href={`/account/plans/${plan.slug}`} className={linkClass}>
               {plan.title}
               {plan.day !== null && `, day ${plan.day}`}
             </Link>

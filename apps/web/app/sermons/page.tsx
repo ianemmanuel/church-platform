@@ -1,7 +1,17 @@
 import { BIBLE_BOOKS } from "@repo/content";
+import { Button } from "@repo/ui/components/button";
+import { Input } from "@repo/ui/components/input";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@repo/ui/components/native-select";
+import { EmptyState } from "@repo/ui/components/empty-state";
+import { Pager } from "@repo/ui/components/pager";
+import { SearchIcon, SearchXIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { SermonCard } from "@/components/sermon-card";
+import { PageMain, PageTitle } from "@/components/page";
+import { SermonGrid } from "@/components/sermon-card";
 import { getFacets, listSermons } from "@/lib/content";
 import {
   parseSermonSearch,
@@ -16,8 +26,7 @@ export const metadata: Metadata = {
 
 const PAGE_SIZE = 12;
 
-const field =
-  "h-10 rounded-md border bg-background px-3 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none";
+const label = "flex flex-col gap-1.5 text-sm font-medium";
 
 export default async function SermonsPage({
   searchParams,
@@ -36,143 +45,123 @@ export default async function SermonsPage({
     BIBLE_BOOKS.find((b) => b.id === id)?.name ?? id;
 
   return (
-    <main className="mx-auto max-w-4xl space-y-8 px-6 py-12">
-      <header className="space-y-2">
-        <h1 className="text-4xl font-semibold tracking-tight">Sermons</h1>
-        <p className="text-lg text-muted-foreground">
-          Search by words or by a passage such as “Romans 8:28” or “John 3”, or
-          browse by topic and book of the Bible.
-        </p>
-      </header>
+    <PageMain width="wide" className="space-y-10">
+      <PageTitle
+        title="Sermons"
+        intro="Search by words or by a passage such as “Romans 8:28” or “John 3”, or browse by topic and book of the Bible."
+      />
 
       <form
+        id="search"
         action="/sermons"
         role="search"
-        className="flex flex-wrap items-end gap-3"
+        className="grid gap-4 rounded-xl border bg-ivory p-4 sm:grid-cols-3 sm:p-6 lg:grid-cols-[2fr_1fr_1fr_1fr_auto] lg:items-end"
       >
-        <label className="flex min-w-48 flex-1 flex-col gap-1 text-sm font-medium">
+        <label className={`${label} sm:col-span-3 lg:col-span-1`}>
           Search
-          <input
-            type="search"
-            name="q"
-            defaultValue={q}
-            maxLength={100}
-            placeholder="Words or a passage, e.g. Rom 8:28"
-            className={field}
-          />
+          <span className="relative block">
+            <SearchIcon
+              aria-hidden
+              className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+            />
+            <Input
+              type="search"
+              name="q"
+              defaultValue={q}
+              maxLength={100}
+              placeholder="Words or a passage, e.g. Rom 8:28…"
+              className="pl-9"
+            />
+          </span>
         </label>
-        <label className="flex flex-col gap-1 text-sm font-medium">
+        <label className={label}>
           Topic
-          <select name="topic" defaultValue={topic ?? ""} className={field}>
-            <option value="">All topics</option>
+          <NativeSelect name="topic" defaultValue={topic ?? ""}>
+            <NativeSelectOption value="">All topics</NativeSelectOption>
             {facets.topics.map((t) => (
-              <option key={t.slug} value={t.slug}>
+              <NativeSelectOption key={t.slug} value={t.slug}>
                 {t.name}
-              </option>
+              </NativeSelectOption>
             ))}
-          </select>
+          </NativeSelect>
         </label>
-        <label className="flex flex-col gap-1 text-sm font-medium">
+        <label className={label}>
           Book
-          <select name="book" defaultValue={book ?? ""} className={field}>
-            <option value="">All books</option>
+          <NativeSelect name="book" defaultValue={book ?? ""}>
+            <NativeSelectOption value="">All books</NativeSelectOption>
             {facets.books.map((b) => (
-              <option key={b.book} value={b.book}>
+              <NativeSelectOption key={b.book} value={b.book}>
                 {bookName(b.book)}
-              </option>
+              </NativeSelectOption>
             ))}
-          </select>
+          </NativeSelect>
         </label>
-        <label className="flex flex-col gap-1 text-sm font-medium">
+        <label className={label}>
           Sort
-          <select name="sort" defaultValue={sort ?? ""} className={field}>
-            <option value="">Best match</option>
-            <option value="newest">Newest first</option>
-            <option value="oldest">Oldest first</option>
-          </select>
+          <NativeSelect name="sort" defaultValue={sort ?? ""}>
+            <NativeSelectOption value="">Best match</NativeSelectOption>
+            <NativeSelectOption value="newest">Newest first</NativeSelectOption>
+            <NativeSelectOption value="oldest">Oldest first</NativeSelectOption>
+          </NativeSelect>
         </label>
-        <button
-          type="submit"
-          className="h-10 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none"
-        >
+        <Button type="submit" className="sm:col-span-3 lg:col-span-1">
           Search
-        </button>
-        {filtered && (
-          <Link
-            href="/sermons"
-            className="text-sm underline underline-offset-4"
-          >
-            Clear filters
-          </Link>
-        )}
+        </Button>
       </form>
 
-      <p role="status" className="text-sm text-muted-foreground">
-        {list.total === 0
-          ? "No sermons found."
-          : `${list.total} ${list.total === 1 ? "sermon" : "sermons"}${filtered ? " match" : ""}`}
-        {list.reference !== null && ` · Passage: ${list.reference}`}
-      </p>
-
-      {list.total === 0 && filtered && (
-        <p className="text-muted-foreground">
-          Try fewer words, a wider passage (for example “Romans 8”), or clear
-          the filters.
-        </p>
-      )}
-
-      {list.total > 0 && list.items.length === 0 && (
-        <p>
-          There is nothing on this page.{" "}
-          <Link
-            href={href({ q, topic, book, sort })}
-            className="underline underline-offset-4"
-          >
-            Go to the first page
-          </Link>
-        </p>
-      )}
-
-      {list.items.length > 0 && (
-        <ul className="space-y-5">
-          {list.items.map((sermon) => (
-            <SermonCard key={sermon.slug} sermon={sermon} />
-          ))}
-        </ul>
-      )}
-
-      {pages > 1 && page <= pages && (
-        <nav
-          aria-label="Pagination"
-          className="flex items-center justify-between"
+      <div className="space-y-6">
+        <p
+          role="status"
+          className="flex min-h-11 flex-wrap items-center gap-x-4 text-sm text-muted-foreground"
         >
-          {page > 1 ? (
-            <Link
-              rel="prev"
-              href={href({ q, topic, book, sort, page: page - 1 })}
-              className="rounded-md border px-4 py-2 text-sm font-medium hover:bg-accent"
-            >
-              ← Previous
-            </Link>
-          ) : (
-            <span />
-          )}
-          <span className="text-sm text-muted-foreground">
-            Page {page} of {pages}
+          <span>
+            {list.total === 0
+              ? "No sermons found."
+              : `${list.total} ${list.total === 1 ? "sermon" : "sermons"}${filtered ? (list.total === 1 ? " matches" : " match") : ""}`}
+            {list.reference !== null && ` · Passage: ${list.reference}`}
           </span>
-          {page < pages ? (
-            <Link
-              rel="next"
-              href={href({ q, topic, book, sort, page: page + 1 })}
-              className="rounded-md border px-4 py-2 text-sm font-medium hover:bg-accent"
-            >
-              Next →
-            </Link>
-          ) : (
-            <span />
+          {filtered && (
+            <Button asChild variant="link" className="px-0 text-link">
+              <Link href="/sermons">Clear filters</Link>
+            </Button>
           )}
-        </nav>
-      )}
-    </main>
+        </p>
+
+        {list.total === 0 && (
+          <EmptyState
+            framed
+            icon={<SearchXIcon />}
+            title={filtered ? "Nothing matches yet" : "No sermons yet"}
+          >
+            {filtered
+              ? "Try fewer words, a wider passage (for example “Romans 8”), or clear the filters."
+              : "New sermons will appear here as soon as they are published."}
+          </EmptyState>
+        )}
+
+        {list.total > 0 && list.items.length === 0 && (
+          <EmptyState
+            framed
+            icon={<SearchXIcon />}
+            title="There is nothing on this page"
+            action={
+              <Button asChild variant="outline">
+                <Link href={href({ q, topic, book, sort })}>
+                  Go to the first page
+                </Link>
+              </Button>
+            }
+          />
+        )}
+
+        {list.items.length > 0 && <SermonGrid sermons={list.items} excerpt />}
+      </div>
+
+      <Pager
+        page={page}
+        pages={pages}
+        href={(target) => href({ q, topic, book, sort, page: target })}
+      />
+    </PageMain>
   );
 }

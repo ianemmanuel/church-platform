@@ -1,59 +1,114 @@
 /*
- * Shared Tailwind CSS v4 entry point and design tokens (shadcn/ui variables).
- * Imported by each app's app/globals.css. The palette below is the neutral
- * shadcn baseline; the real visual identity is designed in Phase 4.
+ * Shared Tailwind CSS v4 entry point and the ONLY set of design tokens.
+ * Imported by each app's app/globals.css. Light theme only.
+ *
+ * One system, two personalities: the public site is warm (ivory, serif
+ * headings); the admin app sets `data-app="admin"` on <html>, which swaps a
+ * few neutrals for crisp greys. Everything else is shared.
  */
 @import "tailwindcss";
+@import "tw-animate-css";
 
 /* Each app's own files are detected automatically; this package must be listed. */
 @source "../**/*.{ts,tsx}";
 
+/*
+ * Never matches: there is no dark theme. It must stay defined, because without
+ * it the `dark:` classes in shadcn components would follow the system setting.
+ */
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
+  color-scheme: light;
+  --radius: 0.75rem;
+
+  /* Surfaces and text */
+  --background: #fdfcfa;
+  --foreground: #0b1b36;
+  --card: #ffffff;
+  --card-foreground: #0b1b36;
+  --popover: #ffffff;
+  --popover-foreground: #0b1b36;
+  --muted: #f7f2ea;
+  --muted-foreground: #555f73;
+  --accent: #f4eee4;
+  --accent-foreground: #0b1b36;
+  --skeleton: #ece5d9;
+
+  /* Actions */
+  --primary: #0b1b36;
+  --primary-hover: #1a2f55;
+  --primary-foreground: #ffffff;
+  --secondary: #f4eee4;
+  --secondary-foreground: #0b1b36;
+  --link: #2f5fc4;
+
+  /* Brand accents. Gold itself is decorative; gold text uses gold-strong. */
+  --ivory: #f7f2ea;
+  --ivory-deep: #efe8dd;
+  --gold: #a8956f;
+  --gold-strong: #75633d;
+
+  /* Status: a readable foreground and a soft background for each */
+  --success: #1f7a50;
+  --success-soft: #e5f3ec;
+  --warning: #875708;
+  --warning-soft: #fbf0db;
+  --info: #2a55b0;
+  --info-soft: #e8eefb;
+  --destructive: #b3362d;
+  --destructive-foreground: #ffffff;
+  --destructive-soft: #fbeae8;
+
+  /* Lines and focus */
+  --border: #ebe4d8;
+  --border-strong: #d6cbb8;
+  --input: #988d76;
+  --ring: #2f5fc4;
+  /* Focus on navy surfaces and photographs: see the `on-navy` utility. */
+  --ring-on-navy: #f3e3bd;
+  --overlay: rgb(11 27 54 / 55%);
+
+  /* Navy surfaces: admin sidebar, quick actions, footer */
+  --sidebar: #0b1b36;
+  --sidebar-foreground: #d3dae7;
+  --sidebar-muted: #9ba8bf;
+  --sidebar-accent: #1c2d4d;
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: #22344f;
+
+  /* Charts */
+  --chart-1: #2f5fc4;
+  --chart-2: #2e9e6b;
+
+  /* Over photographs */
+  --on-photo: #ffffff;
+  --photo-shade: 11 27 54;
+  --photo-glow: 253 246 232;
+
+  /* Motion */
+  --duration-fast: 160ms;
+  --duration-base: 200ms;
+  --duration-slow: 420ms;
+  --duration-reveal: 700ms;
 }
 
-.dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
+[data-app="admin"] {
+  --radius: 0.625rem;
+  --background: #f8f9fb;
+  --muted: #f1f3f7;
+  --accent: #eef1f6;
+  --secondary: #eef1f6;
+  --skeleton: #e6e9f0;
+  --border: #e6e9ef;
+  --border-strong: #d3d9e3;
+  --input: #8791a4;
 }
 
 @theme inline {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-newsreader), ui-serif, Georgia, serif;
+
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -61,28 +116,244 @@
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
+  --color-link: var(--link);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
+  --color-skeleton: var(--skeleton);
+  --color-ivory: var(--ivory);
+  --color-ivory-deep: var(--ivory-deep);
+  --color-gold: var(--gold);
+  --color-gold-strong: var(--gold-strong);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
   --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-destructive-soft: var(--destructive-soft);
+  --color-overlay: var(--overlay);
   --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-muted: var(--sidebar-muted);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-on-photo: var(--on-photo);
+
+  /*
+   * Type sizes beyond Tailwind's scale. Use these or the standard steps, never
+   * a one-off size. Names are also listed in lib/utils.ts for `cn()`.
+   */
+  --text-2xs: 0.6875rem;
+  --text-reading: 1.1875rem;
+  --text-reading--line-height: 1.75;
+  --text-title: 1.75rem;
+  --text-title--line-height: 1.2;
+  --text-display-sm: 2.75rem;
+  --text-display-sm--line-height: 1.05;
+  --text-display: 3.5rem;
+  --text-display--line-height: 1.05;
+
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  --radius-xl: calc(var(--radius) + 2px);
+
+  /* Three levels, tinted with navy: resting, raised, overlay */
+  --shadow-resting:
+    0 1px 2px rgb(11 27 54 / 4%), 0 2px 10px -2px rgb(11 27 54 / 5%);
+  --shadow-raised:
+    0 2px 4px rgb(11 27 54 / 4%), 0 14px 32px -10px rgb(11 27 54 / 16%);
+  --shadow-overlay:
+    0 4px 12px rgb(11 27 54 / 8%), 0 28px 64px -16px rgb(11 27 54 / 30%);
+
+  --ease-calm: cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-rise: rise var(--duration-reveal) var(--ease-calm) both;
+  --animate-slow-zoom: slow-zoom 24s ease-out both;
+  --animate-settle: settle var(--duration-base) var(--ease-calm) both;
+}
+
+/*
+ * Animations start from a hidden or shifted state but every element's normal
+ * style is visible, so content still shows wherever they do not run.
+ */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+}
+@keyframes slow-zoom {
+  to {
+    transform: scale(1.07);
+  }
+}
+@keyframes settle {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
 }
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-ring;
+  }
+  html {
+    scroll-padding-top: 6rem;
+    /* Clear of the editors' save bar. */
+    scroll-padding-bottom: 5rem;
+    -webkit-tap-highlight-color: transparent;
   }
   body {
-    @apply bg-background text-foreground antialiased;
+    @apply bg-background font-sans text-foreground antialiased;
   }
+  a,
+  button,
+  input,
+  select,
+  summary,
+  textarea {
+    touch-action: manipulation;
+  }
+  [role="dialog"],
+  [role="alertdialog"] {
+    overscroll-behavior: contain;
+  }
+  button:not(:disabled),
+  summary,
+  select:not(:disabled) {
+    cursor: pointer;
+  }
+  ::selection {
+    @apply bg-gold/30;
+  }
+}
+
+/* The serif italic is a separate file, fetched only where it is shown. */
+.font-serif.italic,
+.font-serif :is(em, .italic) {
+  font-family: var(--font-newsreader-italic), ui-serif, Georgia, serif;
+}
+
+/*
+ * Sections fade up once. components/reveal.tsx adds `data-reveal="wait"` only
+ * after it is running and only below the fold: without JavaScript nothing is
+ * ever hidden.
+ */
+[data-reveal] {
+  transition:
+    opacity var(--duration-reveal) cubic-bezier(0.22, 1, 0.36, 1),
+    transform var(--duration-reveal) cubic-bezier(0.22, 1, 0.36, 1);
+}
+[data-reveal="wait"] {
+  opacity: 0;
+  transform: translateY(20px);
+}
+
+/* On navy or a photograph the blue focus ring disappears: use a light one. */
+@utility on-navy {
+  --ring: var(--ring-on-navy);
+}
+
+@utility bg-photo-header {
+  background-image: linear-gradient(
+    to bottom,
+    rgb(var(--photo-shade) / 72%),
+    rgb(var(--photo-shade) / 34%) 55%,
+    transparent
+  );
+}
+@utility bg-photo-glow {
+  background-image: radial-gradient(
+    closest-side,
+    rgb(var(--photo-glow) / 88%),
+    rgb(var(--photo-glow) / 62%) 55%,
+    transparent
+  );
+}
+
+/* A native progress bar in the brand's colours, same in every browser. */
+@utility progress-bar {
+  appearance: none;
+  height: 0.5rem;
+  width: 100%;
+  overflow: hidden;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ivory-deep);
+  &::-webkit-progress-bar {
+    background: var(--ivory-deep);
+  }
+  &::-webkit-progress-value {
+    border-radius: 999px;
+    background: var(--gold);
+    transition: width var(--duration-slow) cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  &::-moz-progress-bar {
+    border-radius: 999px;
+    background: var(--gold);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  [data-reveal="wait"] {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Title artwork for sermons without a cover image. */
+@utility cover-art-night {
+  color: var(--on-photo);
+  background:
+    radial-gradient(
+      120% 90% at 85% 110%,
+      rgb(168 149 111 / 55%),
+      transparent 60%
+    ),
+    linear-gradient(160deg, var(--primary-hover), var(--primary) 65%);
+}
+@utility cover-art-dawn {
+  color: var(--foreground);
+  background:
+    radial-gradient(
+      90% 90% at 78% 105%,
+      rgb(255 226 170 / 95%),
+      transparent 65%
+    ),
+    linear-gradient(170deg, #d9d3cf, #f1e2cb 60%, #f6d9a6);
+}
+@utility cover-art-dusk {
+  color: var(--on-photo);
+  background:
+    radial-gradient(
+      90% 80% at 72% 112%,
+      rgb(226 160 104 / 75%),
+      transparent 62%
+    ),
+    linear-gradient(165deg, #2a2f4a, #4b3f52 70%, #6b4a4a);
 }

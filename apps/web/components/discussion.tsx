@@ -6,19 +6,16 @@ import type {
   PublicComment,
   PublicCommentListResponse,
 } from "@repo/types";
+import { Avatar, AvatarFallback } from "@repo/ui/components/avatar";
+import { Button } from "@repo/ui/components/button";
+import { Input } from "@repo/ui/components/input";
+import { Skeleton } from "@repo/ui/components/skeleton";
+import { Textarea } from "@repo/ui/components/textarea";
+import { MessagesSquareIcon } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import {
-  buttonClass,
-  ErrorText,
-  MemberState,
-  secondaryButtonClass,
-} from "@/components/member-state";
+import { ErrorText, MemberState } from "@/components/member-state";
 import { apiGetPublic } from "@/lib/api";
 import { useMemberAction, useMemberResource } from "@/lib/member-api";
-
-const field =
-  "w-full rounded-md border bg-background px-3 py-2 text-base focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none";
-const link = "text-sm underline underline-offset-4";
 
 const when = new Intl.DateTimeFormat("en", { dateStyle: "medium" });
 
@@ -52,11 +49,11 @@ function Composer({
     }
   }
   return (
-    <form className="space-y-2" onSubmit={(e) => void submit(e)}>
+    <form className="space-y-3" onSubmit={(e) => void submit(e)}>
       <label className="block text-sm font-medium">
         {label}
-        <textarea
-          className={`${field} mt-1 min-h-24`}
+        <Textarea
+          className="mt-2 min-h-28"
           value={body}
           required
           disabled={busy}
@@ -66,17 +63,13 @@ function Composer({
       </label>
       {action.error !== null && <ErrorText>{action.error}</ErrorText>}
       <div className="flex gap-2">
-        <button type="submit" className={buttonClass} disabled={busy}>
+        <Button type="submit" disabled={busy}>
           {busy ? "Sending…" : "Post"}
-        </button>
+        </Button>
         {onCancel && (
-          <button
-            type="button"
-            className={secondaryButtonClass}
-            onClick={onCancel}
-          >
+          <Button type="button" variant="outline" onClick={onCancel}>
             Cancel
-          </button>
+          </Button>
         )}
       </div>
     </form>
@@ -123,16 +116,25 @@ function CommentItem({
   }
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-3">
       {comment.body === null ? (
-        <p className="text-sm text-muted-foreground italic">Removed</p>
+        <p className="rounded-lg border border-dashed px-4 py-3 text-sm text-muted-foreground italic">
+          Removed
+        </p>
       ) : (
         <>
-          <p className="text-sm">
-            <span className="font-medium">{comment.author}</span>{" "}
-            <span className="text-muted-foreground">
-              · {when.format(new Date(comment.createdAt))}
-              {comment.edited && " · edited"}
+          <p className="flex items-center gap-3 text-sm">
+            <Avatar aria-hidden className="size-9">
+              <AvatarFallback className="bg-ivory-deep font-semibold text-gold-strong">
+                {(comment.author ?? "M").slice(0, 1).toUpperCase()}
+              </AvatarFallback>
+            </Avatar>
+            <span className="leading-snug">
+              <span className="block font-semibold">{comment.author}</span>
+              <span className="text-muted-foreground">
+                {when.format(new Date(comment.createdAt))}
+                {comment.edited && ", edited"}
+              </span>
             </span>
           </p>
           {mode === "edit" ? (
@@ -147,44 +149,58 @@ function CommentItem({
             />
           ) : (
             // Plain text only: rendered as text, never as markup or links.
-            <p className="break-words whitespace-pre-line">{comment.body}</p>
+            <p className="leading-relaxed break-words whitespace-pre-line">
+              {comment.body}
+            </p>
           )}
         </>
       )}
 
       {mine !== null && comment.body !== null && mode === undefined && (
-        <div className="flex flex-wrap gap-3">
+        <div className="flex flex-wrap items-center gap-1">
           {canReply && mine.canComment && (
-            <button
+            <Button
               type="button"
-              className={link}
+              variant="ghost"
+              size="sm"
+              className="-ml-3 text-muted-foreground not-first:ml-0"
               onClick={() => open("reply")}
             >
               Reply
-            </button>
+            </Button>
           )}
           {own?.editableUntil != null && (
-            <button type="button" className={link} onClick={() => open("edit")}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="-ml-3 text-muted-foreground not-first:ml-0"
+              onClick={() => open("edit")}
+            >
               Edit
-            </button>
+            </Button>
           )}
           {own !== undefined && (
-            <button
+            <Button
               type="button"
-              className={link}
+              variant="ghost"
+              size="sm"
+              className="-ml-3 text-muted-foreground not-first:ml-0"
               onClick={() => open("delete")}
             >
               Delete
-            </button>
+            </Button>
           )}
           {own === undefined && !reported && (
-            <button
+            <Button
               type="button"
-              className={link}
+              variant="ghost"
+              size="sm"
+              className="-ml-3 text-muted-foreground not-first:ml-0"
               onClick={() => open("report")}
             >
               Report
-            </button>
+            </Button>
           )}
           {reported && (
             <span role="status" className="text-sm text-muted-foreground">
@@ -208,25 +224,23 @@ function CommentItem({
         />
       )}
       {mode === "delete" && (
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          <span>Delete your comment permanently?</span>
-          <button
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-card p-3.5 text-sm">
+          <span className="mr-auto font-medium">
+            Delete your comment permanently?
+          </span>
+          <Button
             type="button"
-            className={secondaryButtonClass}
+            variant="destructive"
             disabled={action.pending}
             onClick={() =>
               void send("DELETE", `/v1/public/comments/${comment.id}`)
             }
           >
             Delete
-          </button>
-          <button
-            type="button"
-            className={secondaryButtonClass}
-            onClick={close}
-          >
+          </Button>
+          <Button type="button" variant="outline" onClick={close}>
             Keep it
-          </button>
+          </Button>
         </div>
       )}
       {mode === "report" && (
@@ -241,28 +255,20 @@ function CommentItem({
         >
           <label className="block text-sm font-medium">
             Why are you reporting this? (optional)
-            <input
-              className={`${field} mt-1`}
+            <Input
+              className="mt-2"
               value={reason}
               maxLength={COMMENT_LIMITS.reason}
               onChange={(e) => setReason(e.target.value)}
             />
           </label>
           <div className="flex gap-2">
-            <button
-              type="submit"
-              className={secondaryButtonClass}
-              disabled={action.pending}
-            >
+            <Button type="submit" variant="outline" disabled={action.pending}>
               Send report
-            </button>
-            <button
-              type="button"
-              className={secondaryButtonClass}
-              onClick={close}
-            >
+            </Button>
+            <Button type="button" variant="outline" onClick={close}>
               Cancel
-            </button>
+            </Button>
           </div>
         </form>
       )}
@@ -329,35 +335,69 @@ export function Discussion({ slug }: { slug: string }) {
       : 1;
 
   return (
-    <section aria-labelledby="discussion" className="space-y-5">
-      <h2 id="discussion" className="text-lg font-semibold">
+    <section aria-labelledby="discussion" className="space-y-6">
+      <h2
+        id="discussion"
+        className="flex items-baseline gap-3 font-serif text-3xl font-medium tracking-tight"
+      >
         Discussion
+        {list !== undefined && list !== "failed" && list.total > 0 && (
+          <span className="font-sans text-sm font-normal tracking-normal text-muted-foreground">
+            {list.total} {list.total === 1 ? "comment" : "comments"}
+          </span>
+        )}
       </h2>
       {list === undefined && (
-        <p role="status" className="text-sm text-muted-foreground">
-          Loading comments…
-        </p>
+        <div className="space-y-6">
+          <span role="status" className="sr-only">
+            Loading comments…
+          </span>
+          {[0, 1].map((i) => (
+            <div key={i} className="space-y-3">
+              <div className="flex items-center gap-3">
+                <Skeleton className="size-9 rounded-full" />
+                <Skeleton className="h-4 w-32" />
+              </div>
+              <Skeleton className="h-4 w-11/12" />
+            </div>
+          ))}
+        </div>
       )}
       {list === "failed" && (
-        <div className="space-y-2">
+        <div className="space-y-3">
           <ErrorText>Comments could not be loaded.</ErrorText>
-          <button
+          <Button
             type="button"
-            className={secondaryButtonClass}
+            variant="outline"
             onClick={() => setVersion((n) => n + 1)}
           >
             Try again
-          </button>
+          </Button>
         </div>
       )}
       {list !== undefined && list !== "failed" && (
         <>
           {list.total === 0 && (
-            <p className="text-sm text-muted-foreground">No comments yet.</p>
+            <div className="flex items-center gap-4 rounded-lg border border-dashed border-border-strong px-5 py-6">
+              <MessagesSquareIcon
+                aria-hidden
+                strokeWidth={1.5}
+                className="size-7 shrink-0 text-gold"
+              />
+              <p className="text-sm leading-relaxed text-muted-foreground">
+                <span className="block font-semibold text-foreground">
+                  No comments yet.
+                </span>
+                Share what stood out to you.
+              </p>
+            </div>
           )}
           <ul className="divide-y">
             {list.items.map((comment) => (
-              <li key={comment.id} className="space-y-3 py-4">
+              <li
+                key={comment.id}
+                className="space-y-5 py-6 first:pt-0 last:pb-0"
+              >
                 <CommentItem
                   comment={comment}
                   slug={slug}
@@ -366,7 +406,7 @@ export function Discussion({ slug }: { slug: string }) {
                   changed={changed}
                 />
                 {comment.replies.length > 0 && (
-                  <ul className="space-y-4 border-l-2 pl-4">
+                  <ul className="ml-4 space-y-5 border-l-2 border-ivory-deep pl-5 sm:ml-12">
                     {comment.replies.map((reply) => (
                       <li key={reply.id}>
                         <CommentItem
@@ -385,22 +425,22 @@ export function Discussion({ slug }: { slug: string }) {
           </ul>
           {pages > 1 && (
             <nav aria-label="Comment pages" className="flex gap-2">
-              <button
+              <Button
                 type="button"
-                className={secondaryButtonClass}
+                variant="outline"
                 disabled={page <= 1}
                 onClick={() => setPage(page - 1)}
               >
                 Earlier
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
-                className={secondaryButtonClass}
+                variant="outline"
                 disabled={page >= pages}
                 onClick={() => setPage(page + 1)}
               >
                 Later
-              </button>
+              </Button>
             </nav>
           )}
         </>
@@ -410,6 +450,7 @@ export function Discussion({ slug }: { slug: string }) {
         resource={me.resource}
         onRetry={me.reload}
         signedOut="Sign in to join the discussion."
+        skeleton={<Skeleton className="h-28 rounded-lg" />}
       >
         {(data) =>
           data.canComment ? (

@@ -1,8 +1,10 @@
 import { MessageBody } from "@repo/ui/components/message-body";
+import { BackLink } from "@repo/ui/components/links";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
-import { formatDate, getAnnouncement } from "@/lib/content";
+import { PostedOn } from "@/components/announcement-list";
+import { PageMain } from "@/components/page";
+import { getAnnouncement } from "@/lib/content";
 
 type Params = Promise<{ slug: string }>;
 
@@ -20,25 +22,21 @@ export default async function AnnouncementPage({ params }: { params: Params }) {
   if (item === null) notFound();
 
   return (
-    <main className="mx-auto max-w-3xl space-y-6 px-6 py-12">
-      <nav aria-label="Breadcrumb" className="text-sm">
-        <Link href="/announcements" className="underline underline-offset-4">
-          ← All announcements
-        </Link>
+    <PageMain>
+      <nav aria-label="Breadcrumb">
+        <BackLink href="/announcements">All announcements</BackLink>
       </nav>
-      <article className="space-y-5">
-        <header className="space-y-2">
-          <h1 className="text-3xl font-semibold tracking-tight text-balance">
+      <article className="mt-6">
+        <header className="space-y-3 border-b pb-8">
+          <h1 className="font-serif text-4xl leading-[1.1] font-medium tracking-tight text-balance sm:text-5xl">
             {item.title}
           </h1>
-          <p className="text-muted-foreground">
-            <time dateTime={item.publishedAt}>
-              {formatDate(item.publishedAt)}
-            </time>
-          </p>
+          <PostedOn iso={item.publishedAt} />
         </header>
-        <MessageBody body={item.body} />
+        <div className="mt-9 max-w-[39rem]">
+          <MessageBody body={item.body} />
+        </div>
       </article>
-    </main>
+    </PageMain>
   );
 }

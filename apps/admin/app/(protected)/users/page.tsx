@@ -1,15 +1,15 @@
 import { auth } from "@clerk/nextjs/server";
 import type { SuspendedMemberListResponse, UsersResponse } from "@repo/types";
-import {
-  Badge,
-  Card,
-  Feedback,
-  Page,
-  secondaryButtonClass,
-  Unavailable,
-} from "@/components/admin-ui";
+import { Avatar, AvatarFallback } from "@repo/ui/components/avatar";
+import { Badge } from "@repo/ui/components/badge";
+import { linkClass } from "@repo/ui/components/links";
+import { BanIcon } from "lucide-react";
+import Link from "next/link";
+import { Card, Feedback, Page, Unavailable } from "@/components/admin-ui";
+import { ConfirmAction, SubmitButton } from "@/components/confirm-action";
 import { SuspendedMembers } from "@/components/suspended-members";
 import { loadAdmin } from "@/lib/admin-data";
+import { ACCOUNT_STATUS, initials, ROLE_NAMES } from "@/lib/format";
 import { addContributorAction, setUserStatusAction } from "../actions";
 
 export default async function UsersPage({
@@ -41,83 +41,96 @@ export default async function UsersPage({
   return (
     <Page
       title="Accounts"
-      intro="Administration accounts, and members whose access is suspended. SUPER_ADMIN is granted only from the server terminal, never here."
+      intro="Administration accounts, and members whose access is suspended. Platform administrators are added only from the server terminal."
     >
       <Feedback searchParams={params} />
       <Card title="Administration accounts">
-        <ul className="divide-y text-sm">
-          {list.data.users.map((u) => (
-            <li
-              key={u.id}
-              className="flex flex-wrap items-center justify-between gap-3 py-3"
-            >
-              <span className="space-y-1">
-                <span className="block font-medium">
-                  {u.name ?? "(no name)"}
-                </span>
-                <span className="block text-muted-foreground">
-                  {u.email ?? "no email"}
-                </span>
-                <span className="flex flex-wrap gap-1.5">
-                  <Badge
-                    tone={u.accountStatus === "ACTIVE" ? "default" : "warning"}
-                  >
-                    {u.accountStatus}
-                  </Badge>
+        <ul className="-my-2 divide-y text-sm">
+          {list.data.users.map((u) => {
+            const name = u.name ?? "(no name)";
+            const active = u.accountStatus === "ACTIVE";
+            return (
+              <li
+                key={u.id}
+                className="flex flex-wrap items-center gap-x-4 gap-y-3 py-4"
+              >
+                <Avatar aria-hidden className="size-10">
+                  <AvatarFallback className="bg-muted font-semibold">
+                    {initials(u.name)}
+                  </AvatarFallback>
+                </Avatar>
+                <div className="min-w-0 flex-1 basis-56">
+                  <p className="font-medium">{name}</p>
+                  <p className="truncate text-muted-foreground">
+                    {u.email ?? "no email"}
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
                   {u.roles.map((r) => (
-                    <Badge key={r}>{r}</Badge>
+                    <Badge key={r} variant="info">
+                      {ROLE_NAMES[r]}
+                    </Badge>
                   ))}
-                  {u.contributorStatus === "SUSPENDED" && (
-                    <Badge tone="warning">contributor suspended</Badge>
+                  {!active && (
+                    <Badge variant="warning">
+                      <BanIcon aria-hidden />
+                      {ACCOUNT_STATUS[u.accountStatus]}
+                    </Badge>
                   )}
-                </span>
-              </span>
-              {!u.roles.includes("SUPER_ADMIN") &&
-                (u.accountStatus === "ACTIVE" ||
-                  u.accountStatus === "SUSPENDED") && (
-                  <span className="flex gap-2">
-                    <form action={setUserStatusAction}>
-                      <input type="hidden" name="userId" value={u.id} />
-                      <input
-                        type="hidden"
-                        name="status"
-                        value={
-                          u.accountStatus === "ACTIVE" ? "SUSPENDED" : "ACTIVE"
-                        }
-                      />
-                      <button type="submit" className={secondaryButtonClass}>
-                        {u.accountStatus === "ACTIVE"
-                          ? "Suspend"
-                          : "Reactivate"}
-                      </button>
-                    </form>
-                    {u.contributorStatus === null &&
-                      u.accountStatus === "ACTIVE" && (
+                  {u.contributorStatus === "SUSPENDED" && (
+                    <Badge variant="warning">
+                      <BanIcon aria-hidden />
+                      Contributor access suspended
+                    </Badge>
+                  )}
+                </div>
+                {!u.roles.includes("SUPER_ADMIN") &&
+                  (active || u.accountStatus === "SUSPENDED") && (
+                    <div className="flex flex-wrap gap-2">
+                      {u.contributorStatus === null && active && (
                         <form action={addContributorAction}>
                           <input type="hidden" name="userId" value={u.id} />
-                          <button
-                            type="submit"
-                            className={secondaryButtonClass}
-                          >
+                          <SubmitButton variant="outline" size="sm">
                             Make Contributor
-                          </button>
+                          </SubmitButton>
                         </form>
                       )}
-                  </span>
-                )}
-            </li>
-          ))}
+                      {active ? (
+                        <ConfirmAction
+                          action={setUserStatusAction}
+                          fields={{ userId: u.id, status: "SUSPENDED" }}
+                          size="sm"
+                          trigger="Suspend"
+                          title={`Suspend ${name}?`}
+                          description="They keep their roles but cannot use any of them until you reactivate the account."
+                          confirm="Suspend account"
+                        />
+                      ) : (
+                        <form action={setUserStatusAction}>
+                          <input type="hidden" name="userId" value={u.id} />
+                          <input type="hidden" name="status" value="ACTIVE" />
+                          <SubmitButton variant="outline" size="sm">
+                            Reactivate
+                          </SubmitButton>
+                        </form>
+                      )}
+                    </div>
+                  )}
+              </li>
+            );
+          })}
         </ul>
       </Card>
       {suspended.ok && (
         <SuspendedMembers list={suspended.data} action={setUserStatusAction} />
       )}
-      <Card title="Contributor permissions">
-        <p className="text-sm text-muted-foreground">
-          Manage Contributor permissions and status under Contributors (you hold
-          contributors.manage).
-        </p>
-      </Card>
+      <p className="text-sm text-muted-foreground">
+        What each Contributor may do is set under{" "}
+        <Link href="/contributors" className={linkClass}>
+          Contributors
+        </Link>
+        .
+      </p>
     </Page>
   );
 }

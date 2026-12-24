@@ -2,6 +2,24 @@
 
 import { ANNOUNCEMENT_LIMITS } from "@repo/content";
 import type { AdminAnnouncement } from "@repo/types";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@repo/ui/components/alert-dialog";
+import { Button } from "@repo/ui/components/button";
+import { Input } from "@repo/ui/components/input";
+import { Skeleton } from "@repo/ui/components/skeleton";
+import { toast } from "@repo/ui/components/sonner";
+import { Spinner } from "@repo/ui/components/spinner";
+import { Textarea } from "@repo/ui/components/textarea";
+import { ArchiveIcon, GlobeIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useUnsavedWarning } from "@repo/ui/hooks/use-unsaved-warning";
 import { useState, useSyncExternalStore, useTransition } from "react";
@@ -11,13 +29,7 @@ import {
   transitionAnnouncementAction,
   type AnnouncementActionResult,
 } from "@/app/(protected)/announcements/actions";
-import {
-  Badge,
-  buttonClass,
-  Card,
-  inputClass,
-  secondaryButtonClass,
-} from "@/components/admin-ui";
+import { Card, Notice } from "@/components/admin-ui";
 
 /** ISO to the value of a datetime-local input, in the browser's time zone. */
 function toLocal(iso: string | null): string {
@@ -44,7 +56,6 @@ function Editor({ initial }: { initial: AdminAnnouncement | null }) {
   );
   const [dirty, setDirty] = useState(false);
   const [status, setStatus] = useState<{ error: boolean; text: string }>();
-  const [confirmArchive, setConfirmArchive] = useState(false);
   const [pending, startTransition] = useTransition();
   useUnsavedWarning(dirty);
   const readOnly = item !== null && !item.canEdit;
@@ -64,6 +75,7 @@ function Editor({ initial }: { initial: AdminAnnouncement | null }) {
     setPublishAt(toLocal(result.data.publishAt));
     setDirty(false);
     setStatus({ error: false, text: done });
+    toast.success(done);
   }
 
   function save() {
@@ -94,7 +106,6 @@ function Editor({ initial }: { initial: AdminAnnouncement | null }) {
         await transitionAnnouncementAction(item.id, item.version, action),
         action === "publish" ? "Published." : "Archived.",
       );
-      setConfirmArchive(false);
     });
   };
 
@@ -106,41 +117,65 @@ function Editor({ initial }: { initial: AdminAnnouncement | null }) {
       }}
     >
       {/* Nothing typed during a save could be kept, so nothing can be typed. */}
-      <fieldset disabled={pending} className="space-y-6">
+      <fieldset disabled={pending} className="max-w-4xl space-y-5">
         {item !== null && (
           <Card title="Publication">
-            <p className="flex items-center gap-2 text-sm">
-              <Badge>{item.status.toLowerCase()}</Badge>
-              {item.status === "PUBLISHED" &&
-                (item.isLive ? "Visible to visitors now." : "Not visible now.")}
+            <p className="flex items-center gap-2 text-sm text-muted-foreground">
+              {item.status === "PUBLISHED"
+                ? item.isLive
+                  ? "Visitors can see this now."
+                  : "Published, but outside its dates: visitors cannot see it now."
+                : item.status === "ARCHIVED"
+                  ? "Archived. It cannot be changed."
+                  : "Only administrators can see this."}
             </p>
             <div className="flex flex-wrap items-center gap-2">
               {item.actions.includes("publish") && (
-                <button
+                <Button
                   type="button"
-                  className={secondaryButtonClass}
                   disabled={pending || dirty}
                   onClick={() => transition("publish")}
                 >
+                  <GlobeIcon aria-hidden />
                   Publish
-                </button>
+                </Button>
               )}
               {item.actions.includes("archive") && (
-                <button
-                  type="button"
-                  className={secondaryButtonClass}
-                  disabled={pending || dirty}
-                  onClick={() =>
-                    confirmArchive
-                      ? transition("archive")
-                      : setConfirmArchive(true)
-                  }
-                >
-                  {confirmArchive ? "Confirm: archive permanently" : "Archive…"}
-                </button>
+                <AlertDialog>
+                  <AlertDialogTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={pending || dirty}
+                    >
+                      <ArchiveIcon aria-hidden />
+                      Archive
+                    </Button>
+                  </AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>
+                        Archive this announcement?
+                      </AlertDialogTitle>
+                      <AlertDialogDescription>
+                        It leaves the public site and cannot be changed or
+                        published again.
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>Cancel</AlertDialogCancel>
+                      <AlertDialogAction
+                        variant="destructive"
+                        onClick={() => transition("archive")}
+                      >
+                        Archive for good
+                      </AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
               )}
               {dirty && (
-                <span className="text-xs text-muted-foreground">
+                <span className="text-sm text-muted-foreground">
                   Save your changes first.
                 </span>
               )}
@@ -148,10 +183,9 @@ function Editor({ initial }: { initial: AdminAnnouncement | null }) {
           </Card>
         )}
         <Card title="Announcement">
-          <label className="flex flex-col gap-1 text-sm font-medium">
+          <label className="flex flex-col gap-2 text-sm font-medium">
             Title
-            <input
-              className={inputClass}
+            <Input
               value={title}
               required
               maxLength={ANNOUNCEMENT_LIMITS.title}
@@ -159,36 +193,35 @@ function Editor({ initial }: { initial: AdminAnnouncement | null }) {
               onChange={(e) => edit(setTitle)(e.target.value)}
             />
           </label>
-          <label className="flex flex-col gap-1 text-sm font-medium">
+          <label className="flex flex-col gap-2 text-sm font-medium">
             Text
-            <textarea
-              className={inputClass}
-              rows={8}
+            <Textarea
+              rows={10}
               value={body}
               maxLength={ANNOUNCEMENT_LIMITS.body}
               disabled={readOnly}
               onChange={(e) => edit(setBody)(e.target.value)}
             />
-            <span className="text-xs font-normal text-muted-foreground">
-              The same simple formatting as sermons.
+            <span className="text-sm font-normal text-muted-foreground">
+              For an event, write its date, time and place here: the site shows
+              only the day this was posted. The same simple formatting as
+              sermons.
             </span>
           </label>
-          <div className="flex flex-wrap gap-4">
-            <label className="flex flex-col gap-1 text-sm font-medium">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="flex flex-col gap-2 text-sm font-medium">
               Show from (empty: when published)
-              <input
+              <Input
                 type="datetime-local"
-                className={inputClass}
                 value={publishAt}
                 disabled={readOnly}
                 onChange={(e) => edit(setPublishAt)(e.target.value)}
               />
             </label>
-            <label className="flex flex-col gap-1 text-sm font-medium">
+            <label className="flex flex-col gap-2 text-sm font-medium">
               Hide after (optional)
-              <input
+              <Input
                 type="datetime-local"
-                className={inputClass}
                 value={expiresAt}
                 disabled={readOnly}
                 onChange={(e) => edit(setExpiresAt)(e.target.value)}
@@ -196,20 +229,19 @@ function Editor({ initial }: { initial: AdminAnnouncement | null }) {
             </label>
           </div>
         </Card>
-        {status !== undefined && (
-          <p
-            role={status.error ? "alert" : "status"}
-            className={
-              status.error ? "text-sm text-destructive" : "text-sm font-medium"
-            }
-          >
-            {status.text}
-          </p>
+        {status?.error === true && (
+          <Notice tone="destructive">{status.text}</Notice>
         )}
         {!readOnly && (
-          <button type="submit" className={buttonClass} disabled={pending}>
-            {pending ? "Working…" : item === null ? "Create draft" : "Save"}
-          </button>
+          <div className="sticky bottom-0 z-20 -mx-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t bg-card/95 px-4 py-3 backdrop-blur-md sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
+            <Button type="submit" disabled={pending}>
+              {pending && <Spinner aria-hidden />}
+              {pending ? "Working…" : item === null ? "Create draft" : "Save"}
+            </Button>
+            <span role="status" className="text-sm text-muted-foreground">
+              {dirty ? "Unsaved changes" : (status?.text ?? "")}
+            </span>
+          </div>
         )}
       </fieldset>
     </form>
@@ -225,5 +257,14 @@ export function AnnouncementEditor(props: {
     () => true,
     () => false,
   );
-  return browser ? <Editor {...props} /> : <p role="status">Loading…</p>;
+  return browser ? (
+    <Editor {...props} />
+  ) : (
+    <div>
+      <span role="status" className="sr-only">
+        Loading…
+      </span>
+      <Skeleton className="h-96 rounded-xl" />
+    </div>
+  );
 }

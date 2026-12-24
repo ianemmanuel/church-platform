@@ -2,12 +2,10 @@
 
 import { DISPLAY_NAME_LIMITS } from "@repo/content";
 import type { MemberMeResponse } from "@repo/types";
+import { Button } from "@repo/ui/components/button";
+import { Input } from "@repo/ui/components/input";
 import { useState } from "react";
-import {
-  ErrorText,
-  MemberState,
-  secondaryButtonClass,
-} from "@/components/member-state";
+import { ErrorText, MemberState } from "@/components/member-state";
 import { useMemberAction, useMemberResource } from "@/lib/member-api";
 
 function Form({
@@ -31,16 +29,17 @@ function Form({
 
   return (
     <form
-      className="space-y-2"
+      className="space-y-4 rounded-xl border bg-card p-5 shadow-resting sm:p-6"
       onSubmit={(e) => {
         e.preventDefault();
         void save();
       }}
     >
-      <label className="block text-sm font-medium">
+      <label className="flex flex-col gap-2 text-sm font-medium">
         Name shown beside your comments
-        <input
-          className="mt-1 block w-full max-w-xs rounded-md border bg-background px-3 py-2 text-base"
+        <Input
+          className="max-w-sm"
+          autoComplete="nickname"
           value={name}
           maxLength={DISPLAY_NAME_LIMITS.max}
           placeholder={me.firstName ?? "Member"}
@@ -54,11 +53,11 @@ function Form({
         Leave it empty to use your first name.
       </p>
       {error !== null && <ErrorText>{error}</ErrorText>}
-      <button type="submit" className={secondaryButtonClass} disabled={pending}>
+      <Button type="submit" variant="outline" disabled={pending}>
         Save name
-      </button>
+      </Button>
       {done && (
-        <span role="status" className="ml-3 text-sm">
+        <span role="status" className="ml-3 text-sm font-medium text-success">
           Saved.
         </span>
       )}

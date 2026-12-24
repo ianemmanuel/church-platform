@@ -3,19 +3,26 @@ import type {
   PastorOverviewResponse,
   PermissionCatalogueResponse,
 } from "@repo/types";
+import { Avatar, AvatarFallback } from "@repo/ui/components/avatar";
+import { Badge } from "@repo/ui/components/badge";
+import { Checkbox } from "@repo/ui/components/checkbox";
+import { Input } from "@repo/ui/components/input";
 import {
-  Badge,
-  buttonClass,
+  NativeSelect,
+  NativeSelectOption,
+} from "@repo/ui/components/native-select";
+import { EmptyState } from "@repo/ui/components/empty-state";
+import { MailIcon, UserRoundIcon } from "lucide-react";
+import {
   Card,
   Feedback,
-  inputClass,
   Page,
   PermissionChecklist,
-  PermissionList,
-  secondaryButtonClass,
   Unavailable,
 } from "@/components/admin-ui";
+import { ConfirmAction, SubmitButton } from "@/components/confirm-action";
 import { loadAdmin } from "@/lib/admin-data";
+import { formatDay, INVITATION_STATUS, initials } from "@/lib/format";
 import {
   appointPastorAction,
   endPastorAction,
@@ -24,8 +31,7 @@ import {
   setPastorPermissionsAction,
 } from "../actions";
 
-const date = (iso: string | null) =>
-  iso === null ? "—" : new Date(iso).toLocaleDateString();
+const date = (iso: string | null) => (iso === null ? "today" : formatDay(iso));
 
 export default async function PastorPage({
   searchParams,
@@ -50,144 +56,177 @@ export default async function PastorPage({
   return (
     <Page
       title="Pastor"
-      intro="One active Pastor at a time. Every change here is checked by the API (pastor.appoint)."
+      intro="The church has one active Pastor at a time. An invited Pastor takes office only on accepting."
     >
       <Feedback searchParams={params} />
 
-      <Card title="Current Pastor">
-        {active === null ? (
-          <p className="text-sm text-muted-foreground">No active Pastor.</p>
-        ) : (
-          <div className="space-y-3 text-sm">
-            <p>
-              <span className="font-medium">
-                {active.user?.name ?? "(no name)"}
-              </span>{" "}
-              <span className="text-muted-foreground">
-                {active.user?.email}
-              </span>{" "}
-              · since {date(active.activatedAt)}
-            </p>
-            <PermissionList permissions={active.permissions} />
-            <form action={endPastorAction} className="flex items-center gap-3">
-              <label className="flex items-center gap-2">
-                <input type="checkbox" name="confirm" required /> I want to end
-                this appointment
-              </label>
-              <button type="submit" className={secondaryButtonClass}>
-                End appointment
-              </button>
-            </form>
-          </div>
-        )}
-      </Card>
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <Card title="Current Pastor">
+          {active === null ? (
+            <EmptyState icon={<UserRoundIcon />} title="No active Pastor">
+              Invite someone, or appoint an existing account.
+            </EmptyState>
+          ) : (
+            <>
+              <div className="flex items-center gap-4">
+                <Avatar aria-hidden className="size-14">
+                  <AvatarFallback className="bg-primary text-lg font-semibold text-primary-foreground">
+                    {initials(active.user?.name ?? null)}
+                  </AvatarFallback>
+                </Avatar>
+                <div className="min-w-0 text-sm">
+                  <p className="text-lg font-semibold">
+                    {active.user?.name ?? "(no name)"}
+                  </p>
+                  <p className="truncate text-muted-foreground">
+                    {active.user?.email}
+                  </p>
+                  <p className="text-muted-foreground">
+                    Since {date(active.activatedAt)}
+                  </p>
+                </div>
+              </div>
+              <div className="border-t pt-4">
+                <ConfirmAction
+                  action={endPastorAction}
+                  fields={{ confirm: "on" }}
+                  trigger="End appointment"
+                  title="End this appointment?"
+                  description={`${active.user?.name ?? "The Pastor"} loses every permission of the office immediately. Sermons they wrote or approved stay.`}
+                  confirm="End appointment"
+                />
+              </div>
+            </>
+          )}
+        </Card>
+
+        <Card title="Pending invitation">
+          {pendingInvitation === null ? (
+            <EmptyState icon={<MailIcon />} title="No invitation is pending" />
+          ) : (
+            <div className="space-y-4 text-sm">
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="min-w-0 flex-1 font-medium break-all">
+                  {pendingInvitation.email}
+                </span>
+                <Badge variant="muted">
+                  {INVITATION_STATUS[pendingInvitation.status]}
+                </Badge>
+              </div>
+              {pendingInvitation.expiresAt !== null && (
+                <p className="text-muted-foreground">
+                  Expires {date(pendingInvitation.expiresAt)}
+                </p>
+              )}
+              <ConfirmAction
+                action={revokeInvitationAction}
+                fields={{
+                  invitationId: pendingInvitation.id,
+                  section: "/pastor",
+                }}
+                trigger="Withdraw"
+                title="Withdraw this invitation?"
+                description={`The link sent to ${pendingInvitation.email} stops working.`}
+                confirm="Withdraw invitation"
+              />
+            </div>
+          )}
+        </Card>
+      </div>
 
       {active !== null && catalogue.ok && (
-        <Card title="Pastor's permissions">
-          <form action={setPastorPermissionsAction} className="space-y-4">
+        <Card title="What the Pastor can do">
+          <form action={setPastorPermissionsAction} className="space-y-5">
             <PermissionChecklist
               catalogue={catalogue.data.permissions}
               pools={["PASTOR", "CONTRIBUTOR"]}
               assigned={active.permissions}
             />
-            <button type="submit" className={buttonClass}>
-              Save permissions
-            </button>
+            <SubmitButton>Save permissions</SubmitButton>
           </form>
         </Card>
       )}
 
-      <Card title="Pending Pastor invitation">
-        {pendingInvitation === null ? (
-          <p className="text-sm text-muted-foreground">
-            None. A pending invitation is not a Pastor until accepted.
-          </p>
-        ) : (
-          <div className="flex items-center justify-between gap-4 text-sm">
-            <span>
-              {pendingInvitation.email}{" "}
-              <Badge>{pendingInvitation.status}</Badge>{" "}
-              <span className="text-muted-foreground">
-                expires {date(pendingInvitation.expiresAt)}
-              </span>
-            </span>
-            <form action={revokeInvitationAction}>
-              <input
-                type="hidden"
-                name="invitationId"
-                value={pendingInvitation.id}
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <Card title="Invite a Pastor">
+          <form action={invitePastorAction} className="space-y-4">
+            <label className="flex flex-col gap-2 text-sm font-medium">
+              Email address
+              <Input
+                type="email"
+                name="email"
+                required
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="pastor@example.org"
               />
-              <input type="hidden" name="section" value="/pastor" />
-              <button type="submit" className={secondaryButtonClass}>
-                Revoke
-              </button>
-            </form>
-          </div>
-        )}
-      </Card>
-
-      <Card title="Invite a Pastor">
-        <form action={invitePastorAction} className="space-y-3 text-sm">
-          <input
-            type="email"
-            name="email"
-            required
-            placeholder="pastor@example.org"
-            className={`${inputClass} w-full`}
-          />
-          {active !== null && (
-            <label className="flex items-center gap-2">
-              <input type="checkbox" name="replaceActive" /> Replace the current
-              Pastor when this invitation is accepted
             </label>
-          )}
-          <button type="submit" className={buttonClass}>
-            Send invitation
-          </button>
-        </form>
-      </Card>
-
-      <Card title="Appoint an existing account">
-        {candidates.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            No other active privileged accounts.
-          </p>
-        ) : (
-          <form action={appointPastorAction} className="space-y-3 text-sm">
-            <select name="userId" required className={`${inputClass} w-full`}>
-              {candidates.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name ?? "(no name)"} — {c.email ?? "no email"}
-                </option>
-              ))}
-            </select>
             {active !== null && (
-              <label className="flex items-center gap-2">
-                <input type="checkbox" name="replaceActive" /> Replace the
-                current Pastor now
+              <label className="flex min-h-11 items-center gap-3 text-sm">
+                <Checkbox name="replaceActive" />
+                Replace the current Pastor when this invitation is accepted
               </label>
             )}
-            <button type="submit" className={buttonClass}>
-              Appoint
-            </button>
+            <SubmitButton>
+              <MailIcon aria-hidden />
+              Send invitation
+            </SubmitButton>
           </form>
-        )}
-      </Card>
+        </Card>
+
+        <Card title="Appoint an existing account">
+          {candidates.length === 0 ? (
+            <EmptyState
+              icon={<UserRoundIcon />}
+              title="No other active accounts"
+            />
+          ) : (
+            <form action={appointPastorAction} className="space-y-4">
+              <label className="flex flex-col gap-2 text-sm font-medium">
+                Account
+                <NativeSelect name="userId" required>
+                  {candidates.map((c) => (
+                    <NativeSelectOption key={c.id} value={c.id}>
+                      {c.name ?? "(no name)"} ({c.email ?? "no email"})
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+              </label>
+              {active !== null && (
+                <label className="flex min-h-11 items-center gap-3 text-sm">
+                  <Checkbox name="replaceActive" />
+                  Replace the current Pastor now
+                </label>
+              )}
+              <SubmitButton>Appoint</SubmitButton>
+            </form>
+          )}
+        </Card>
+      </div>
 
       <Card title="History">
         {history.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            No earlier appointments.
+            There are no earlier appointments.
           </p>
         ) : (
-          <ul className="space-y-1 text-sm">
+          <ul className="-my-2 divide-y text-sm">
             {history.map((h) => (
-              <li key={h.id}>
-                {h.user?.name ?? "(invitation not accepted)"} ·{" "}
-                <Badge>{h.status}</Badge>{" "}
-                <span className="text-muted-foreground">
-                  {date(h.activatedAt)} – {date(h.endedAt)} {h.endReason ?? ""}
+              <li
+                key={h.id}
+                className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3"
+              >
+                <span className="flex-1 font-medium">
+                  {h.user?.name ?? "(invitation not accepted)"}
                 </span>
+                <span className="text-muted-foreground">
+                  {h.activatedAt === null
+                    ? "Never took office"
+                    : `${date(h.activatedAt)} to ${date(h.endedAt)}`}
+                </span>
+                <Badge variant="muted">
+                  {h.status.charAt(0) + h.status.slice(1).toLowerCase()}
+                </Badge>
               </li>
             ))}
           </ul>

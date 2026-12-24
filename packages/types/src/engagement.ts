@@ -17,6 +17,8 @@ export interface AnalyticsResponse {
   topSermons: {
     slug: string;
     title: string;
+    /** Signed URL of the live cover: expires, never store it. */
+    coverUrl: string | null;
     views: number;
     reads: number;
   }[];

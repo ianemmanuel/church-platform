@@ -3,13 +3,20 @@
 import { BIBLE_BOOKS } from "@repo/content";
 import type { StudyNoteListResponse } from "@repo/types";
 import { scriptureLabel } from "@repo/ui/lib/scripture";
+import { Button } from "@repo/ui/components/button";
+import { Input } from "@repo/ui/components/input";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@repo/ui/components/native-select";
+import { Skeleton } from "@repo/ui/components/skeleton";
+import { EmptyState } from "@repo/ui/components/empty-state";
+import { linkClass } from "@repo/ui/components/links";
+import { NotebookPenIcon } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
-import { MemberState, secondaryButtonClass } from "@/components/member-state";
+import { MemberState } from "@/components/member-state";
 import { useMemberResource } from "@/lib/member-api";
-
-const field =
-  "rounded-md border bg-background px-3 py-2 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none";
 
 export type NoteFilters = {
   q?: string;
@@ -35,12 +42,12 @@ export function NoteList({ initial }: { initial: NoteFilters }) {
   const filtered = Object.values(filters).some(Boolean);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-7">
       <form
         key={cleared}
         role="search"
         aria-label="Search your notes"
-        className="flex flex-wrap items-end gap-3"
+        className="grid gap-4 rounded-xl border bg-ivory p-4 sm:grid-cols-[1.4fr_1fr_1fr_auto_auto] sm:items-end sm:p-5"
         onSubmit={(e) => {
           e.preventDefault();
           const data = new FormData(e.currentTarget);
@@ -56,47 +63,41 @@ export function NoteList({ initial }: { initial: NoteFilters }) {
           setPage(1);
         }}
       >
-        <label className="flex flex-col gap-1 text-sm font-medium">
+        <label className="flex flex-col gap-1.5 text-sm font-medium">
           Words
-          <input
-            name="q"
-            defaultValue={filters.q}
-            maxLength={100}
-            className={field}
-          />
+          <Input name="q" defaultValue={filters.q} maxLength={100} />
         </label>
-        <label className="flex flex-col gap-1 text-sm font-medium">
+        <label className="flex flex-col gap-1.5 text-sm font-medium">
           Book
-          <select name="book" defaultValue={filters.book} className={field}>
-            <option value="">Any</option>
+          <NativeSelect name="book" defaultValue={filters.book}>
+            <NativeSelectOption value="">Any</NativeSelectOption>
             {BIBLE_BOOKS.map((book) => (
-              <option key={book.id} value={book.id}>
+              <NativeSelectOption key={book.id} value={book.id}>
                 {book.name}
-              </option>
+              </NativeSelectOption>
             ))}
-          </select>
+          </NativeSelect>
         </label>
-        <label className="flex flex-col gap-1 text-sm font-medium">
+        <label className="flex flex-col gap-1.5 text-sm font-medium">
           Tag
-          <input
+          <Input
             name="tag"
             list="note-tags"
             defaultValue={filters.tag}
             maxLength={30}
-            className={field}
           />
           <datalist id="note-tags">
             {resource.status === "ready" &&
               resource.data.tags.map((tag) => <option key={tag} value={tag} />)}
           </datalist>
         </label>
-        <button type="submit" className={secondaryButtonClass}>
+        <Button type="submit" variant="outline">
           Search
-        </button>
+        </Button>
         {filtered && (
           <Link
             href="/account/notes"
-            className="pb-2 text-sm underline"
+            className={`inline-flex min-h-11 items-center text-sm md:min-h-9.5 ${linkClass}`}
             onClick={() => {
               setFilters({});
               setPage(1);
@@ -115,7 +116,17 @@ export function NoteList({ initial }: { initial: NoteFilters }) {
         </p>
       )}
 
-      <MemberState resource={resource} onRetry={reload}>
+      <MemberState
+        resource={resource}
+        onRetry={reload}
+        skeleton={
+          <div className="space-y-3">
+            {[0, 1, 2].map((i) => (
+              <Skeleton key={i} className="h-28 rounded-xl" />
+            ))}
+          </div>
+        }
+      >
         {(list) => {
           const pages = Math.max(1, Math.ceil(list.total / list.pageSize));
           return (
@@ -127,13 +138,24 @@ export function NoteList({ initial }: { initial: NoteFilters }) {
                     : "You have no notes yet."
                   : `${list.total} ${list.total === 1 ? "note" : "notes"}`}
               </p>
+              {list.total === 0 && (
+                <EmptyState
+                  framed
+                  icon={<NotebookPenIcon />}
+                  title={filtered ? "Nothing matches" : "Your first note"}
+                >
+                  {filtered
+                    ? "Try fewer words, another book or another tag."
+                    : "Write down what you are learning. Only you can see it."}
+                </EmptyState>
+              )}
               <ul className="space-y-3">
                 {list.items.map((note) => (
                   <li
                     key={note.id}
-                    className="relative space-y-1 rounded-xl border bg-card p-4 focus-within:ring-2 focus-within:ring-ring hover:bg-accent/40"
+                    className="relative space-y-1.5 rounded-xl border bg-card p-5 shadow-resting transition-shadow duration-(--duration-slow) focus-within:ring-[3px] focus-within:ring-ring hover:shadow-raised"
                   >
-                    <h2 className="font-semibold">
+                    <h2 className="font-serif text-xl font-medium tracking-tight">
                       <Link
                         href={`/account/notes/${note.id}`}
                         className="after:absolute after:inset-0 focus:outline-none"
@@ -142,37 +164,39 @@ export function NoteList({ initial }: { initial: NoteFilters }) {
                       </Link>
                     </h2>
                     {note.excerpt !== "" && (
-                      <p className="text-sm">{note.excerpt}</p>
+                      <p className="line-clamp-2 text-sm leading-relaxed text-muted-foreground">
+                        {note.excerpt}
+                      </p>
                     )}
-                    <p className="text-sm text-muted-foreground">
+                    <p className="text-sm font-medium text-gold-strong empty:hidden">
                       {[
                         note.scripture.map(scriptureLabel).join(" · "),
                         note.tags.join(", "),
                       ]
                         .filter(Boolean)
-                        .join(" — ")}
+                        .join(" · ")}
                     </p>
                   </li>
                 ))}
               </ul>
               {pages > 1 && (
                 <nav aria-label="Pagination" className="flex gap-2">
-                  <button
+                  <Button
                     type="button"
-                    className={secondaryButtonClass}
+                    variant="outline"
                     disabled={page <= 1}
                     onClick={() => setPage(page - 1)}
                   >
                     Previous
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
-                    className={secondaryButtonClass}
+                    variant="outline"
                     disabled={page >= pages}
                     onClick={() => setPage(page + 1)}
                   >
                     Next
-                  </button>
+                  </Button>
                 </nav>
               )}
             </div>

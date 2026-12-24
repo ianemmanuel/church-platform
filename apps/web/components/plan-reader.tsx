@@ -2,15 +2,15 @@
 
 import { nextPlanDay } from "@repo/content";
 import type { MemberPlan, PlanDayDto } from "@repo/types";
+import { Alert, AlertDescription } from "@repo/ui/components/alert";
+import { Button } from "@repo/ui/components/button";
+import { Skeleton } from "@repo/ui/components/skeleton";
+import { linkClass } from "@repo/ui/components/links";
+import { CheckIcon, ChevronDownIcon, PartyPopperIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import {
-  buttonClass,
-  ErrorText,
-  MemberState,
-  secondaryButtonClass,
-} from "@/components/member-state";
+import { ErrorText, MemberState } from "@/components/member-state";
 import { dayHeading, PlanDayBody } from "@/components/plan-day";
 import { useMemberAction, useMemberResource } from "@/lib/member-api";
 
@@ -40,24 +40,34 @@ export function PlanReader({ slug }: { slug: string }) {
   }
 
   return (
-    <MemberState resource={resource} onRetry={reload}>
+    <MemberState
+      resource={resource}
+      onRetry={reload}
+      skeleton={
+        <div className="space-y-8">
+          <Skeleton className="h-12 w-3/4" />
+          <Skeleton className="h-6 w-full" />
+          <Skeleton className="h-52 rounded-xl" />
+          <Skeleton className="h-72 rounded-xl" />
+        </div>
+      }
+    >
       {(plan) => {
         const enrollment = plan.enrollment;
         if (enrollment === null) {
           return (
             <div className="space-y-4">
-              <h1 className="text-3xl font-semibold tracking-tight">
+              <h1 className="font-serif text-4xl font-medium tracking-tight">
                 {plan.title}
               </h1>
               <p>You have not started this plan.</p>
-              <button
+              <Button
                 type="button"
-                className={buttonClass}
                 disabled={pending}
                 onClick={() => void change("PUT", `${base}/enrollment`)}
               >
                 Start this plan
-              </button>
+              </Button>
               {error !== null && <ErrorText>{error}</ErrorText>}
             </div>
           );
@@ -66,11 +76,9 @@ export function PlanReader({ slug }: { slug: string }) {
         const next = nextPlanDay(plan.dayCount, enrollment.completedDays);
         const current = plan.days.find((d) => d.number === next);
         const toggle = (day: PlanDayDto) => (
-          <button
+          <Button
             type="button"
-            className={
-              done.has(day.number) ? secondaryButtonClass : buttonClass
-            }
+            variant={done.has(day.number) ? "outline" : "default"}
             disabled={pending}
             aria-label={
               done.has(day.number)
@@ -85,27 +93,31 @@ export function PlanReader({ slug }: { slug: string }) {
             }
           >
             {done.has(day.number) ? "Undo" : "Mark complete"}
-          </button>
+          </Button>
         );
         return (
           <div className="space-y-8">
             <header className="space-y-3">
-              <h1 className="text-3xl font-semibold tracking-tight text-balance">
+              <h1 className="font-serif text-4xl leading-[1.1] font-medium tracking-tight text-balance sm:text-5xl">
                 {plan.title}
               </h1>
-              <p className="text-muted-foreground">{plan.description}</p>
+              <p className="text-lg leading-relaxed text-pretty text-muted-foreground">
+                {plan.description}
+              </p>
               {!plan.isListed && (
-                <p className="rounded-md border bg-muted p-3 text-sm">
-                  This plan is no longer listed publicly. You can still finish
-                  it.
-                </p>
+                <Alert role="note">
+                  <AlertDescription>
+                    This plan is no longer listed publicly. You can still finish
+                    it.
+                  </AlertDescription>
+                </Alert>
               )}
-              <label className="block text-sm">
+              <label className="block pt-2 text-sm font-medium">
                 <span aria-live="polite">
                   {done.size} of {plan.dayCount} days complete
                 </span>
                 <progress
-                  className="mt-1 h-2 w-full accent-primary"
+                  className="progress-bar mt-2.5"
                   value={done.size}
                   max={plan.dayCount}
                 />
@@ -116,9 +128,9 @@ export function PlanReader({ slug }: { slug: string }) {
             {current ? (
               <section
                 aria-labelledby="next-day"
-                className="space-y-3 rounded-xl border bg-card p-5"
+                className="space-y-5 rounded-xl border bg-card p-6 shadow-raised sm:p-8"
               >
-                <h2 id="next-day" className="text-xl font-semibold">
+                <h2 id="next-day" className="text-lg font-semibold">
                   {dayHeading(current)}
                 </h2>
                 <PlanDayBody day={current} />
@@ -126,34 +138,55 @@ export function PlanReader({ slug }: { slug: string }) {
                   {toggle(current)}
                   <Link
                     href={`/account/notes/new?plan=${slug}&day=${current.number}`}
-                    className="text-sm underline underline-offset-4"
+                    className={`inline-flex min-h-11 items-center text-sm ${linkClass}`}
                   >
                     Add a note
                   </Link>
                 </div>
               </section>
             ) : (
-              <p className="rounded-xl border bg-card p-5 font-medium">
+              <p className="flex items-center gap-3 rounded-xl border bg-success-soft p-6 text-lg font-semibold text-success">
+                <PartyPopperIcon aria-hidden className="size-6" />
                 You have completed this plan.
               </p>
             )}
 
             <section aria-labelledby="all-days" className="space-y-2">
-              <h2 id="all-days" className="text-lg font-semibold">
+              <h2
+                id="all-days"
+                className="font-serif text-2xl font-medium tracking-tight"
+              >
                 All days
               </h2>
-              <ol className="divide-y rounded-xl border">
+              <ol className="mt-4 divide-y overflow-hidden rounded-xl border bg-card">
                 {plan.days.map((day) => (
-                  <li key={day.number} className="p-3">
-                    <details>
-                      <summary className="cursor-pointer text-sm font-medium">
-                        {done.has(day.number) ? "✓ " : ""}
-                        {dayHeading(day)}
-                        {done.has(day.number) && (
-                          <span className="sr-only"> (complete)</span>
-                        )}
+                  <li key={day.number}>
+                    <details className="group">
+                      <summary className="flex min-h-14 list-none items-center gap-3.5 px-4 text-sm font-medium outline-none hover:bg-ivory focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset [&::-webkit-details-marker]:hidden">
+                        <span
+                          aria-hidden
+                          className={
+                            done.has(day.number)
+                              ? "flex size-6 shrink-0 items-center justify-center rounded-full bg-success text-primary-foreground"
+                              : "size-6 shrink-0 rounded-full border border-border-strong"
+                          }
+                        >
+                          {done.has(day.number) && (
+                            <CheckIcon className="size-3.5" />
+                          )}
+                        </span>
+                        <span className="flex-1">
+                          {dayHeading(day)}
+                          {done.has(day.number) && (
+                            <span className="sr-only"> (complete)</span>
+                          )}
+                        </span>
+                        <ChevronDownIcon
+                          aria-hidden
+                          className="size-4 text-muted-foreground transition-transform duration-(--duration-base) ease-calm group-open:rotate-180"
+                        />
                       </summary>
-                      <div className="space-y-3 pt-3">
+                      <div className="space-y-4 px-4 pt-1 pb-5 pl-13.5">
                         <PlanDayBody day={day} />
                         {toggle(day)}
                       </div>
@@ -163,33 +196,33 @@ export function PlanReader({ slug }: { slug: string }) {
               </ol>
             </section>
 
-            <footer className="flex flex-wrap items-center gap-3 border-t pt-4 text-sm">
+            <footer className="flex flex-wrap items-center gap-x-4 gap-y-3 border-t pt-6 text-sm">
               {confirming === null ? (
                 <>
-                  <button
+                  <Button
                     type="button"
-                    className={secondaryButtonClass}
+                    variant="outline"
                     onClick={() => setConfirming("restart")}
                   >
                     Start over
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
-                    className={secondaryButtonClass}
+                    variant="outline"
                     onClick={() => setConfirming("leave")}
                   >
                     Leave plan
-                  </button>
+                  </Button>
                   <Link
                     href={`/account/notes?plan=${slug}`}
-                    className="underline underline-offset-4"
+                    className={`inline-flex min-h-11 items-center ${linkClass}`}
                   >
                     Your notes on this plan
                   </Link>
                   {plan.isListed && (
                     <Link
                       href={`/plans/${slug}`}
-                      className="underline underline-offset-4"
+                      className={`inline-flex min-h-11 items-center ${linkClass}`}
                     >
                       Plan overview
                     </Link>
@@ -197,14 +230,14 @@ export function PlanReader({ slug }: { slug: string }) {
                 </>
               ) : (
                 <>
-                  <span>
+                  <span className="w-full font-medium">
                     {confirming === "leave"
                       ? "Leaving erases your progress in this plan."
                       : "Starting over clears every completed day."}
                   </span>
-                  <button
+                  <Button
                     type="button"
-                    className={buttonClass}
+                    variant="destructive"
                     disabled={pending}
                     onClick={() =>
                       void (confirming === "leave"
@@ -213,14 +246,14 @@ export function PlanReader({ slug }: { slug: string }) {
                     }
                   >
                     {confirming === "leave" ? "Leave plan" : "Start over"}
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
-                    className={secondaryButtonClass}
+                    variant="outline"
                     onClick={() => setConfirming(null)}
                   >
                     Cancel
-                  </button>
+                  </Button>
                 </>
               )}
             </footer>

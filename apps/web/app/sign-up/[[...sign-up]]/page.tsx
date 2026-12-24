@@ -5,7 +5,10 @@ export const metadata = { title: "Create an account" };
 
 export default function SignUpPage() {
   return (
-    <main className="flex min-h-[calc(100dvh-4rem)] items-center justify-center p-6">
+    <main
+      id="content"
+      className="-mb-20 flex min-h-[70vh] items-center justify-center bg-ivory px-5 py-14 sm:-mb-28"
+    >
       <Suspense>
         <SignUp />
       </Suspense>

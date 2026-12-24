@@ -7,13 +7,13 @@ import {
   referencesFromQuery,
 } from "@repo/content";
 import { useState } from "react";
+import { Button } from "@repo/ui/components/button";
+import { Input } from "@repo/ui/components/input";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@repo/ui/components/native-select";
 import { rowFromReference, type ScriptureRow } from "../lib/scripture-rows";
-
-const control =
-  "rounded-md border bg-background px-3 py-1.5 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none";
-const button =
-  "rounded-md border px-3 py-1.5 text-sm font-medium hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-50";
-const number = `${control} w-20`;
 
 /** A list of structured Scripture references, used by both applications. */
 export function ScriptureEditor({
@@ -59,66 +59,64 @@ export function ScriptureEditor({
       {rows.map((row, index) => (
         <fieldset
           key={index}
-          className="flex flex-wrap items-end gap-2"
+          className="flex flex-wrap items-end gap-2.5 rounded-lg border bg-muted/50 p-3"
           disabled={disabled}
         >
           <legend className="sr-only">Reference {index + 1}</legend>
-          <label className="flex flex-col gap-1 text-xs font-medium">
+          <label className="flex flex-col gap-1.5 text-xs font-medium">
             Book
-            <select
-              className={control}
+            <NativeSelect
               value={row.book}
               onChange={(e) => update(index, { book: e.target.value })}
             >
               {BIBLE_BOOKS.map((book) => (
-                <option key={book.id} value={book.id}>
+                <NativeSelectOption key={book.id} value={book.id}>
                   {book.name}
-                </option>
+                </NativeSelectOption>
               ))}
-            </select>
+            </NativeSelect>
           </label>
-          <label className="flex flex-col gap-1 text-xs font-medium">
+          <label className="flex flex-col gap-1.5 text-xs font-medium">
             Chapter
-            <input
-              className={number}
+            <Input
+              className="w-20"
               inputMode="numeric"
               value={row.chapter}
               onChange={(e) => update(index, { chapter: e.target.value })}
             />
           </label>
-          <label className="flex flex-col gap-1 text-xs font-medium">
+          <label className="flex flex-col gap-1.5 text-xs font-medium">
             From verse
-            <input
-              className={number}
+            <Input
+              className="w-20"
               inputMode="numeric"
               value={row.verseStart}
               onChange={(e) => update(index, { verseStart: e.target.value })}
             />
           </label>
-          <label className="flex flex-col gap-1 text-xs font-medium">
+          <label className="flex flex-col gap-1.5 text-xs font-medium">
             To verse
-            <input
-              className={number}
+            <Input
+              className="w-20"
               inputMode="numeric"
               value={row.verseEnd}
               onChange={(e) => update(index, { verseEnd: e.target.value })}
             />
           </label>
-          <button
+          <Button
             type="button"
-            className={button}
+            variant="outline"
             aria-label={`Remove reference ${index + 1}`}
             onClick={() => onChange(rows.filter((_, i) => i !== index))}
           >
             Remove
-          </button>
+          </Button>
         </fieldset>
       ))}
       <div className="flex flex-wrap items-end gap-2">
-        <label className="flex flex-col gap-1 text-xs font-medium">
+        <label className="flex flex-col gap-1.5 text-xs font-medium">
           Type a reference
-          <input
-            className={control}
+          <Input
             value={typed}
             disabled={disabled}
             placeholder="John 3:16"
@@ -131,23 +129,23 @@ export function ScriptureEditor({
             }}
           />
         </label>
-        <button
+        <Button
           type="button"
-          className={button}
+          variant="outline"
           disabled={disabled || typed.trim() === ""}
           onClick={addTyped}
         >
           Add
-        </button>
+        </Button>
       </div>
       {problem !== null && (
         <p role="alert" className="text-sm text-destructive">
           {problem}
         </p>
       )}
-      <button
+      <Button
         type="button"
-        className={button}
+        variant="outline"
         disabled={disabled || rows.length >= max}
         onClick={() =>
           onChange([
@@ -157,7 +155,7 @@ export function ScriptureEditor({
         }
       >
         Choose from the list
-      </button>
+      </Button>
     </div>
   );
 }

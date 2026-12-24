@@ -3,20 +3,20 @@ import type { MessageAction, MessageStatus } from "@repo/types";
 /** Plain-language results for the API's error codes (codes only, never URL text). */
 const ERRORS: Record<string, string> = {
   VERSION_CONFLICT:
-    "Someone else changed this message. Reload the page to see the latest version; your unsaved text is still in the editor.",
-  NOT_EDITABLE: "This message cannot be edited in its current state.",
+    "Someone else changed this sermon. Reload the page to see the latest version; your unsaved text is still in the editor.",
+  NOT_EDITABLE: "This sermon cannot be edited in its current state.",
   INVALID_TRANSITION:
-    "That step is not possible in the message's current state.",
-  INCOMPLETE: "Add a title, a short summary and the message text first.",
+    "That step is not possible in the sermon's current state.",
+  INCOMPLETE: "Add a title, a short summary and the sermon text first.",
   NOTE_REQUIRED: "Say what the author should change.",
-  NOT_APPROVED: "This message is not approved.",
+  NOT_APPROVED: "This sermon is not approved.",
   COVER_NOT_AVAILABLE:
     "That image cannot be used. Remove it and upload it again.",
   COVER_UNAVAILABLE: "The cover image is no longer available. Choose it again.",
   INVALID_FIELD: "One of the fields is not valid.",
   FORBIDDEN: "You do not have permission for this.",
   UNAUTHENTICATED: "Your session has expired. Sign in again.",
-  NOT_FOUND: "This message was not found.",
+  NOT_FOUND: "This sermon was not found.",
   NETWORK_ERROR: "The API could not be reached. Try again.",
   UNSUPPORTED_TYPE: "Only JPEG, PNG and WebP images can be uploaded.",
   EXTENSION_MISMATCH: "The file extension does not match the image type.",
@@ -61,10 +61,3 @@ export const ACTION_LABELS: Record<MessageAction, string> = {
   archive: "Archive",
   restore: "Restore as draft",
 };
-
-/** Actions that change what the public sees, or are hard to undo. */
-export const CONFIRMED_ACTIONS: readonly MessageAction[] = [
-  "publish",
-  "unpublish",
-  "archive",
-];

@@ -1,5 +1,6 @@
 import { auth } from "@clerk/nextjs/server";
 import type { MeResponse, TopicListResponse } from "@repo/types";
+import { linkClass } from "@repo/ui/components/links";
 import Link from "next/link";
 import { Card, Page, Unavailable } from "@/components/admin-ui";
 import { MessageEditor } from "@/components/message-editor";
@@ -14,7 +15,7 @@ export default async function NewMessagePage() {
   ]);
   if (!topics.ok) {
     return (
-      <Page title="New message">
+      <Page title="New sermon">
         <Unavailable status={topics.status} code={topics.code} />
       </Page>
     );
@@ -22,12 +23,12 @@ export default async function NewMessagePage() {
   // Presentation only: the API refuses creation without content.submit.
   if (!me.ok || !me.data.permissions.includes("content.submit")) {
     return (
-      <Page title="New message">
+      <Page title="New sermon">
         <Card title="Not available">
           <p className="text-sm text-muted-foreground">
-            Your account cannot create messages.{" "}
-            <Link href="/content" className="underline">
-              Back to messages
+            Your account cannot write sermons.{" "}
+            <Link href="/content" className={linkClass}>
+              Back to sermons
             </Link>
           </p>
         </Card>
@@ -36,11 +37,13 @@ export default async function NewMessagePage() {
   }
   return (
     <Page
-      title="New message"
+      title="New sermon"
+      back={{ href: "/content", label: "All sermons" }}
       intro="Start a draft. Nothing is public until it is reviewed and published."
     >
       <MessageEditor
         initial={null}
+        viewerId={me.data.userId}
         topicSuggestions={topics.data.topics.map((t) => t.name)}
         uploadsEnabled={uploadsConfigured()}
       />

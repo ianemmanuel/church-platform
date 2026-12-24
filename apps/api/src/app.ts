@@ -141,7 +141,7 @@ export function createApp({
   const limiters = createRateLimiters(rateLimits);
   const planReader = createPlanReader(db);
   const comments = createCommentService(db);
-  const engagement = createEngagementService(db);
+  const engagement = createEngagementService(db, { media });
   const announcements = createAnnouncementService(db);
 
   app.use(

@@ -1,19 +1,25 @@
+import { Button } from "@repo/ui/components/button";
+import { linkClass } from "@repo/ui/components/links";
+import { BookXIcon } from "lucide-react";
 import Link from "next/link";
+import { MessagePage } from "@/components/page";
 
 export default function PlanNotFound() {
   return (
-    <main className="mx-auto max-w-3xl space-y-4 px-6 py-16">
-      <h1 className="text-2xl font-semibold">Reading plan not found</h1>
-      <p className="text-muted-foreground">
-        It may no longer be listed. If you had started it, it is still in{" "}
-        <Link href="/account" className="underline underline-offset-4">
-          your account
-        </Link>
-        .
-      </p>
-      <Link href="/plans" className="underline underline-offset-4">
-        All reading plans
+    <MessagePage
+      icon={<BookXIcon />}
+      title="Reading plan not found"
+      action={
+        <Button asChild size="lg">
+          <Link href="/plans">All reading plans</Link>
+        </Button>
+      }
+    >
+      It may no longer be listed. If you had started it, it is still in{" "}
+      <Link href="/account" className={linkClass}>
+        your account
       </Link>
-    </main>
+      .
+    </MessagePage>
   );
 }

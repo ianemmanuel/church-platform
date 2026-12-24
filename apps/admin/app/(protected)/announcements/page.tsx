@@ -1,15 +1,20 @@
 import { auth } from "@clerk/nextjs/server";
 import type { AdminAnnouncementListResponse } from "@repo/types";
-import Link from "next/link";
+import { Badge } from "@repo/ui/components/badge";
+import { Button } from "@repo/ui/components/button";
+import { EmptyState } from "@repo/ui/components/empty-state";
+import { Pager } from "@repo/ui/components/pager";
 import {
-  Badge,
-  buttonClass,
-  Card,
-  Page,
-  secondaryButtonClass,
-  Unavailable,
-} from "@/components/admin-ui";
+  ChevronRightIcon,
+  MegaphoneIcon,
+  PlusIcon,
+  EyeIcon,
+} from "lucide-react";
+import Link from "next/link";
+import { Card, Page, Unavailable } from "@/components/admin-ui";
+import { StatusBadge } from "@/components/status-badge";
 import { loadAdmin } from "@/lib/admin-data";
+import { ago } from "@/lib/format";
 
 export default async function AnnouncementsPage({
   searchParams,
@@ -35,55 +40,64 @@ export default async function AnnouncementsPage({
   const pages = Math.max(1, Math.ceil(list.data.total / 20));
 
   return (
-    <Page title="Announcements" intro="Church news for the public site.">
+    <Page
+      title="Announcements"
+      intro="Church news for the public site."
+      action={
+        <Button asChild>
+          <Link href="/announcements/new">
+            <PlusIcon aria-hidden />
+            New announcement
+          </Link>
+        </Button>
+      }
+    >
       <Card title="All announcements">
-        <Link
-          href="/announcements/new"
-          className={`${buttonClass} inline-block`}
-        >
-          New announcement
-        </Link>
         {list.data.items.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No announcements yet.</p>
+          <EmptyState icon={<MegaphoneIcon />} title="No announcements yet">
+            Church news you write appears here.
+          </EmptyState>
         ) : (
-          <ul className="divide-y">
+          <ul className="-my-2 divide-y">
             {list.data.items.map((item) => (
               <li
                 key={item.id}
-                className="flex flex-wrap items-center gap-3 py-3"
+                className="group relative flex flex-wrap items-center gap-x-4 gap-y-2 py-4"
               >
-                <Link
-                  href={`/announcements/${item.id}`}
-                  className="min-w-0 flex-1 font-medium underline-offset-4 hover:underline"
-                >
-                  {item.title}
-                </Link>
-                {item.isLive && <Badge>visible now</Badge>}
-                <Badge>{item.status.toLowerCase()}</Badge>
+                <div className="min-w-0 flex-1 basis-64">
+                  <Link
+                    href={`/announcements/${item.id}`}
+                    prefetch={false}
+                    className="font-medium outline-none group-hover:text-link after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-[3px] focus-visible:after:ring-ring"
+                  >
+                    {item.title}
+                  </Link>
+                  <p className="mt-0.5 text-sm text-muted-foreground">
+                    Updated {ago(item.updatedAt)}
+                  </p>
+                </div>
+                <span className="flex flex-wrap items-center gap-1.5">
+                  {item.isLive && (
+                    <Badge variant="info">
+                      <EyeIcon aria-hidden />
+                      Visible now
+                    </Badge>
+                  )}
+                  <StatusBadge status={item.status} />
+                </span>
+                <ChevronRightIcon
+                  aria-hidden
+                  className="hidden size-4 text-muted-foreground sm:block"
+                />
               </li>
             ))}
           </ul>
         )}
-        {pages > 1 && (
-          <nav aria-label="Pagination" className="flex gap-2">
-            {page > 1 && (
-              <Link
-                href={`/announcements?page=${page - 1}`}
-                className={secondaryButtonClass}
-              >
-                Previous
-              </Link>
-            )}
-            {page < pages && (
-              <Link
-                href={`/announcements?page=${page + 1}`}
-                className={secondaryButtonClass}
-              >
-                Next
-              </Link>
-            )}
-          </nav>
-        )}
+        <Pager
+          page={page}
+          pages={pages}
+          href={(target) => `/announcements?page=${target}`}
+        />
       </Card>
     </Page>
   );

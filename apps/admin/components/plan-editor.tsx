@@ -2,7 +2,27 @@
 
 import { PLAN_LIMITS } from "@repo/content";
 import type { AdminPlanDetail, ReadingPlanAction } from "@repo/types";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@repo/ui/components/alert-dialog";
+import { Button } from "@repo/ui/components/button";
+import { Input } from "@repo/ui/components/input";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@repo/ui/components/native-select";
 import { ScriptureEditor } from "@repo/ui/components/scripture-editor";
+import { toast } from "@repo/ui/components/sonner";
+import { Spinner } from "@repo/ui/components/spinner";
+import { Textarea } from "@repo/ui/components/textarea";
 import { scriptureLabel } from "@repo/ui/lib/scripture";
 import {
   referenceFromRow,
@@ -10,22 +30,28 @@ import {
   scriptureRowsError,
   type ScriptureRow,
 } from "@repo/ui/lib/scripture-rows";
+import {
+  ArchiveIcon,
+  ArrowDownIcon,
+  ArrowUpIcon,
+  CalendarDaysIcon,
+  ChevronDownIcon,
+  EyeOffIcon,
+  GlobeIcon,
+  PlusIcon,
+  Trash2Icon,
+} from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useUnsavedWarning } from "@repo/ui/hooks/use-unsaved-warning";
-import { useState, useTransition } from "react";
+import { EmptyState } from "@repo/ui/components/empty-state";
+import { Fragment, useState, useTransition } from "react";
 import {
   createPlanAction,
   savePlanAction,
   transitionPlanAction,
   type PlanActionResult,
 } from "@/app/(protected)/plans/actions";
-import {
-  Badge,
-  buttonClass,
-  Card,
-  inputClass,
-  secondaryButtonClass,
-} from "@/components/admin-ui";
+import { Card, Notice } from "@/components/admin-ui";
 
 interface Day {
   key: number;
@@ -39,6 +65,12 @@ const ACTION_LABELS: Record<ReadingPlanAction, string> = {
   publish: "Publish",
   unpublish: "Unpublish",
   archive: "Archive",
+};
+
+const DONE: Record<ReadingPlanAction, string> = {
+  publish: "Reading plan published.",
+  unpublish: "Reading plan unpublished.",
+  archive: "Reading plan archived.",
 };
 
 const daysOf = (plan: AdminPlanDetail | null): Day[] =>
@@ -75,7 +107,6 @@ export function PlanEditor({
   const [nextKey, setNextKey] = useState((initial?.days.length ?? 0) + 1);
   const [dirty, setDirty] = useState(false);
   const [status, setStatus] = useState<{ error: boolean; text: string }>();
-  const [confirmArchive, setConfirmArchive] = useState(false);
   const [pending, startTransition] = useTransition();
 
   useUnsavedWarning(dirty);
@@ -120,6 +151,7 @@ export function PlanEditor({
     setNextKey(result.data.days.length + 1);
     setDirty(false);
     setStatus({ error: false, text: done });
+    toast.success(done);
   }
 
   function save() {
@@ -159,9 +191,8 @@ export function PlanEditor({
     startTransition(async () => {
       apply(
         await transitionPlanAction(plan.id, plan.version, action),
-        `${ACTION_LABELS[action]} complete.`,
+        DONE[action],
       );
-      setConfirmArchive(false);
     });
   }
 
@@ -173,42 +204,70 @@ export function PlanEditor({
       }}
     >
       {/* Nothing typed during a save could be kept, so nothing can be typed. */}
-      <fieldset disabled={pending} className="space-y-6">
+      <fieldset disabled={pending} className="max-w-4xl space-y-5">
         {plan !== null && (
           <Card title="Publication">
-            <p className="flex items-center gap-2 text-sm">
-              <Badge>{plan.status.toLowerCase()}</Badge>
-              {plan.structureFrozen &&
-                "Published once: the number and order of days are fixed."}
+            <p className="text-sm text-muted-foreground">
+              {plan.structureFrozen
+                ? "It has been published, so the number and order of days are fixed. You can still correct wording."
+                : "Once published, the number and order of days are fixed."}
             </p>
             <div className="flex flex-wrap items-center gap-2">
               {plan.actions.map((action) =>
-                action === "archive" && !confirmArchive ? (
-                  <button
-                    key={action}
-                    type="button"
-                    className={secondaryButtonClass}
-                    disabled={pending || dirty}
-                    onClick={() => setConfirmArchive(true)}
-                  >
-                    Archive…
-                  </button>
+                action === "archive" ? (
+                  <Fragment key={action}>
+                    <AlertDialog>
+                      <AlertDialogTrigger asChild>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          disabled={pending || dirty}
+                        >
+                          <ArchiveIcon aria-hidden />
+                          Archive
+                        </Button>
+                      </AlertDialogTrigger>
+                      <AlertDialogContent>
+                        <AlertDialogHeader>
+                          <AlertDialogTitle>
+                            Archive this reading plan?
+                          </AlertDialogTitle>
+                          <AlertDialogDescription>
+                            It leaves the public site and cannot be changed
+                            again. Members who started it keep their progress.
+                          </AlertDialogDescription>
+                        </AlertDialogHeader>
+                        <AlertDialogFooter>
+                          <AlertDialogCancel>Cancel</AlertDialogCancel>
+                          <AlertDialogAction
+                            variant="destructive"
+                            onClick={() => transition("archive")}
+                          >
+                            Archive for good
+                          </AlertDialogAction>
+                        </AlertDialogFooter>
+                      </AlertDialogContent>
+                    </AlertDialog>
+                  </Fragment>
                 ) : (
-                  <button
+                  <Button
                     key={action}
                     type="button"
-                    className={secondaryButtonClass}
+                    variant={action === "publish" ? "default" : "outline"}
                     disabled={pending || dirty}
                     onClick={() => transition(action)}
                   >
-                    {action === "archive"
-                      ? "Confirm: archive permanently"
-                      : ACTION_LABELS[action]}
-                  </button>
+                    {action === "publish" ? (
+                      <GlobeIcon aria-hidden />
+                    ) : (
+                      <EyeOffIcon aria-hidden />
+                    )}
+                    {ACTION_LABELS[action]}
+                  </Button>
                 ),
               )}
               {dirty && (
-                <span className="text-xs text-muted-foreground">
+                <span className="text-sm text-muted-foreground">
                   Save your changes first.
                 </span>
               )}
@@ -217,10 +276,9 @@ export function PlanEditor({
         )}
 
         <Card title="Plan">
-          <label className="flex flex-col gap-1 text-sm font-medium">
+          <label className="flex flex-col gap-2 text-sm font-medium">
             Title
-            <input
-              className={inputClass}
+            <Input
               value={title}
               required
               maxLength={PLAN_LIMITS.title}
@@ -231,10 +289,9 @@ export function PlanEditor({
               }}
             />
           </label>
-          <label className="flex flex-col gap-1 text-sm font-medium">
+          <label className="flex flex-col gap-2 text-sm font-medium">
             Description
-            <textarea
-              className={inputClass}
+            <Textarea
               rows={4}
               value={description}
               maxLength={PLAN_LIMITS.description}
@@ -248,20 +305,41 @@ export function PlanEditor({
         </Card>
 
         <Card title={`Days (${days.length})`}>
+          {days.length === 0 && (
+            <EmptyState icon={<CalendarDaysIcon />} title="No days yet">
+              Add the first day, then choose its readings.
+            </EmptyState>
+          )}
           {days.map((day, index) => (
-            <details key={day.key} className="rounded-lg border p-3">
-              <summary className="cursor-pointer text-sm font-medium">
-                Day {index + 1}
-                {day.title !== "" && `: ${day.title}`}{" "}
-                <span className="font-normal text-muted-foreground">
-                  — {summary(day)}
+            <details
+              key={day.key}
+              className="group rounded-lg border open:shadow-resting"
+            >
+              <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 rounded-lg px-4 text-sm outline-none hover:bg-muted/60 focus-visible:ring-[3px] focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+                <span
+                  aria-hidden
+                  className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted font-semibold tabular-nums"
+                >
+                  {index + 1}
                 </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-medium">
+                    Day {index + 1}
+                    {day.title !== "" && `: ${day.title}`}
+                  </span>
+                  <span className="block truncate text-muted-foreground">
+                    {summary(day)}
+                  </span>
+                </span>
+                <ChevronDownIcon
+                  aria-hidden
+                  className="size-4 text-muted-foreground transition-transform duration-(--duration-base) group-open:rotate-180"
+                />
               </summary>
-              <div className="space-y-3 pt-3">
-                <label className="flex flex-col gap-1 text-xs font-medium">
+              <div className="space-y-5 border-t p-4 sm:p-5">
+                <label className="flex flex-col gap-2 text-sm font-medium">
                   Heading (optional)
-                  <input
-                    className={inputClass}
+                  <Input
                     value={day.title}
                     maxLength={PLAN_LIMITS.dayTitle}
                     disabled={readOnly}
@@ -274,10 +352,9 @@ export function PlanEditor({
                   disabled={readOnly}
                   onChange={(rows) => update(day.key, { rows })}
                 />
-                <label className="flex flex-col gap-1 text-xs font-medium">
+                <label className="flex flex-col gap-2 text-sm font-medium">
                   Reflection (optional)
-                  <textarea
-                    className={inputClass}
+                  <Textarea
                     rows={3}
                     value={day.reflection}
                     maxLength={PLAN_LIMITS.reflection}
@@ -287,89 +364,91 @@ export function PlanEditor({
                     }
                   />
                 </label>
-                <label className="flex flex-col gap-1 text-xs font-medium">
+                <label className="flex flex-col gap-2 text-sm font-medium">
                   Related sermon (optional)
-                  <select
-                    className={inputClass}
+                  <NativeSelect
                     value={day.sermonId}
                     disabled={readOnly}
                     onChange={(e) =>
                       update(day.key, { sermonId: e.target.value })
                     }
                   >
-                    <option value="">None</option>
+                    <NativeSelectOption value="">None</NativeSelectOption>
                     {day.sermonId !== "" &&
                       !sermons.some((s) => s.id === day.sermonId) && (
-                        <option value={day.sermonId}>
+                        <NativeSelectOption value={day.sermonId}>
                           A sermon that is not published now
-                        </option>
+                        </NativeSelectOption>
                       )}
                     {sermons.map((s) => (
-                      <option key={s.id} value={s.id}>
+                      <NativeSelectOption key={s.id} value={s.id}>
                         {s.title}
-                      </option>
+                      </NativeSelectOption>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </label>
                 {!frozen && !readOnly && (
                   <div className="flex flex-wrap gap-2">
-                    <button
+                    <Button
                       type="button"
-                      className={secondaryButtonClass}
+                      variant="outline"
                       disabled={index === 0}
                       onClick={() => move(index, -1)}
                     >
+                      <ArrowUpIcon aria-hidden />
                       Move up
-                    </button>
-                    <button
+                    </Button>
+                    <Button
                       type="button"
-                      className={secondaryButtonClass}
+                      variant="outline"
                       disabled={index === days.length - 1}
                       onClick={() => move(index, 1)}
                     >
+                      <ArrowDownIcon aria-hidden />
                       Move down
-                    </button>
-                    <button
+                    </Button>
+                    <Button
                       type="button"
-                      className={secondaryButtonClass}
+                      variant="outline"
                       onClick={() => {
                         setDays((all) => all.filter((d) => d.key !== day.key));
                         changed();
                       }}
                     >
+                      <Trash2Icon aria-hidden />
                       Remove day {index + 1}
-                    </button>
+                    </Button>
                   </div>
                 )}
               </div>
             </details>
           ))}
           {!frozen && !readOnly && (
-            <button
+            <Button
               type="button"
-              className={secondaryButtonClass}
+              variant="outline"
               disabled={days.length >= PLAN_LIMITS.days}
               onClick={addDay}
             >
+              <PlusIcon aria-hidden />
               Add day
-            </button>
+            </Button>
           )}
         </Card>
 
-        {status !== undefined && (
-          <p
-            role={status.error ? "alert" : "status"}
-            className={
-              status.error ? "text-sm text-destructive" : "text-sm font-medium"
-            }
-          >
-            {status.text}
-          </p>
+        {status?.error === true && (
+          <Notice tone="destructive">{status.text}</Notice>
         )}
         {!readOnly && (
-          <button type="submit" className={buttonClass} disabled={pending}>
-            {pending ? "Working…" : plan === null ? "Create draft" : "Save"}
-          </button>
+          <div className="sticky bottom-0 z-20 -mx-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t bg-card/95 px-4 py-3 backdrop-blur-md sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
+            <Button type="submit" disabled={pending}>
+              {pending && <Spinner aria-hidden />}
+              {pending ? "Working…" : plan === null ? "Create draft" : "Save"}
+            </Button>
+            <span role="status" className="text-sm text-muted-foreground">
+              {dirty ? "Unsaved changes" : (status?.text ?? "")}
+            </span>
+          </div>
         )}
       </fieldset>
     </form>

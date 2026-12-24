@@ -1,6 +1,9 @@
 import type { SuspendedMemberListResponse } from "@repo/types";
-import Link from "next/link";
-import { Card, secondaryButtonClass } from "@/components/admin-ui";
+import { EmptyState } from "@repo/ui/components/empty-state";
+import { Pager } from "@repo/ui/components/pager";
+import { UserRoundCheckIcon } from "lucide-react";
+import { Card } from "@/components/admin-ui";
+import { SubmitButton } from "@/components/confirm-action";
 
 /**
  * Public members whose accounts are suspended, with the way back. Rendered
@@ -18,7 +21,12 @@ export function SuspendedMembers({
   return (
     <Card title="Suspended members">
       {list.total === 0 ? (
-        <p className="text-sm text-muted-foreground">No member is suspended.</p>
+        <EmptyState
+          icon={<UserRoundCheckIcon />}
+          title="No member is suspended"
+        >
+          Members you suspend can be reactivated here.
+        </EmptyState>
       ) : (
         <ul className="divide-y text-sm">
           {list.items.map((member) => (
@@ -35,34 +43,20 @@ export function SuspendedMembers({
               <form action={action}>
                 <input type="hidden" name="userId" value={member.userId} />
                 <input type="hidden" name="status" value="ACTIVE" />
-                <button type="submit" className={secondaryButtonClass}>
+                <SubmitButton variant="outline" size="sm">
                   Reactivate
-                </button>
+                </SubmitButton>
               </form>
             </li>
           ))}
         </ul>
       )}
-      {pages > 1 && (
-        <nav aria-label="Suspended member pages" className="flex gap-2">
-          {list.page > 1 && (
-            <Link
-              href={`/users?members=${list.page - 1}`}
-              className={secondaryButtonClass}
-            >
-              Previous
-            </Link>
-          )}
-          {list.page < pages && (
-            <Link
-              href={`/users?members=${list.page + 1}`}
-              className={secondaryButtonClass}
-            >
-              Next
-            </Link>
-          )}
-        </nav>
-      )}
+      <Pager
+        page={list.page}
+        pages={pages}
+        label="Suspended member pages"
+        href={(target) => `/users?members=${target}`}
+      />
     </Card>
   );
 }

@@ -1,8 +1,9 @@
+import { BackLink } from "@repo/ui/components/links";
 import { auth } from "@clerk/nextjs/server";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { NotePrivacy } from "@/components/note-privacy";
 import { NoteView } from "@/components/note-view";
+import { PageMain } from "@/components/page";
 
 export const metadata = { title: "Your note" };
 
@@ -17,12 +18,10 @@ export default async function NotePage({
   const { id } = await params;
   if (!UUID.test(id)) notFound();
   return (
-    <main className="mx-auto max-w-3xl space-y-6 px-6 py-12">
-      <Link href="/account/notes" className="text-sm underline">
-        ← All notes
-      </Link>
+    <PageMain className="space-y-8">
+      <BackLink href="/account/notes">All notes</BackLink>
       <NoteView id={id} />
       <NotePrivacy />
-    </main>
+    </PageMain>
   );
 }

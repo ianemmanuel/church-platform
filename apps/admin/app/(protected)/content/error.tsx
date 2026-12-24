@@ -1,17 +1,24 @@
 "use client";
 
-import { buttonClass } from "@/components/admin-ui";
+import { Button } from "@repo/ui/components/button";
+import { EmptyState } from "@repo/ui/components/empty-state";
+import { CircleAlertIcon } from "lucide-react";
+import { Page } from "@/components/admin-ui";
 
-export default function ContentError({ reset }: { reset: () => void }) {
+export default function ContentError({ retry }: { retry: () => void }) {
   return (
-    <main className="mx-auto w-full max-w-xl space-y-4 p-6 text-center">
-      <h1 className="text-xl font-semibold">Something went wrong</h1>
-      <p className="text-sm text-muted-foreground">
-        This page could not be loaded. Nothing was changed.
-      </p>
-      <button type="button" className={buttonClass} onClick={reset}>
-        Try again
-      </button>
-    </main>
+    <Page title="Something went wrong">
+      <EmptyState
+        icon={<CircleAlertIcon />}
+        title="This page could not be loaded"
+        action={
+          <Button type="button" onClick={retry}>
+            Try again
+          </Button>
+        }
+      >
+        Nothing was changed.
+      </EmptyState>
+    </Page>
   );
 }

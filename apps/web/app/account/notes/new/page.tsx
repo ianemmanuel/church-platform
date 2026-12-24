@@ -1,6 +1,7 @@
 import { auth } from "@clerk/nextjs/server";
 import { NewNote } from "@/components/note-new";
 import { NotePrivacy } from "@/components/note-privacy";
+import { PageMain, PageTitle } from "@/components/page";
 import { getPlan, getSermon } from "@/lib/content";
 
 export const metadata = { title: "New note" };
@@ -29,9 +30,8 @@ export default async function NewNotePage({
   ]);
 
   return (
-    <main className="mx-auto max-w-3xl space-y-6 px-6 py-12">
-      <h1 className="text-3xl font-semibold tracking-tight">New note</h1>
-      <NotePrivacy />
+    <PageMain className="space-y-8">
+      <PageTitle title="New note" />
       <NewNote
         context={{
           ...(sermonSlug
@@ -53,6 +53,7 @@ export default async function NewNotePage({
             : {}),
         }}
       />
-    </main>
+      <NotePrivacy />
+    </PageMain>
   );
 }

@@ -5,3 +5,6 @@ pnpm-lock.yaml
 **/prisma/migrations/
 docs/*.pdf
 **/AGENTS.md
+# Third-party agent skills, kept exactly as installed
+.claude/skills/
+skills-lock.json

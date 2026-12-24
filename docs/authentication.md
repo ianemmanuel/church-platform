@@ -208,8 +208,10 @@ application):
 
 **Enforced by this code:**
 
-- `apps/admin` has no `/sign-up` route (404), and `<SignIn withSignUp={false}>`
-  hides the sign-up link.
+- `apps/admin` has no `/sign-up` route (404), and the sign-in page hides Clerk's
+  sign-up link (`apps/admin/lib/clerk-appearance.ts`). `withSignUp={false}` alone
+  leaves the link visible while the application allows public sign-up, so a
+  hidden link says nothing about the dashboard setting.
 - Every admin page requires a session (`auth.protect()`, lint-enforced).
 - `/v1/admin/*` accepts only privileged-application tokens and refuses
   impersonated sessions.

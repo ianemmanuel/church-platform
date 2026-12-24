@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 /**
  * Phase 4 content platform end to end: real Express app, real Clerk token
  * verification (locally minted keys), REAL PostgreSQL in an isolated schema,
@@ -42,6 +43,7 @@ import {
   type TestAccount,
 } from "../test-support/privileged-accounts.js";
 import { createWebhookSecret } from "../test-support/webhook-fixtures.js";
+import { createEngagementService } from "../engagement/engagement.js";
 import { createContentService } from "./messages.js";
 
 const databaseUrl = process.env["DATABASE_URL"];
@@ -904,6 +906,31 @@ describe(
         const live = await pub<PublicMessage>(`/messages/${m.slug}`);
         assert.match(
           live.body.cover?.url ?? "",
+          /^https:\/\/storage\.test\/message-media\/covers\//,
+        );
+
+        // The staff dashboard shows the same cover, signed for that request.
+        const engagement = createEngagementService(db, {
+          media: createMediaService({
+            db,
+            storage,
+            logger,
+            readTtlSeconds: 60,
+          }),
+        });
+        await engagement.record(m.slug, {
+          kind: "VIEW",
+          visitorId: randomUUID(),
+        });
+        const { topSermons } = await engagement.report(
+          {
+            userId: m.author.id,
+            permissions: new Set(["analytics.view"]),
+          } as unknown as Principal,
+          7,
+        );
+        assert.match(
+          topSermons.find((s) => s.slug === m.slug)?.coverUrl ?? "",
           /^https:\/\/storage\.test\/message-media\/covers\//,
         );
       });
