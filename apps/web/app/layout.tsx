@@ -9,12 +9,14 @@ import { inter, newsreader, newsreaderItalic } from "./fonts";
 import "./globals.css";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
-import { clerkAppearance } from "@/lib/clerk-appearance";
+import { clerkAppearance } from "@repo/ui/lib/clerk-appearance";
 import { SITE_CONTENT } from "@/lib/site-content";
 
 export const metadata: Metadata = {
   title: { default: BRAND.name, template: `%s · ${BRAND.name}` },
   description: SITE_CONTENT.description,
+  applicationName: BRAND.name,
+  openGraph: { siteName: BRAND.name, type: "website", locale: "en" },
 };
 
 export const viewport: Viewport = {

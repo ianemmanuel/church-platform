@@ -5,11 +5,13 @@ import {
   NativeSelect,
   NativeSelectOption,
 } from "@repo/ui/components/native-select";
+import { EmptyState } from "@repo/ui/components/empty-state";
+import { Pager } from "@repo/ui/components/pager";
 import { SearchIcon, SearchXIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { EmptyState, PageMain, Pager, PageTitle } from "@/components/page";
-import { SermonCard } from "@/components/sermon-card";
+import { PageMain, PageTitle } from "@/components/page";
+import { SermonGrid } from "@/components/sermon-card";
 import { getFacets, listSermons } from "@/lib/content";
 import {
   parseSermonSearch,
@@ -127,6 +129,7 @@ export default async function SermonsPage({
 
         {list.total === 0 && (
           <EmptyState
+            framed
             icon={<SearchXIcon />}
             title={filtered ? "Nothing matches yet" : "No sermons yet"}
           >
@@ -138,6 +141,7 @@ export default async function SermonsPage({
 
         {list.total > 0 && list.items.length === 0 && (
           <EmptyState
+            framed
             icon={<SearchXIcon />}
             title="There is nothing on this page"
             action={
@@ -150,13 +154,7 @@ export default async function SermonsPage({
           />
         )}
 
-        {list.items.length > 0 && (
-          <ul className="grid gap-x-7 gap-y-12 sm:grid-cols-2 lg:grid-cols-3">
-            {list.items.map((sermon) => (
-              <SermonCard key={sermon.slug} sermon={sermon} excerpt />
-            ))}
-          </ul>
-        )}
+        {list.items.length > 0 && <SermonGrid sermons={list.items} excerpt />}
       </div>
 
       <Pager

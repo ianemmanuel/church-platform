@@ -2,10 +2,11 @@
 
 import type { MemberPlanListResponse } from "@repo/types";
 import { Button } from "@repo/ui/components/button";
+import { EmptyState } from "@repo/ui/components/empty-state";
+import { linkClass } from "@repo/ui/components/links";
 import { BookMarkedIcon, CircleCheckIcon } from "lucide-react";
 import Link from "next/link";
 import { MemberState } from "@/components/member-state";
-import { EmptyState, linkClass } from "@/components/page";
 import { useMemberResource } from "@/lib/member-api";
 
 /** The member's started and completed plans. */
@@ -18,6 +19,7 @@ export function ContinueReading() {
         if (items.length === 0) {
           return (
             <EmptyState
+              framed
               icon={<BookMarkedIcon />}
               title="No reading plan yet"
               action={
@@ -38,7 +40,7 @@ export function ContinueReading() {
               {active.map((plan) => (
                 <li
                   key={plan.slug}
-                  className="relative rounded-xl border bg-card p-5 shadow-resting transition-shadow duration-(--duration-slow) focus-within:ring-[3px] focus-within:ring-ring/60 hover:shadow-raised sm:p-6"
+                  className="relative rounded-xl border bg-card p-5 shadow-resting transition-shadow duration-(--duration-slow) focus-within:ring-[3px] focus-within:ring-ring hover:shadow-raised sm:p-6"
                 >
                   <Link
                     href={`/account/plans/${plan.slug}`}

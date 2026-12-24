@@ -1,8 +1,9 @@
+import { BackLink } from "@repo/ui/components/links";
 import { auth } from "@clerk/nextjs/server";
 import { notFound } from "next/navigation";
 import { NotePrivacy } from "@/components/note-privacy";
 import { NoteView } from "@/components/note-view";
-import { BackLink, PageMain } from "@/components/page";
+import { PageMain } from "@/components/page";
 
 export const metadata = { title: "Your note" };
 

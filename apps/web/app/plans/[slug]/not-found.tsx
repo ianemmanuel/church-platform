@@ -1,7 +1,8 @@
 import { Button } from "@repo/ui/components/button";
+import { linkClass } from "@repo/ui/components/links";
 import { BookXIcon } from "lucide-react";
 import Link from "next/link";
-import { linkClass, MessagePage } from "@/components/page";
+import { MessagePage } from "@/components/page";
 
 export default function PlanNotFound() {
   return (

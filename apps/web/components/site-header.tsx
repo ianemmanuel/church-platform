@@ -22,6 +22,7 @@ const LINKS = [
   { href: "/sermons", label: "Sermons" },
   { href: "/plans", label: "Reading plans" },
   { href: "/announcements", label: "Announcements" },
+  { href: "/about", label: "About" },
 ] as const;
 
 /** Both pages ask signed-out visitors to sign in. */
@@ -57,7 +58,7 @@ export function SiteHeader({ account }: { account: ReactNode }) {
       className={cn(
         "sticky top-0 z-40 border-b transition-[background-color,border-color,box-shadow,color] duration-(--duration-slow) ease-calm",
         overPhoto
-          ? "border-transparent text-on-photo"
+          ? "on-navy border-transparent text-on-photo"
           : "border-border bg-background/95 text-foreground shadow-resting backdrop-blur-md",
       )}
     >
@@ -69,8 +70,8 @@ export function SiteHeader({ account }: { account: ReactNode }) {
           <Brand label={BRAND.publicLabel} />
         </Link>
 
-        <nav aria-label="Main" className="hidden md:block">
-          <ul className="flex items-center gap-1 lg:gap-3">
+        <nav aria-label="Main" className="hidden lg:block">
+          <ul className="flex items-center gap-1 xl:gap-3">
             {LINKS.map((item) => (
               <li key={item.href}>
                 <Link
@@ -110,7 +111,7 @@ export function SiteHeader({ account }: { account: ReactNode }) {
                 variant="ghost"
                 size="icon"
                 className={cn(
-                  "md:hidden",
+                  "lg:hidden",
                   overPhoto && "hover:bg-on-photo/15 hover:text-on-photo",
                 )}
               >
@@ -119,7 +120,7 @@ export function SiteHeader({ account }: { account: ReactNode }) {
               </Button>
             </SheetTrigger>
             <SheetContent className="w-[min(20rem,85vw)] bg-background">
-              <SheetHeader className="border-b px-5 py-5">
+              <SheetHeader className="border-b py-5 pr-14 pl-5">
                 <SheetTitle>
                   <Brand label={BRAND.publicLabel} />
                 </SheetTitle>
@@ -135,7 +136,7 @@ export function SiteHeader({ account }: { account: ReactNode }) {
                         href={item.href}
                         aria-current={isCurrent(item.href) ? "page" : undefined}
                         onClick={() => setOpenOn(null)}
-                        className="block rounded-md px-3 py-3 font-serif text-xl outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-[current=page]:bg-ivory aria-[current=page]:text-gold-strong"
+                        className="block rounded-md px-3 py-3 font-serif text-xl outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring aria-[current=page]:bg-ivory aria-[current=page]:text-gold-strong"
                       >
                         {item.label}
                       </Link>
@@ -148,7 +149,7 @@ export function SiteHeader({ account }: { account: ReactNode }) {
                       <Link
                         href={item.href}
                         onClick={() => setOpenOn(null)}
-                        className="block rounded-md px-3 py-3 font-medium outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                        className="block rounded-md px-3 py-3 font-medium outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring"
                       >
                         {item.label}
                       </Link>

@@ -75,7 +75,7 @@ export function SermonCard({
         </span>
       </div>
       <div className="flex flex-1 flex-col px-1 pt-4">
-        <Heading className="text-[1.0625rem] leading-snug font-semibold tracking-tight text-balance">
+        <Heading className="text-base leading-snug font-semibold tracking-tight text-balance">
           <Link
             href={`/sermons/${sermon.slug}`}
             className="outline-none after:absolute after:inset-0"
@@ -102,5 +102,93 @@ export function SermonCard({
         </p>
       </div>
     </li>
+  );
+}
+
+/** One sermon, shown large: a lone card would leave the row empty. */
+function SermonFeature({
+  sermon,
+  heading: Heading,
+}: {
+  sermon: PublicMessageListItem;
+  heading: "h2" | "h3";
+}) {
+  return (
+    <li className="group relative grid overflow-hidden rounded-xl border bg-card shadow-resting transition-shadow duration-(--duration-slow) ease-calm focus-within:ring-[3px] focus-within:ring-ring hover:shadow-raised md:grid-cols-[1.25fr_1fr]">
+      <div className="relative aspect-video overflow-hidden bg-ivory-deep md:aspect-auto md:min-h-80">
+        <SermonCover
+          sermon={sermon}
+          className="transition-transform duration-(--duration-reveal) ease-calm group-hover:scale-[1.03]"
+        />
+      </div>
+      <div className="flex flex-col justify-center gap-3 p-6 sm:p-8 lg:p-10">
+        {sermon.scripture.length > 0 && (
+          <p className="text-sm font-medium text-gold-strong">
+            {sermon.scripture.map(scriptureLabel).join(", ")}
+          </p>
+        )}
+        <Heading className="font-serif text-2xl leading-tight font-medium tracking-tight text-balance sm:text-3xl">
+          <Link
+            href={`/sermons/${sermon.slug}`}
+            className="outline-none after:absolute after:inset-0"
+          >
+            {sermon.title}
+          </Link>
+        </Heading>
+        <p className="line-clamp-3 leading-relaxed text-pretty text-muted-foreground">
+          {sermon.excerpt}
+        </p>
+        <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
+          <span className="font-medium text-foreground">
+            {sermon.authorName}
+          </span>
+          <time dateTime={sermon.publishedAt}>
+            {formatShortDate(sermon.publishedAt)}
+          </time>
+          <span>{sermon.readingMinutes} min read</span>
+        </p>
+      </div>
+    </li>
+  );
+}
+
+/** Sermons in a row that suits how many there are. */
+export function SermonGrid({
+  sermons,
+  heading = "h2",
+  excerpt = false,
+  columns = 3,
+}: {
+  sermons: readonly PublicMessageListItem[];
+  heading?: "h2" | "h3";
+  excerpt?: boolean;
+  /** The most cards side by side on a wide screen. */
+  columns?: 3 | 4;
+}) {
+  const [only] = sermons;
+  if (only !== undefined && sermons.length === 1) {
+    return (
+      <ul>
+        <SermonFeature sermon={only} heading={heading} />
+      </ul>
+    );
+  }
+  return (
+    <ul
+      className={cn(
+        "grid gap-x-6 gap-y-10 sm:grid-cols-2",
+        sermons.length >= 3 && "lg:grid-cols-3",
+        columns === 4 && sermons.length >= 4 && "lg:grid-cols-4",
+      )}
+    >
+      {sermons.map((sermon) => (
+        <SermonCard
+          key={sermon.slug}
+          sermon={sermon}
+          heading={heading}
+          excerpt={excerpt}
+        />
+      ))}
+    </ul>
   );
 }

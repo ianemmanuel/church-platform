@@ -2,12 +2,12 @@
 
 import { SectionError } from "@/components/section-error";
 
-export default function AnnouncementsError({ reset }: { reset: () => void }) {
+export default function AnnouncementsError({ retry }: { retry: () => void }) {
   return (
     <SectionError
       title="Announcements are unavailable"
       what="the announcements"
-      reset={reset}
+      retry={retry}
     />
   );
 }

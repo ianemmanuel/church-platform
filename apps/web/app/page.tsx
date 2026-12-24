@@ -1,4 +1,7 @@
 import { Button } from "@repo/ui/components/button";
+import { cn } from "@repo/ui/lib/utils";
+import { EmptyState } from "@repo/ui/components/empty-state";
+import { MoreLink } from "@repo/ui/components/links";
 import {
   BookOpenIcon,
   HeartIcon,
@@ -11,10 +14,10 @@ import Link from "next/link";
 import { connection } from "next/server";
 import type { ReactNode } from "react";
 import { AnnouncementList } from "@/components/announcement-list";
-import { EmptyState, MoreLink } from "@/components/page";
+import { ChurchInfo } from "@/components/church-info";
 import { PlanCard } from "@/components/plan-card";
 import { Reveal } from "@/components/reveal";
-import { SermonCard } from "@/components/sermon-card";
+import { SermonGrid } from "@/components/sermon-card";
 import { listAnnouncements, listPlans, listSermons } from "@/lib/content";
 import { SITE_CONTENT, SITE_IMAGES } from "@/lib/site-content";
 
@@ -63,27 +66,27 @@ function Hero() {
     // Starts under the sticky header, which is transparent here.
     <section className="relative isolate -mt-[4.5625rem] overflow-hidden bg-ivory-deep">
       <Image
-        src={SITE_IMAGES.hero.src}
+        src={SITE_IMAGES.hero}
         alt=""
         fill
         preload
         fetchPriority="high"
         sizes="100vw"
-        className="-z-20 animate-slow-zoom object-cover object-[58%_70%]"
+        className="-z-20 animate-slow-zoom object-cover object-[35%_62%]"
       />
       {/* Keep text readable over any photograph: shade above, glow behind. */}
       <div className="absolute inset-x-0 top-0 -z-10 h-44 bg-photo-header" />
       <div className="absolute top-[14%] left-1/2 -z-10 h-[78%] w-[max(46rem,82%)] -translate-x-1/2 bg-photo-glow" />
 
-      <div className="mx-auto flex min-h-[40rem] max-w-3xl flex-col items-center justify-center px-5 pt-32 pb-40 text-center sm:min-h-[46rem] sm:pb-52 lg:min-h-[48rem]">
+      <div className="mx-auto flex min-h-[38rem] max-w-3xl flex-col items-center justify-center px-5 pt-32 pb-40 text-center sm:min-h-[46rem] sm:pb-52 lg:min-h-[48rem]">
         <p
-          className="animate-rise text-xs font-semibold tracking-[0.16em] uppercase sm:text-[0.8125rem]"
+          className="animate-rise text-xs font-semibold tracking-[0.16em] uppercase"
           style={rise(0)}
         >
           {hero.motto}
         </p>
         <h1
-          className="mt-5 animate-rise font-serif text-[2.75rem] leading-[1.04] font-medium tracking-[-0.025em] text-balance sm:text-6xl lg:text-7xl"
+          className="mt-5 animate-rise font-serif text-display-sm font-medium tracking-[-0.025em] text-balance sm:text-6xl lg:text-7xl"
           style={rise(1)}
         >
           {hero.headline.before}{" "}
@@ -151,7 +154,7 @@ function PlansBanner() {
       <Reveal className="group grid overflow-hidden rounded-xl border bg-ivory shadow-resting md:grid-cols-2">
         <div className="relative aspect-[16/10] overflow-hidden md:aspect-auto md:min-h-88">
           <Image
-            src={SITE_IMAGES.openBible.src}
+            src={SITE_IMAGES.openBible}
             alt=""
             fill
             sizes="(min-width: 1152px) 544px, (min-width: 768px) 50vw, 100vw"
@@ -177,8 +180,40 @@ function PlansBanner() {
   );
 }
 
+/** Who, when and where: real details once supplied, an honest gap until then. */
+function Visit() {
+  const { visit } = SITE_CONTENT;
+  return (
+    <section aria-labelledby="visit">
+      <Reveal className="space-y-8 border-t pt-14 sm:pt-20">
+        <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-6">
+          <div className="max-w-2xl space-y-3.5">
+            <h2
+              id="visit"
+              className="font-serif text-3xl leading-tight font-medium tracking-tight text-balance sm:text-4xl"
+            >
+              {visit.title}
+            </h2>
+            <p className="leading-relaxed text-pretty text-muted-foreground sm:text-lg">
+              {visit.text}
+            </p>
+          </div>
+          <Button asChild size="lg" variant="outline">
+            <Link href="/about#visit">{visit.action}</Link>
+          </Button>
+        </div>
+        <ChurchInfo />
+      </Reveal>
+    </section>
+  );
+}
+
 const unavailable = (what: string) => (
-  <EmptyState icon={<LibraryIcon />} title={`${what} could not be loaded`}>
+  <EmptyState
+    framed
+    icon={<LibraryIcon />}
+    title={`${what} could not be loaded`}
+  >
     Please try again in a moment.
   </EmptyState>
 );
@@ -208,13 +243,13 @@ export default async function HomePage() {
           {sermons === null ? (
             unavailable("Sermons")
           ) : sermons.items.length > 0 ? (
-            <ul className="grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
-              {sermons.items.slice(0, 4).map((sermon) => (
-                <SermonCard key={sermon.slug} sermon={sermon} heading="h3" />
-              ))}
-            </ul>
+            <SermonGrid
+              sermons={sermons.items.slice(0, 4)}
+              heading="h3"
+              columns={4}
+            />
           ) : (
-            <EmptyState icon={<BookOpenIcon />} title="No sermons yet">
+            <EmptyState framed icon={<BookOpenIcon />} title="No sermons yet">
               New sermons will appear here as soon as they are published.
             </EmptyState>
           )}
@@ -224,7 +259,12 @@ export default async function HomePage() {
           <PlansBanner />
           {plans !== null && plans.items.length > 0 && (
             <Reveal>
-              <ul className="grid gap-5 md:grid-cols-2">
+              <ul
+                className={cn(
+                  "grid gap-5",
+                  plans.items.length > 1 && "md:grid-cols-2",
+                )}
+              >
                 {plans.items.map((plan) => (
                   <PlanCard key={plan.slug} plan={plan} heading="h3" />
                 ))}
@@ -240,13 +280,11 @@ export default async function HomePage() {
             href="/announcements"
             more="View all announcements"
           >
-            <AnnouncementList
-              items={announcements.items}
-              heading="h3"
-              className="md:grid-cols-2 lg:grid-cols-3"
-            />
+            <AnnouncementList items={announcements.items} heading="h3" />
           </Section>
         )}
+
+        <Visit />
       </div>
     </main>
   );

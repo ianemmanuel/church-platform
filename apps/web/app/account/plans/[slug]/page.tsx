@@ -1,5 +1,6 @@
+import { BackLink } from "@repo/ui/components/links";
 import { auth } from "@clerk/nextjs/server";
-import { BackLink, PageMain } from "@/components/page";
+import { PageMain } from "@/components/page";
 import { PlanReader } from "@/components/plan-reader";
 
 export const metadata = { title: "Your reading plan" };

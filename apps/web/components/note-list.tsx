@@ -10,11 +10,12 @@ import {
   NativeSelectOption,
 } from "@repo/ui/components/native-select";
 import { Skeleton } from "@repo/ui/components/skeleton";
+import { EmptyState } from "@repo/ui/components/empty-state";
+import { linkClass } from "@repo/ui/components/links";
 import { NotebookPenIcon } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { MemberState } from "@/components/member-state";
-import { EmptyState, linkClass } from "@/components/page";
 import { useMemberResource } from "@/lib/member-api";
 
 export type NoteFilters = {
@@ -139,6 +140,7 @@ export function NoteList({ initial }: { initial: NoteFilters }) {
               </p>
               {list.total === 0 && (
                 <EmptyState
+                  framed
                   icon={<NotebookPenIcon />}
                   title={filtered ? "Nothing matches" : "Your first note"}
                 >
@@ -151,7 +153,7 @@ export function NoteList({ initial }: { initial: NoteFilters }) {
                 {list.items.map((note) => (
                   <li
                     key={note.id}
-                    className="relative space-y-1.5 rounded-xl border bg-card p-5 shadow-resting transition-shadow duration-(--duration-slow) focus-within:ring-[3px] focus-within:ring-ring/60 hover:shadow-raised"
+                    className="relative space-y-1.5 rounded-xl border bg-card p-5 shadow-resting transition-shadow duration-(--duration-slow) focus-within:ring-[3px] focus-within:ring-ring hover:shadow-raised"
                   >
                     <h2 className="font-serif text-xl font-medium tracking-tight">
                       <Link

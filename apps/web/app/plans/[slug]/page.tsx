@@ -1,6 +1,7 @@
+import { BackLink } from "@repo/ui/components/links";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { BackLink, PageMain } from "@/components/page";
+import { PageMain } from "@/components/page";
 import { planSize } from "@/components/plan-card";
 import { dayHeading, PlanDayBody } from "@/components/plan-day";
 import { PlanStart } from "@/components/plan-start";

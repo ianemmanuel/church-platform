@@ -1,44 +1,58 @@
+import { plainText } from "@repo/content";
 import type { PublicAnnouncement } from "@repo/types";
 import { cn } from "@repo/ui/lib/utils";
+import { ArrowRightIcon, MegaphoneIcon } from "lucide-react";
 import Link from "next/link";
-import { dateParts, formatDate } from "@/lib/content";
+import { formatDate, formatShortDate } from "@/lib/content";
 
-/** The day an announcement was published, drawn like a calendar leaf. */
-export function DateTile({ iso }: { iso: string }) {
-  const { month, day } = dateParts(iso);
+/**
+ * When an announcement was posted, said in words. The API has no event date,
+ * so this must never look like the day something takes place.
+ */
+export function PostedOn({
+  iso,
+  short = false,
+}: {
+  iso: string;
+  short?: boolean;
+}) {
   return (
-    <span
-      aria-hidden
-      className="flex size-16 shrink-0 flex-col items-center justify-center rounded-lg bg-ivory-deep"
-    >
-      <span className="text-xs font-semibold tracking-wider text-gold-strong uppercase">
-        {month}
-      </span>
-      <span className="text-2xl leading-tight font-semibold tabular-nums">
-        {day}
-      </span>
-    </span>
+    <p className="text-sm text-muted-foreground">
+      Posted on{" "}
+      <time dateTime={iso}>
+        {short ? formatShortDate(iso) : formatDate(iso)}
+      </time>
+    </p>
   );
 }
 
 export function AnnouncementList({
   items,
   heading: Heading = "h2",
-  className,
 }: {
   items: PublicAnnouncement[];
   heading?: "h2" | "h3";
-  className?: string;
 }) {
   return (
-    <ul className={cn("grid gap-4", className)}>
+    <ul
+      className={cn(
+        "grid gap-4 md:gap-5",
+        items.length >= 2 && "md:grid-cols-2",
+        items.length === 3 && "lg:grid-cols-3",
+      )}
+    >
       {items.map((item) => (
         <li
           key={item.slug}
-          className="group relative flex items-center gap-5 rounded-xl border bg-ivory p-4 transition-[transform,box-shadow] duration-(--duration-slow) ease-calm focus-within:ring-[3px] focus-within:ring-ring/60 hover:-translate-y-1 hover:shadow-raised sm:p-5"
+          className="group relative flex gap-4 rounded-xl border bg-ivory p-5 transition-[transform,box-shadow] duration-(--duration-slow) ease-calm focus-within:ring-[3px] focus-within:ring-ring hover:-translate-y-1 hover:shadow-raised sm:p-6"
         >
-          <DateTile iso={item.publishedAt} />
-          <div className="min-w-0">
+          <span
+            aria-hidden
+            className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-ivory-deep text-gold-strong"
+          >
+            <MegaphoneIcon className="size-5" />
+          </span>
+          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
             <Heading className="leading-snug font-semibold tracking-tight text-balance">
               <Link
                 href={`/announcements/${item.slug}`}
@@ -47,12 +61,16 @@ export function AnnouncementList({
                 {item.title}
               </Link>
             </Heading>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Posted{" "}
-              <time dateTime={item.publishedAt}>
-                {formatDate(item.publishedAt)}
-              </time>
+            <p className="line-clamp-3 text-sm leading-relaxed">
+              {plainText(item.body)}
             </p>
+            <div className="mt-auto flex items-center justify-between gap-3 pt-1.5">
+              <PostedOn iso={item.publishedAt} short />
+              <ArrowRightIcon
+                aria-hidden
+                className="size-4 shrink-0 text-gold-strong transition-transform duration-(--duration-base) ease-calm group-hover:translate-x-1"
+              />
+            </div>
           </div>
         </li>
       ))}

@@ -18,7 +18,7 @@ export function PlanCard({
   heading?: "h2" | "h3";
 }) {
   return (
-    <li className="group relative flex gap-5 rounded-xl border bg-card p-5 shadow-resting transition-[transform,box-shadow] duration-(--duration-slow) ease-calm focus-within:ring-[3px] focus-within:ring-ring/60 hover:-translate-y-1 hover:shadow-raised sm:p-6">
+    <li className="group relative flex gap-5 rounded-xl border bg-card p-5 shadow-resting transition-[transform,box-shadow] duration-(--duration-slow) ease-calm focus-within:ring-[3px] focus-within:ring-ring hover:-translate-y-1 hover:shadow-raised sm:p-6">
       <span
         aria-hidden
         className="flex h-18 w-16 shrink-0 flex-col items-center justify-center rounded-lg bg-ivory-deep"

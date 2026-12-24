@@ -1,6 +1,7 @@
 import { MessageBody } from "@repo/ui/components/message-body";
 import { Button } from "@repo/ui/components/button";
 import { scriptureLabel } from "@repo/ui/lib/scripture";
+import { BackLink } from "@repo/ui/components/links";
 import { MessageCircleIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -8,7 +9,7 @@ import { notFound } from "next/navigation";
 import { AddNoteLink } from "@/components/add-note-link";
 import { Discussion } from "@/components/discussion";
 import { EngagementTracker } from "@/components/engagement-tracker";
-import { BackLink, PageMain } from "@/components/page";
+import { PageMain } from "@/components/page";
 import { SermonCover } from "@/components/sermon-card";
 import { formatDate, getSermon } from "@/lib/content";
 
@@ -62,7 +63,7 @@ export default async function SermonPage({ params }: { params: Params }) {
               {sermon.scripture.map(scriptureLabel).join(", ")}
             </p>
           )}
-          <h1 className="mt-3 font-serif text-4xl leading-[1.08] font-medium tracking-tight text-balance sm:text-5xl lg:text-[3.5rem]">
+          <h1 className="mt-3 font-serif text-4xl leading-[1.08] font-medium tracking-tight text-balance sm:text-5xl lg:text-display">
             {sermon.title}
           </h1>
           <p className="mx-auto mt-5 max-w-2xl font-serif text-xl leading-relaxed text-pretty text-muted-foreground italic">
@@ -104,7 +105,7 @@ export default async function SermonPage({ params }: { params: Params }) {
                   <li key={topic.slug}>
                     <Link
                       href={`/sermons?topic=${topic.slug}`}
-                      className="inline-flex min-h-11 items-center rounded-full border border-border-strong bg-card px-4 text-sm font-medium transition-colors outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 md:min-h-9"
+                      className="inline-flex min-h-11 items-center rounded-full border border-border-strong bg-card px-4 text-sm font-medium transition-colors outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring md:min-h-9"
                     >
                       {topic.name}
                     </Link>

@@ -1,6 +1,6 @@
 import type { NotePlanLink, NoteSermonLink } from "@repo/types";
+import { linkClass } from "@repo/ui/components/links";
 import Link from "next/link";
-import { linkClass } from "@/components/page";
 
 export function NoteLinks({
   sermon,

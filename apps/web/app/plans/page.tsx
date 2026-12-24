@@ -1,7 +1,10 @@
 import { Button } from "@repo/ui/components/button";
+import { EmptyState } from "@repo/ui/components/empty-state";
+import { Pager } from "@repo/ui/components/pager";
+import { cn } from "@repo/ui/lib/utils";
 import { BookMarkedIcon } from "lucide-react";
 import Link from "next/link";
-import { EmptyState, PageMain, Pager, PageTitle } from "@/components/page";
+import { PageMain, PageTitle } from "@/components/page";
 import { PlanCard } from "@/components/plan-card";
 import { listPlans } from "@/lib/content";
 import { parsePage } from "@/lib/search-params";
@@ -27,12 +30,17 @@ export default async function PlansPage({
         intro="Read through Scripture one day at a time, at your own pace. There are no due dates."
       />
       {list.total === 0 && (
-        <EmptyState icon={<BookMarkedIcon />} title="No reading plans yet">
+        <EmptyState
+          framed
+          icon={<BookMarkedIcon />}
+          title="No reading plans yet"
+        >
           Plans will appear here as soon as they are published.
         </EmptyState>
       )}
       {list.total > 0 && list.items.length === 0 && (
         <EmptyState
+          framed
           icon={<BookMarkedIcon />}
           title="There is nothing on this page"
           action={
@@ -43,7 +51,13 @@ export default async function PlansPage({
         />
       )}
       {list.items.length > 0 && (
-        <ul className="grid gap-5 md:grid-cols-2">
+        <ul
+          className={cn(
+            "grid gap-5",
+            list.items.length > 1 && "md:grid-cols-2",
+            list.items.length > 2 && "lg:grid-cols-3",
+          )}
+        >
           {list.items.map((plan) => (
             <PlanCard key={plan.slug} plan={plan} />
           ))}

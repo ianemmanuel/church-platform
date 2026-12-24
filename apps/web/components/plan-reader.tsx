@@ -5,12 +5,12 @@ import type { MemberPlan, PlanDayDto } from "@repo/types";
 import { Alert, AlertDescription } from "@repo/ui/components/alert";
 import { Button } from "@repo/ui/components/button";
 import { Skeleton } from "@repo/ui/components/skeleton";
+import { linkClass } from "@repo/ui/components/links";
 import { CheckIcon, ChevronDownIcon, PartyPopperIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ErrorText, MemberState } from "@/components/member-state";
-import { linkClass } from "@/components/page";
 import { dayHeading, PlanDayBody } from "@/components/plan-day";
 import { useMemberAction, useMemberResource } from "@/lib/member-api";
 
@@ -162,7 +162,7 @@ export function PlanReader({ slug }: { slug: string }) {
                 {plan.days.map((day) => (
                   <li key={day.number}>
                     <details className="group">
-                      <summary className="flex min-h-14 list-none items-center gap-3.5 px-4 text-sm font-medium outline-none hover:bg-ivory focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset [&::-webkit-details-marker]:hidden">
+                      <summary className="flex min-h-14 list-none items-center gap-3.5 px-4 text-sm font-medium outline-none hover:bg-ivory focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset [&::-webkit-details-marker]:hidden">
                         <span
                           aria-hidden
                           className={

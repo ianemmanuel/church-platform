@@ -7,18 +7,18 @@ import { MessagePage } from "@/components/page";
 export function SectionError({
   title,
   what,
-  reset,
+  retry,
 }: {
   title: string;
   what: string;
-  reset: () => void;
+  retry: () => void;
 }) {
   return (
     <MessagePage
       icon={<CloudOffIcon />}
       title={title}
       action={
-        <Button type="button" size="lg" onClick={reset}>
+        <Button type="button" size="lg" onClick={retry}>
           Try again
         </Button>
       }

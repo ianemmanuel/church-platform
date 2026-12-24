@@ -1,7 +1,7 @@
 import type { PlanDayDto } from "@repo/types";
 import { scriptureLabel } from "@repo/ui/lib/scripture";
+import { linkClass } from "@repo/ui/components/links";
 import Link from "next/link";
-import { linkClass } from "@/components/page";
 
 /** What to read on one day. No Bible text: readers use their own Bible. */
 export function PlanDayBody({ day }: { day: PlanDayDto }) {
