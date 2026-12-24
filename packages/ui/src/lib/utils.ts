@@ -5,6 +5,7 @@ import { extendTailwindMerge } from "tailwind-merge";
 const twMerge = extendTailwindMerge({
   extend: {
     theme: {
+      text: ["2xs", "reading", "title", "display-sm", "display"],
       shadow: ["resting", "raised", "overlay"],
       ease: ["calm"],
       animate: ["rise", "slow-zoom", "settle"],

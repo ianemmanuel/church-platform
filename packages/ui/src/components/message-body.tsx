@@ -1,5 +1,6 @@
 import { parseMarkdown, type Block, type Inline } from "@repo/content";
 import type { ReactNode } from "react";
+import { linkClass } from "@repo/ui/components/links";
 
 /**
  * Renders a message body. The body is stored as plain text in a small
@@ -23,7 +24,7 @@ function renderInline(nodes: Inline[]): ReactNode[] {
           <a
             key={index}
             href={node.href}
-            className="text-link underline decoration-link/40 underline-offset-4 transition-colors hover:decoration-link"
+            className={linkClass}
             {...(external
               ? { target: "_blank", rel: "noopener noreferrer nofollow ugc" }
               : {})}
@@ -42,14 +43,14 @@ function renderBlock(block: Block, index: number): ReactNode {
       return block.level === 2 ? (
         <h2
           key={index}
-          className="mt-12 mb-4 text-[1.625rem] leading-tight font-medium tracking-tight text-balance"
+          className="mt-12 mb-4 text-2xl leading-tight font-medium tracking-tight text-balance"
         >
           {renderInline(block.children)}
         </h2>
       ) : (
         <h3
           key={index}
-          className="mt-9 mb-3 text-[1.3125rem] leading-snug font-semibold text-balance"
+          className="mt-9 mb-3 text-xl leading-snug font-semibold text-balance"
         >
           {renderInline(block.children)}
         </h3>
@@ -93,7 +94,7 @@ function renderBlock(block: Block, index: number): ReactNode {
 
 export function MessageBody({ body }: { body: string }) {
   return (
-    <div className="font-serif text-[1.1875rem] leading-[1.75] break-words *:first:mt-0 *:last:mb-0">
+    <div className="font-serif text-reading break-words *:first:mt-0 *:last:mb-0">
       {parseMarkdown(body).map(renderBlock)}
     </div>
   );

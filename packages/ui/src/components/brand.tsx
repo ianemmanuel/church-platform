@@ -38,7 +38,7 @@ export function Brand({
         <span className="text-base font-semibold tracking-tight">
           {BRAND.name}
         </span>
-        <span className="mt-1 text-[0.6875rem] font-medium tracking-[0.18em] uppercase opacity-80">
+        <span className="mt-1 text-2xs font-medium tracking-[0.18em] uppercase opacity-80">
           {label}
         </span>
       </span>

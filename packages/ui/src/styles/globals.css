@@ -65,6 +65,8 @@
   --border-strong: #d6cbb8;
   --input: #988d76;
   --ring: #2f5fc4;
+  /* Focus on navy surfaces and photographs: see the `on-navy` utility. */
+  --ring-on-navy: #f3e3bd;
   --overlay: rgb(11 27 54 / 55%);
 
   /* Navy surfaces: admin sidebar, quick actions, footer */
@@ -152,6 +154,20 @@
   --color-chart-2: var(--chart-2);
   --color-on-photo: var(--on-photo);
 
+  /*
+   * Type sizes beyond Tailwind's scale. Use these or the standard steps, never
+   * a one-off size. Names are also listed in lib/utils.ts for `cn()`.
+   */
+  --text-2xs: 0.6875rem;
+  --text-reading: 1.1875rem;
+  --text-reading--line-height: 1.75;
+  --text-title: 1.75rem;
+  --text-title--line-height: 1.2;
+  --text-display-sm: 2.75rem;
+  --text-display-sm--line-height: 1.05;
+  --text-display: 3.5rem;
+  --text-display--line-height: 1.05;
+
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -195,7 +211,7 @@
 
 @layer base {
   * {
-    @apply border-border outline-ring/60;
+    @apply border-border outline-ring;
   }
   html {
     scroll-padding-top: 6rem;
@@ -247,6 +263,11 @@
 [data-reveal="wait"] {
   opacity: 0;
   transform: translateY(20px);
+}
+
+/* On navy or a photograph the blue focus ring disappears: use a light one. */
+@utility on-navy {
+  --ring: var(--ring-on-navy);
 }
 
 @utility bg-photo-header {
