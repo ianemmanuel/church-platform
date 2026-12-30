@@ -10,7 +10,6 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@repo/ui/components/sheet";
-import { BRAND } from "@repo/ui/lib/brand";
 import { cn } from "@repo/ui/lib/utils";
 import { MenuIcon, SearchIcon } from "lucide-react";
 import Link from "next/link";
@@ -69,7 +68,7 @@ export function SiteHeader({ account }: { account: ReactNode }) {
           href="/"
           className="rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
         >
-          <Brand label={BRAND.publicLabel} />
+          <Brand initialsOnPhones />
         </Link>
 
         <nav aria-label="Main" className="hidden lg:block">
@@ -124,7 +123,7 @@ export function SiteHeader({ account }: { account: ReactNode }) {
             <SheetContent className="w-[min(20rem,85vw)] bg-background">
               <SheetHeader className="border-b py-5 pr-14 pl-5">
                 <SheetTitle>
-                  <Brand label={BRAND.publicLabel} />
+                  <Brand />
                 </SheetTitle>
                 <SheetDescription className="sr-only">
                   Pages of this site

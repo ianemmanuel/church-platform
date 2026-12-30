@@ -4,19 +4,19 @@ How to put the platform online as a **development** environment. Production is
 separate and not covered (section 9). Commands are run from the repository root.
 
 **Status:** the configuration is prepared and was rehearsed locally on Linux. The
-Neon project exists and is empty; nothing has been created at Render or Vercel yet.
+API is live on Render with Neon; the two Vercel projects are not created yet.
 
 ## 1. Who hosts what
 
-| Part         | Provider                 | Name                        | Configured by                        |
-| ------------ | ------------------------ | --------------------------- | ------------------------------------ |
-| Public app   | Vercel Hobby             | `church-platform-web-dev`   | `apps/web/vercel.json` + dashboard   |
-| Admin app    | Vercel Hobby             | `church-platform-admin-dev` | `apps/admin/vercel.json` + dashboard |
-| API          | Render Free              | `church-platform-api-dev`   | `render.yaml`                        |
-| Cleanup      | Your computer, by hand   | `pnpm hosted`               | `apps/api/.env.hosted`               |
-| Database     | Neon Free, PostgreSQL 18 | your choice                 | Neon dashboard                       |
-| Cover images | Existing Supabase        | bucket `message-media-dev`  | `pnpm storage:setup`                 |
-| Sign-in      | Existing Clerk dev pair  | public and privileged       | Clerk dashboard                      |
+| Part         | Provider                 | Name                       | Configured by                        |
+| ------------ | ------------------------ | -------------------------- | ------------------------------------ |
+| Public app   | Vercel Hobby             | `the-fountain-dev`         | `apps/web/vercel.json` + dashboard   |
+| Admin app    | Vercel Hobby             | `the-fountain-admin-dev`   | `apps/admin/vercel.json` + dashboard |
+| API          | Render Free              | `church-platform-api-dev`  | `render.yaml`                        |
+| Cleanup      | Your computer, by hand   | `pnpm hosted`              | `apps/api/.env.hosted`               |
+| Database     | Neon Free, PostgreSQL 18 | your choice                | Neon dashboard                       |
+| Cover images | Existing Supabase        | bucket `message-media-dev` | `pnpm storage:setup`                 |
+| Sign-in      | Existing Clerk dev pair  | public and privileged      | Clerk dashboard                      |
 
 Render Free has no pre-deploy command, Shell or cron jobs. Migrations therefore
 run at the end of the build, and terminal commands run from your computer
@@ -31,8 +31,8 @@ name is taken, so always use the address they actually give you, as an **origin*
 
 | Placeholder | Expected                                       |
 | ----------- | ---------------------------------------------- |
-| `<WEB>`     | `https://church-platform-web-dev.vercel.app`   |
-| `<ADMIN>`   | `https://church-platform-admin-dev.vercel.app` |
+| `<WEB>`     | `https://the-fountain-dev.vercel.app`          |
+| `<ADMIN>`   | `https://the-fountain-admin-dev.vercel.app`    |
 | `<API>`     | `https://church-platform-api-dev.onrender.com` |
 
 ## 2. Before you start
@@ -126,7 +126,7 @@ Import the same repository **twice**. Set everything before the first deploy.
 
 | Setting                  | Public app                           | Admin app                            |
 | ------------------------ | ------------------------------------ | ------------------------------------ |
-| Project name             | `church-platform-web-dev`            | `church-platform-admin-dev`          |
+| Project name             | `the-fountain-dev`                   | `the-fountain-admin-dev`             |
 | Root Directory           | `apps/web`                           | `apps/admin`                         |
 | Files outside the root   | included (default)                   | included (default)                   |
 | Framework preset         | Next.js                              | Next.js                              |

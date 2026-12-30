@@ -1,3 +1,4 @@
+import { BRAND } from "@repo/ui/lib/brand";
 import welcome from "@/images/bible-by-the-water.jpg";
 import hero from "@/images/hero.jpg";
 import openBible from "@/images/open-bible.jpg";
@@ -56,12 +57,11 @@ export const SITE_CONTENT = {
   },
   visit: {
     title: "You are welcome here",
-    text: "Whether you have followed Jesus for years or are only starting to ask questions, there is room for you at The Temple.",
+    text: `Whether you have followed Jesus for years or are only starting to ask questions, there is room for you at ${BRAND.name}.`,
     action: "Plan a visit",
   },
   about: {
-    intro:
-      "The Temple is a church centered on the Bible. Everything here, from the sermons to the reading plans, is meant to help you know Scripture and follow Jesus.",
+    intro: `${BRAND.name} (${BRAND.initials}) is a church centered on the Bible. Everything here, from the sermons to the reading plans, is meant to help you know Scripture and follow Jesus.`,
     welcome: [
       "If you are thinking about joining us for the first time, we would love to meet you. You do not need to know anyone, or know the Bible, before you come.",
       "Until then, you can get to know us here. Read a recent sermon, or start a reading plan and go at your own pace.",
@@ -75,7 +75,7 @@ export const SITE_CONTENT = {
 
 /**
  * Real photographs, free to use (CC0): sources in `docs/image-credits.md`.
- * They set a mood and do not show The Temple, so nothing on the site may
+ * They set a mood and do not show the church, so nothing on the site may
  * present them as the church. To use the church's own photograph, replace the
  * file in `apps/web/images` and keep its name. They are imported, not served
  * from `public`, so a replaced file is never hidden by an old cached copy.

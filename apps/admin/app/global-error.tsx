@@ -15,7 +15,7 @@ export default function GlobalError({ retry }: { retry: () => void }) {
       className={`${inter.variable} ${newsreader.variable}`}
     >
       <body>
-        <title>{`Something went wrong · ${BRAND.name} administration`}</title>
+        <title>{`Something went wrong · ${BRAND.initials} administration`}</title>
         <main className="flex min-h-dvh flex-col items-center justify-center gap-7 px-5 text-center">
           <Brand label={BRAND.adminLabel} className="text-left" />
           <div className="space-y-2">

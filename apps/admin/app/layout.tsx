@@ -9,8 +9,8 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: {
-    default: `${BRAND.name} administration`,
-    template: `%s · ${BRAND.name} administration`,
+    default: `${BRAND.initials} administration`,
+    template: `%s · ${BRAND.initials} administration`,
   },
   description: `Administration for ${BRAND.name}.`,
   robots: { index: false, follow: false },

@@ -25,7 +25,7 @@ vision.
 | UI foundation (shadcn, skills)              | COMPLETE: see "UI foundation"                          |
 | UI redesign and design completion           | COMPLETE: merged to `main`; church content open        |
 | 6. Contributor workflow, revisions, audit   | COMPLETE: see "Application completion, part 1"         |
-| 7. Deployment                               | PREPARED: nothing created or deployed yet              |
+| 7. Deployment                               | IN PROGRESS: API live on Render, frontends not yet     |
 
 Phase 2 is not complete until every item of the manual checklist
 (`docs/authentication.md` §8, including webhook checks W1–W10) passes with the
@@ -130,7 +130,10 @@ the Supabase upload path were not re-exercised.
   the earlier paid layout (pre-deploy and cron).
 - **Region:** `frankfurt` in `render.yaml`, next to Neon (`aws-eu-central-1`).
 - **Blocking:** set the privileged Clerk application to Invite-only with MFA;
-  then create the Render Blueprint and the two Vercel projects.
+  then create the two Vercel projects.
+- **Live (2026-12-30):** `church-platform-api-dev.onrender.com`, on Neon. The
+  Vercel names are `the-fountain-dev` and `the-fountain-admin-dev`; the Render
+  origins and authorized parties must match them.
 - **After the first deploy:** settle `TRUST_PROXY` (guide, step 9).
 
 ## Neon project linked (2026-12-30)
@@ -168,7 +171,7 @@ the Supabase upload path were not re-exercised.
 ## UI redesign and design completion (2026-12-24)
 
 Reference: `docs/design/Grace Fellowship Web Experience.png` (layout and mood
-only; the church is **The Temple**).
+only; the church is **Fountain of Restoring Destinies**, FORD).
 
 - **Design system:** `packages/ui/src/styles/globals.css` holds every token
   (warm public set, grey admin set under `[data-app="admin"]`), type sizes,
@@ -710,7 +713,7 @@ delivery from Clerk has been received yet.
 - Owner: run the checks above; then push the branch and open a pull request
   (needs separate authorization).
 - Nothing schedules the two cleanup commands; on Render Free they are run by hand.
-- Next: follow `docs/deployment.md` (nothing is created yet).
+- Next: `docs/deployment.md` from step 4 (bucket, Vercel, URLs, first admin).
 
 ## Session handoff
 
