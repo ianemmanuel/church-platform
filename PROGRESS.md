@@ -25,7 +25,7 @@ vision.
 | UI foundation (shadcn, skills)              | COMPLETE: see "UI foundation"                          |
 | UI redesign and design completion           | COMPLETE: merged to `main`; church content open        |
 | 6. Contributor workflow, revisions, audit   | COMPLETE: see "Application completion, part 1"         |
-| 7. Deployment                               | NOT STARTED                                            |
+| 7. Deployment                               | PREPARED: nothing created or deployed yet              |
 
 Phase 2 is not complete until every item of the manual checklist
 (`docs/authentication.md` §8, including webhook checks W1–W10) passes with the
@@ -95,6 +95,60 @@ the Supabase upload path were not re-exercised.
 - **Before launch:** `SITE_URL`, HTTPS with HSTS, `pnpm db:deploy`, scheduled
   `storage:cleanup` and `engagement:cleanup`, privacy page approval and contact
   details, retention periods, real Clerk and Supabase checks on production.
+
+## Node 24 runtime (2026-12-30)
+
+- `engines.node` is `24.x`, `.nvmrc` is
+  `24`. pnpm 11.25.0, dependencies and lockfile are unchanged.
+- **Verified on Node 24.24.0**, before and after the pin, in a clean clone with
+  a disposable PostgreSQL 18.7: frozen install, all builds, lint, check-types
+  and boundaries; tests: api 366, content 31, web 24, admin 29. After the pin
+  also: `db:deploy`, `engagement:cleanup` and a start of all three built apps.
+- **Not run:** the opt-in real-Supabase suite, real Clerk, Linux.
+- **Later:** `mock.module()` options in the web and admin tests are deprecated in
+  Node 24; `@types/node` is still 22.
+- **Owner:** install Node 24 on the development machine (it runs 22.15).
+
+## Hosted development, preparation (2026-12-30)
+
+- **Added:** `render.yaml` (API), `apps/web/vercel.json` and
+  `apps/admin/vercel.json` (deploy `main` only), `engines.node` in both frontends
+  and `docs/deployment.md` (guide, variable inventory, order of work).
+- **Decisions:** Vercel Hobby, Render Free (owner, 2026-12-30), empty Neon Free PostgreSQL 18
+  with a direct connection, existing Supabase project with bucket
+  `message-media-dev`, existing Clerk development instances, provider addresses.
+- **Found:** the Prisma CLI does not verify the certificate with
+  `sslmode=verify-full` alone; the URL also needs `sslaccept=strict`.
+- **Verified** with the commands from `render.yaml` in a Linux container (Node 24,
+  512 MB, half a CPU, disposable PostgreSQL 18.7 with TLS): build, all 18
+  migrations (twice), start, health, CORS, shutdown, the cleanup job and its
+  failure exit; both frontend builds; both config formats against the official
+  schemas. **Not verified:** anything at a real provider.
+- **Render Free:** no pre-deploy command, cron or Shell. Migrations run at the end
+  of the build; cleanup and admin commands run by hand with `pnpm hosted <file>`
+  and the git-ignored `apps/api/.env.hosted`. The container rehearsal above used
+  the earlier paid layout (pre-deploy and cron).
+- **Region:** `frankfurt` in `render.yaml`, next to Neon (`aws-eu-central-1`).
+- **Blocking:** set the privileged Clerk application to Invite-only with MFA;
+  then create the Render Blueprint and the two Vercel projects.
+- **After the first deploy:** settle `TRUST_PROXY` (guide, step 9).
+
+## Neon project linked (2026-12-30)
+
+- **Linked:** the repository to Neon project `church-platform` (PostgreSQL 18.7,
+  `aws-eu-central-1`, branch `production`) with `neon init`. It added
+  `neon.ts`, `@neon/config` and `@neon/env` (root `package.json`) and the
+  git-ignored `.neon`. The database is empty: no migration has been run there.
+- **Local database unchanged:** the root `.env` and `apps/api/.env` both point
+  `DATABASE_URL` at local Docker. `neon init`, `neon env pull` and
+  `neon checkout` (without `--no-env-pull`) overwrite the root one with Neon.
+- **For Render:** `DATABASE_URL_UNPOOLED` in the git-ignored root `.env` holds the
+  direct Neon URL with `sslmode=verify-full&sslaccept=strict`. Paste it into
+  Render as `DATABASE_URL`. Never put it in a tracked file.
+- **Open:** `neon.ts`, `@neon/config` and `@neon/env` are not used by the
+  application (Prisma only); the owner decides whether to remove them.
+- **Verified:** read-only connection to both URLs, type checks, lint, boundaries
+  and all tests (API tests against local Docker Postgres).
 
 ## UI foundation (2026-12-22)
 
@@ -632,7 +686,8 @@ delivery from Clerk has been received yet.
 - **Former Pastor names are kept** after Clerk deletion, for attribution.
   Revisit if a data-erasure policy is adopted.
 - **No step-up checks yet:** `fva` is recorded but not enforced.
-- **No CI.** The machine runs Node 22.15; consider Node 24 LTS.
+- **No CI.** Node is pinned to 24 (see "Node 24 runtime"); pnpm only warns on
+  another version.
   `ConnectivityProbe` is still scaffold-only.
 - **Test database:** tests create `<database>_test` on the same PostgreSQL
   server on demand; the role needs CREATEDB (the local one has it).
@@ -654,9 +709,8 @@ delivery from Clerk has been received yet.
 
 - Owner: run the checks above; then push the branch and open a pull request
   (needs separate authorization).
-- Schedule `pnpm storage:cleanup` (hourly) and `pnpm engagement:cleanup`
-  (daily). Neither is scheduled today.
-- Next: part 2, deployment (not started).
+- Nothing schedules the two cleanup commands; on Render Free they are run by hand.
+- Next: follow `docs/deployment.md` (nothing is created yet).
 
 ## Session handoff
 

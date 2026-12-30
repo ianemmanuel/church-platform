@@ -4,6 +4,9 @@
   "private": true,
   "description": "Public Next.js application: website, sermons, announcements and member experiences.",
   "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
   "scripts": {
     "dev": "next dev --port 3000",
     "build": "next build",

@@ -61,7 +61,7 @@ docker-compose.yml   Local PostgreSQL 18
 
 ## Prerequisites
 
-- Node.js `>=22.12` (developed on 22.15; Node 24 LTS recommended)
+- Node.js 24 LTS (`24.x`, pinned in `package.json` and `.nvmrc`)
 - pnpm 11.25 (`corepack enable` picks up the pinned version from `package.json`)
 - Docker Desktop
 
@@ -350,6 +350,10 @@ Layered `express-rate-limit` middleware in the API
   behaviour is covered only by the manual checklist.
 
 ## Before deployment
+
+Hosted development environment (Vercel, Render, Neon): follow
+[`docs/deployment.md`](docs/deployment.md). It is prepared, not deployed. Before
+any deployment:
 
 - Set `SITE_URL` (the public origin) for `apps/web` at build and run time.
 - Serve both apps over HTTPS and set HSTS where TLS is terminated.

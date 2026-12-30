@@ -218,7 +218,11 @@ person may hold one account in each, and the two are never linked automatically
 
 ## Useful facts
 
-- Node `>=22.12`, pnpm 11 (pinned in `package.json`). Postgres via `pnpm docker:up`.
+- Node 24: `24.x` in the root, `apps/web` and `apps/admin` `package.json` (Vercel
+  reads the app's own file) and `24` in `.nvmrc` (Render). Change all four together.
+  pnpm 11 is pinned in the root `package.json`. Postgres via `pnpm docker:up`.
+- Hosted development: `docs/deployment.md`, `render.yaml`, `apps/*/vercel.json`. A new
+  environment variable or API workspace dependency must be added there too.
 - In dev the API runs workspace package source through the `@repo/source` export
   condition; production uses compiled `dist/`.
 - Auth design, credential map and the manual real-Clerk checklist:
