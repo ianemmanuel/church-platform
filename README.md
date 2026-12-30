@@ -351,6 +351,10 @@ Layered `express-rate-limit` middleware in the API
 
 ## Before deployment
 
+Hosted development environment (Vercel, Render, Neon): follow
+[`docs/deployment.md`](docs/deployment.md). It is prepared, not deployed. Before
+any deployment:
+
 - Set `SITE_URL` (the public origin) for `apps/web` at build and run time.
 - Serve both apps over HTTPS and set HSTS where TLS is terminated.
 - Run `pnpm db:deploy`; schedule `pnpm storage:cleanup` and

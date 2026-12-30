@@ -28,7 +28,8 @@
     "db:studio": "pnpm --filter @repo/db studio",
     "storage:setup": "pnpm --filter api run storage-setup",
     "storage:cleanup": "pnpm --filter api run storage-cleanup",
-    "engagement:cleanup": "pnpm --filter api run engagement-cleanup"
+    "engagement:cleanup": "pnpm --filter api run engagement-cleanup",
+    "hosted": "pnpm --filter api run hosted"
   },
   "devDependencies": {
     "prettier": "3.10.2",
@@ -38,5 +39,9 @@
   "packageManager": "pnpm@11.25.0",
   "engines": {
     "node": "24.x"
+  },
+  "dependencies": {
+    "@neon/config": "^1.20.1",
+    "@neon/env": "^2.2.2"
   }
 }

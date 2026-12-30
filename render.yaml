@@ -1,0 +1,79 @@
+# yaml-language-server: $schema=https://render.com/schema/render.yaml.json
+#
+# Render Blueprint: the HOSTED DEVELOPMENT API, on the Free plan.
+# Guide, variable inventory and order of work: docs/deployment.md.
+#
+# No secret belongs in this file. `sync: false` means Render asks for the value
+# once, when the service is created; later changes are made in its dashboard.
+
+previews:
+  generation: "off"
+
+services:
+  - type: web
+    name: church-platform-api-dev
+    runtime: node
+    # Next to the Neon project (aws-eu-central-1, Frankfurt). Render cannot
+    # change it later and silently defaults to oregon when it is missing.
+    region: frankfurt
+    # Free: sleeps after 15 idle minutes, and has no pre-deploy command, Shell or
+    # cron job. It runs exactly one instance, which the in-memory rate limits
+    # need: never raise numInstances after an upgrade.
+    plan: free
+    branch: main
+    autoDeployTrigger: commit
+    # Node comes from .nvmrc and pnpm from package.json. --prod=false: the
+    # build and the migrations need devDependencies. Migrations run last, because
+    # Free has no pre-deploy command: a failure stops the deploy.
+    buildCommand: corepack enable && pnpm install --frozen-lockfile --prod=false && pnpm turbo run build --filter=api && pnpm db:deploy
+    startCommand: node --enable-source-maps apps/api/dist/server.js
+    # Liveness only. /health/ready queries the database, which would keep Neon
+    # awake all month, and would restart the API during a database outage.
+    healthCheckPath: /health
+    buildFilter:
+      paths:
+        - apps/api/**
+        - packages/content/**
+        - packages/db/**
+        - packages/tsconfig/**
+        - packages/types/**
+        - .npmrc
+        - .nvmrc
+        - package.json
+        - pnpm-lock.yaml
+        - pnpm-workspace.yaml
+        - turbo.json
+    envVars:
+      # PORT and NODE_ENV=production are set by Render.
+      - key: TRUST_PROXY # Verify after the first deploy (docs/deployment.md, step 9).
+        value: "1"
+      - key: RATE_LIMIT_ADMIN_IDENTITY_PER_MINUTE
+        value: "60"
+      - key: SUPABASE_STORAGE_BUCKET
+        value: message-media-dev
+      - key: DATABASE_URL
+        sync: false
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false
+      - key: ADMIN_APP_ORIGIN
+        sync: false
+      - key: CLERK_PUBLIC_ISSUER
+        sync: false
+      - key: CLERK_PUBLIC_SECRET_KEY
+        sync: false
+      - key: CLERK_PUBLIC_AUTHORIZED_PARTIES
+        sync: false
+      - key: CLERK_PUBLIC_WEBHOOK_SIGNING_SECRET
+        sync: false
+      - key: CLERK_ADMIN_ISSUER
+        sync: false
+      - key: CLERK_ADMIN_SECRET_KEY
+        sync: false
+      - key: CLERK_ADMIN_AUTHORIZED_PARTIES
+        sync: false
+      - key: CLERK_ADMIN_WEBHOOK_SIGNING_SECRET
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false

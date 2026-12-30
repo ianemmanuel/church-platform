@@ -4,6 +4,9 @@
   "private": true,
   "description": "Privileged Next.js administration application for the platform owner, pastor and future contributors.",
   "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
   "scripts": {
     "dev": "next dev --port 3001",
     "build": "next build",
