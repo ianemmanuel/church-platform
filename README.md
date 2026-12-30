@@ -61,7 +61,7 @@ docker-compose.yml   Local PostgreSQL 18
 
 ## Prerequisites
 
-- Node.js `>=22.12` (developed on 22.15; Node 24 LTS recommended)
+- Node.js 24 LTS (`24.x`, pinned in `package.json` and `.nvmrc`)
 - pnpm 11.25 (`corepack enable` picks up the pinned version from `package.json`)
 - Docker Desktop
 

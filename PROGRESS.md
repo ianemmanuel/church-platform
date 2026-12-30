@@ -96,6 +96,19 @@ the Supabase upload path were not re-exercised.
   `storage:cleanup` and `engagement:cleanup`, privacy page approval and contact
   details, retention periods, real Clerk and Supabase checks on production.
 
+## Node 24 runtime (2026-12-30)
+
+- Branch `chore/pin-node-24`, not merged: `engines.node` is `24.x`, `.nvmrc` is
+  `24`. pnpm 11.25.0, dependencies and lockfile are unchanged.
+- **Verified on Node 24.24.0**, before and after the pin, in a clean clone with
+  a disposable PostgreSQL 18.7: frozen install, all builds, lint, check-types
+  and boundaries; tests: api 366, content 31, web 24, admin 29. After the pin
+  also: `db:deploy`, `engagement:cleanup` and a start of all three built apps.
+- **Not run:** the opt-in real-Supabase suite, real Clerk, Linux.
+- **Later:** `mock.module()` options in the web and admin tests are deprecated in
+  Node 24; `@types/node` is still 22.
+- **Owner:** install Node 24 on the development machine (it runs 22.15).
+
 ## UI foundation (2026-12-22)
 
 - shadcn (new-york-v4, Radix) button, card, input, field, label, separator,
@@ -632,7 +645,8 @@ delivery from Clerk has been received yet.
 - **Former Pastor names are kept** after Clerk deletion, for attribution.
   Revisit if a data-erasure policy is adopted.
 - **No step-up checks yet:** `fva` is recorded but not enforced.
-- **No CI.** The machine runs Node 22.15; consider Node 24 LTS.
+- **No CI.** Node is pinned to 24 (see "Node 24 runtime"); pnpm only warns on
+  another version.
   `ConnectivityProbe` is still scaffold-only.
 - **Test database:** tests create `<database>_test` on the same PostgreSQL
   server on demand; the role needs CREATEDB (the local one has it).
