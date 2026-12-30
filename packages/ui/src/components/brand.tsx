@@ -20,15 +20,21 @@ export function BrandMark({ className }: { className?: string }) {
   );
 }
 
-/** Mark and wordmark. Colour comes from the surrounding text. */
+/**
+ * Mark, initials and a second line: the church's full name, or `label` when
+ * given. Colour comes from the surrounding text.
+ */
 export function Brand({
   label,
   compact = false,
+  initialsOnPhones = false,
   className,
 }: {
-  label: string;
+  label?: string;
   /** Hide the words visually (collapsed sidebar); they stay readable. */
   compact?: boolean;
+  /** Show only the initials on narrow screens; the name stays readable. */
+  initialsOnPhones?: boolean;
   className?: string;
 }) {
   return (
@@ -36,11 +42,22 @@ export function Brand({
       <BrandMark />
       <span className={cn("grid leading-none", compact && "sr-only")}>
         <span className="text-base font-semibold tracking-tight">
-          {BRAND.name}
+          {BRAND.initials}
         </span>
-        <span className="mt-1 text-2xs font-medium tracking-[0.18em] uppercase opacity-80">
-          {label}
-        </span>
+        {label === undefined ? (
+          <span
+            className={cn(
+              "mt-1 text-2xs leading-tight font-medium opacity-80",
+              initialsOnPhones && "max-sm:sr-only",
+            )}
+          >
+            {BRAND.name}
+          </span>
+        ) : (
+          <span className="mt-1 text-2xs font-medium tracking-[0.18em] uppercase opacity-80">
+            {label}
+          </span>
+        )}
       </span>
     </span>
   );

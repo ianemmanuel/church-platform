@@ -61,10 +61,7 @@ export function SiteFooter() {
     <footer className="on-navy mt-20 bg-sidebar text-sidebar-foreground sm:mt-28">
       <div className="mx-auto grid max-w-6xl grid-cols-2 gap-x-6 gap-y-10 px-5 py-14 sm:px-8 md:grid-cols-3 md:py-16 lg:grid-cols-[1.6fr_1fr_1fr_1fr]">
         <div className="col-span-2 space-y-6 md:col-span-3 lg:col-span-1">
-          <Brand
-            label={BRAND.publicLabel}
-            className="text-sidebar-accent-foreground"
-          />
+          <Brand className="text-sidebar-accent-foreground" />
           <figure className="max-w-sm">
             <blockquote className="font-serif text-xl leading-snug text-balance text-sidebar-accent-foreground italic">
               “{footerVerse.text}”

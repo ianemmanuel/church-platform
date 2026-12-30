@@ -1,11 +1,11 @@
 /**
- * The church's identity, in one place. To rename the church, change `name`;
- * to replace the logo, change `BrandMark` in components/brand.tsx.
+ * The church's identity, in one place. To rename the church, change `name` and
+ * `initials`; to replace the logo, change `BrandMark` in components/brand.tsx.
  */
 export const BRAND = {
-  name: "The Temple",
-  /** Under the name in the public header and footer. */
-  publicLabel: "Church",
-  /** Under the name in the administration app. */
+  name: "Fountain of Restoring Destinies",
+  /** The wordmark, and the short name where the full one does not fit. */
+  initials: "FORD",
+  /** Under the initials in the administration app. */
   adminLabel: "Admin",
 } as const;

@@ -17,7 +17,10 @@ const base = siteUrl();
 
 export const metadata: Metadata = {
   ...(base === null ? {} : { metadataBase: base }),
-  title: { default: BRAND.name, template: `%s · ${BRAND.name}` },
+  title: {
+    default: `${BRAND.name} (${BRAND.initials})`,
+    template: `%s · ${BRAND.name}`,
+  },
   description: SITE_CONTENT.description,
   applicationName: BRAND.name,
   openGraph: { siteName: BRAND.name, type: "website", locale: "en" },

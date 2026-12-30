@@ -2,7 +2,7 @@
 
 The files in `apps/web/images`: free stock photographs under CC0 (public domain dedication): no attribution is
 required, and it is recorded here so the source can be checked. None of them
-shows The Temple, its building or its people. Each was resized and compressed.
+shows the church, its building or its people. Each was resized and compressed.
 
 | File                     | Shows                          | Photographer      | Source                                                                           |
 | ------------------------ | ------------------------------ | ----------------- | -------------------------------------------------------------------------------- |

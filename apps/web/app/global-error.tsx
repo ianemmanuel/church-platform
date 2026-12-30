@@ -13,7 +13,7 @@ export default function GlobalError({ retry }: { retry: () => void }) {
       <body>
         <title>{`Something went wrong · ${BRAND.name}`}</title>
         <main className="flex min-h-dvh flex-col items-center justify-center gap-8 px-5 text-center">
-          <Brand label={BRAND.publicLabel} className="text-left" />
+          <Brand className="text-left" />
           <div className="space-y-3">
             <h1 className="font-serif text-3xl font-medium tracking-tight sm:text-4xl">
               Something went wrong
