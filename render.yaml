@@ -45,8 +45,10 @@ services:
         - turbo.json
     envVars:
       # PORT and NODE_ENV=production are set by Render.
-      - key: TRUST_PROXY # Verify after the first deploy (docs/deployment.md, step 9).
-        value: "1"
+      # Two hops: Cloudflare's edge, then Render's proxy. Retest after any change
+      # (docs/deployment.md, step 9).
+      - key: TRUST_PROXY
+        value: "2"
       - key: RATE_LIMIT_ADMIN_IDENTITY_PER_MINUTE
         value: "60"
       - key: SUPABASE_STORAGE_BUCKET

@@ -204,8 +204,9 @@ runs this for you: repeat it now and then (section 6, "Cleanup").
 
 ### Step 9: Check `TRUST_PROXY`
 
-`TRUST_PROXY=1` is a safe starting value, not a confirmed one: Render does not
-document how many proxies add to `X-Forwarded-For`.
+`TRUST_PROXY=2` counts Cloudflare's edge and Render's proxy. Render does not
+document the number. With `1` (measured 2027-01-02) the API saw a handful of
+rotating Cloudflare addresses instead of the visitor's.
 
 - **Too low** fails safe: nobody can forge an address, but **all visitors share
   one limit**. Ten bad tokens from anyone then block every administrator's
@@ -220,7 +221,8 @@ curl -si <API>/v1/content/messages | grep -i '^ratelimit-policy'
 curl -si -H 'X-Forwarded-For: 9.9.9.9' <API>/v1/content/messages | grep -i '^ratelimit-policy'
 ```
 
-Compare the `pk=:…:` part:
+Compare the `pk=:…:` part, several times each. A value that changes between
+identical requests means too low:
 
 | Test                                          | Correct       | If not                               |
 | --------------------------------------------- | ------------- | ------------------------------------ |
@@ -293,7 +295,7 @@ for it; "File" means the value is in `render.yaml`.
 | `SUPABASE_URL`                         | Server     | Asked  | Project URL, the same project as in the admin app                     |
 | `SUPABASE_SERVICE_ROLE_KEY`            | **Secret** | Asked  | **Secret** key, `sb_secret_…` (legacy keys are being retired in 2027) |
 | `SUPABASE_STORAGE_BUCKET`              | Server     | File   | `message-media-dev`                                                   |
-| `TRUST_PROXY`                          | Server     | File   | `1`; verify in step 9                                                 |
+| `TRUST_PROXY`                          | Server     | File   | `2`; verify in step 9                                                 |
 | `RATE_LIMIT_ADMIN_IDENTITY_PER_MINUTE` | Server     | File   | `60`; the admin overview makes about 7 requests per view              |
 | `NODE_ENV`, `PORT`                     | Server     | Render | `production`, `10000`. **Do not set them yourself**                   |
 
