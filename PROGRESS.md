@@ -55,8 +55,6 @@ Branch `feature/staff-official-names`. Rules: `docs/authorization.md`, "Official
   staff: both name forms, permissions, audit entries. Phone width with sample
   data. **Not verified:** a real invitation and acceptance, a signed-in Pastor or
   Contributor.
-- **Owner:** set official names for existing staff, and give
-  the Pastor the three Contributor permissions (the Pastor page warns).
 
 ## Application completion, part 1 (2026-12-25)
 
@@ -158,7 +156,8 @@ the Supabase upload path were not re-exercised.
 - **Hosted checks done (2027-01-02):** both webhooks have delivered; a Pastor
   invitation was accepted, and the Pastor has an official name and all PASTOR and
   CONTRIBUTOR permissions; the privileged Clerk application is Invite-only.
-  `TRUST_PROXY` raised from 1 to 2 (guide, step 9).
+- **`TRUST_PROXY`:** must be 2, and `render.yaml` says so, but Render still runs 1
+  (the push started no deploy). Set it in the Render dashboard, then repeat step 9.
 - **Hosted checks still open:** a cover upload, a Contributor invitation, and MFA
   in the privileged Clerk application (no second factor is enabled there).
 
