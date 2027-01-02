@@ -5,6 +5,7 @@
  */
 import { webhookAudit } from "../audit/audit.js";
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { Writable } from "node:stream";
@@ -182,6 +183,7 @@ async function accept(invitationId: string, email: string): Promise<string> {
   return subject;
 }
 
+const NAME = { firstName: "Given", lastName: "Name" };
 const PASTOR_FULL = [
   ...permissionsInPool("PASTOR"),
   ...permissionsInPool("CONTRIBUTOR"),
@@ -265,6 +267,8 @@ describe("Phase 3B authorization (isolated PostgreSQL, HTTP)", { skip }, () => {
     it("every administration route answers 401 without a valid privileged token", async () => {
       const routes: [string, string][] = [
         ["GET", "/me"],
+        ["GET", "/me/profile"],
+        ["PUT", `/users/${randomUUID()}/name`],
         ["GET", "/permissions"],
         ["GET", "/pastor"],
         ["POST", "/pastor/invitations"],
@@ -472,6 +476,7 @@ describe("Phase 3B authorization (isolated PostgreSQL, HTTP)", { skip }, () => {
         assert.equal(
           (
             await call(who, "POST", "/pastor/invitations", {
+              ...NAME,
               email: "x@example.com",
               replaceActive: true,
             })
@@ -631,6 +636,7 @@ describe("Phase 3B authorization (isolated PostgreSQL, HTTP)", { skip }, () => {
       assert.equal(
         (
           await call(without, "POST", "/contributors/invitations", {
+            ...NAME,
             email: "a@example.com",
           })
         ).status,
@@ -647,6 +653,7 @@ describe("Phase 3B authorization (isolated PostgreSQL, HTTP)", { skip }, () => {
         },
       });
       const r = await call(without, "POST", "/contributors/invitations", {
+        ...NAME,
         email: "a@example.com",
       });
       assert.deepEqual([r.status, r.body["status"]], [200, "pending"]);
@@ -660,6 +667,7 @@ describe("Phase 3B authorization (isolated PostgreSQL, HTTP)", { skip }, () => {
         { permissions: ["content.publish"] },
       ]) {
         const bad = await call(without, "POST", "/contributors/invitations", {
+          ...NAME,
           email: "b@example.com",
           ...injected,
         });
@@ -684,6 +692,7 @@ describe("Phase 3B authorization (isolated PostgreSQL, HTTP)", { skip }, () => {
       assert.equal(
         (
           await call(c, "POST", "/contributors/invitations", {
+            ...NAME,
             email: "a@example.com",
           })
         ).status,
@@ -799,6 +808,7 @@ describe("Phase 3B authorization (isolated PostgreSQL, HTTP)", { skip }, () => {
       const owner = await superAdmin();
       const p = await pastor(["contributors.invite"]);
       const pastorInvite = await call(owner, "POST", "/pastor/invitations", {
+        ...NAME,
         email: "next@example.com",
         replaceActive: true,
       });
@@ -807,7 +817,7 @@ describe("Phase 3B authorization (isolated PostgreSQL, HTTP)", { skip }, () => {
         p,
         "POST",
         "/contributors/invitations",
-        { email: "c@example.com" },
+        { ...NAME, email: "c@example.com" },
       );
       assert.equal(
         (
@@ -941,6 +951,7 @@ describe("Phase 3B authorization (isolated PostgreSQL, HTTP)", { skip }, () => {
     it("SUPER_ADMIN invites a Pastor → acceptance → Pastor (no permissions until assigned) → invites a Contributor → acceptance → Contributor", async () => {
       const owner = await superAdmin();
       const invite = await call(owner, "POST", "/pastor/invitations", {
+        ...NAME,
         email: "pastor@example.com",
       });
       assert.deepEqual(
@@ -963,6 +974,7 @@ describe("Phase 3B authorization (isolated PostgreSQL, HTTP)", { skip }, () => {
       assert.equal(
         (
           await call(pastorSubject, "POST", "/contributors/invitations", {
+            ...NAME,
             email: "w@example.com",
           })
         ).status,
@@ -981,7 +993,7 @@ describe("Phase 3B authorization (isolated PostgreSQL, HTTP)", { skip }, () => {
         pastorSubject,
         "POST",
         "/contributors/invitations",
-        { email: "writer@example.com" },
+        { ...NAME, email: "writer@example.com" },
       );
       assert.equal(cInvite.body["status"], "pending");
       const listed = await call(pastorSubject, "GET", "/contributors");
@@ -1018,6 +1030,7 @@ describe("Phase 3B authorization (isolated PostgreSQL, HTTP)", { skip }, () => {
     it("a pending Pastor invitation confers no authority on the invitee", async () => {
       const owner = await superAdmin();
       const invite = await call(owner, "POST", "/pastor/invitations", {
+        ...NAME,
         email: "pending@example.com",
       });
       const subject = newSubject();
@@ -1043,6 +1056,7 @@ describe("Phase 3B authorization (isolated PostgreSQL, HTTP)", { skip }, () => {
     it("direct appointment is refused while a Pastor invitation is pending", async () => {
       const owner = await superAdmin();
       await call(owner, "POST", "/pastor/invitations", {
+        ...NAME,
         email: "pending@example.com",
       });
       const target = await account();
@@ -1053,6 +1067,244 @@ describe("Phase 3B authorization (isolated PostgreSQL, HTTP)", { skip }, () => {
         [r.status, errorCode(r)],
         [409, "PENDING_APPOINTMENT_EXISTS"],
       );
+    });
+  });
+
+  describe("official names and details", () => {
+    const rename = (
+      who: TestAccount | string,
+      userId: string,
+      firstName = "Official",
+      lastName = "Name",
+    ) => call(who, "PUT", `/users/${userId}/name`, { firstName, lastName });
+    const userRow = (id: string) =>
+      db.user.findUniqueOrThrow({ where: { id } });
+
+    it("an invitation needs a valid first and last name, and sends none of it to Clerk", async () => {
+      const owner = await superAdmin();
+      for (const path of ["/pastor/invitations", "/contributors/invitations"]) {
+        const missing = await call(owner, "POST", path, {
+          email: "x@example.com",
+        });
+        assert.deepEqual(
+          [missing.status, errorCode(missing)],
+          [400, "INVALID_REQUEST"],
+        );
+        const blank = await call(owner, "POST", path, {
+          email: "x@example.com",
+          firstName: " ",
+          lastName: "Doe",
+        });
+        assert.deepEqual(
+          [blank.status, errorCode(blank)],
+          [400, "INVALID_NAME"],
+        );
+      }
+      assert.equal(await db.invitation.count(), 0);
+      await call(owner, "POST", "/contributors/invitations", {
+        email: "x@example.com",
+        firstName: "Secretname",
+        lastName: "Doe",
+      });
+      const listed = await call(owner, "GET", "/contributors");
+      const pending = listed.body["pendingInvitations"] as { name: string }[];
+      assert.deepEqual(
+        pending.map((i) => i.name),
+        ["Secretname Doe"],
+      );
+      assert.equal(clerk.created.length, 1);
+      assert.ok(!JSON.stringify(clerk.created).includes("Secretname"));
+      assert.ok(!logLines.join("").includes("Secretname"));
+    });
+
+    it("the invited name wins over the sign-in name, for both roles, and survives a Clerk update", async () => {
+      const owner = await superAdmin();
+      for (const path of ["/pastor/invitations", "/contributors/invitations"]) {
+        const email = `${path.split("/")[1] ?? ""}@example.com`;
+        const invite = await call(owner, "POST", path, {
+          email,
+          firstName: "Mary",
+          lastName: "Wanjiku",
+        });
+        const subject = await accept(
+          invite.body["invitationId"] as string,
+          email,
+        );
+        assert.equal((await me(subject)).name, "Mary Wanjiku", path);
+        await postDelivery(
+          `${base}/v1/webhooks/clerk/admin`,
+          signDelivery(
+            adminSecret,
+            userEvent("user.updated", {
+              id: subject,
+              email,
+              firstName: "Nickname",
+              updatedAt: Date.now() + 60_000,
+            }),
+          ),
+        );
+        const identity = await db.externalIdentity.findFirstOrThrow({
+          where: { subject },
+          include: { user: true },
+        });
+        assert.equal(identity.user.firstName, "Nickname", "sync still works");
+        assert.equal((await me(subject)).name, "Mary Wanjiku", path);
+      }
+    });
+
+    it("SUPER_ADMIN names the Pastor and Contributors; the Pastor names Contributors; each is audited without the name", async () => {
+      const owner = await superAdmin();
+      const p = await pastor(["contributors.view", "contributors.manage"]);
+      const c = await contributor();
+      assert.equal(
+        (await rename(owner, p.userId, "Peter", "Otieno")).status,
+        200,
+      );
+      assert.equal((await me(p)).name, "Peter Otieno");
+      assert.equal((await rename(p, c.userId, "Ann", "Mwangi")).status, 200);
+      assert.equal((await me(c)).name, "Ann Mwangi");
+      assert.equal((await rename(p, c.userId, "Ann", "Mwangi")).status, 200);
+      const events = await db.auditEvent.findMany({
+        where: {
+          action: "account.name_changed",
+          targetId: { in: [p.userId, c.userId] },
+        },
+        orderBy: { occurredAt: "asc" },
+      });
+      assert.deepEqual(
+        events.map((e) => [e.actorUserId, e.targetId, e.metadata]),
+        [
+          [owner.userId, p.userId, {}],
+          [p.userId, c.userId, {}],
+        ],
+        "an unchanged name is not a change",
+      );
+      const bad = await rename(p, c.userId, "<b>", "X");
+      assert.deepEqual([bad.status, errorCode(bad)], [400, "INVALID_NAME"]);
+    });
+
+    it("refuses oneself, callers without the permission, administrators and unrelated accounts", async () => {
+      const owner = await superAdmin();
+      const p = await pastor(["contributors.view", "contributors.manage"]);
+      const c = await contributor(permissionsInPool("CONTRIBUTOR"));
+      const other = await contributor();
+      assert.equal((await rename(c, other.userId)).status, 403);
+      assert.equal((await rename(c, c.userId)).status, 403);
+      assert.equal((await rename(p, p.userId)).status, 403);
+      assert.equal((await rename(owner, owner.userId)).status, 403);
+
+      // A Pastor who also writes is still the administrator's to name.
+      const both = await contributor();
+      await appointPastor(db, {
+        audit: webhookAudit,
+        userId: both.userId,
+        replaceActive: true,
+      });
+      const manager = await superAdmin();
+      assert.equal(
+        (await rename(p, other.userId)).status,
+        403,
+        "a former Pastor",
+      );
+      assert.equal((await rename(manager, both.userId)).status, 200);
+
+      // Administrators keep their sign-in name, whatever else they are.
+      await db.superAdminGrant.create({ data: { userId: other.userId } });
+      const admin = await rename(owner, other.userId);
+      assert.deepEqual(
+        [admin.status, errorCode(admin)],
+        [409, "NAME_FROM_SIGN_IN"],
+      );
+
+      const nobody = await account();
+      assert.equal((await rename(owner, nobody.userId)).status, 404);
+      const member = await createTestAccount(db, {
+        issuer: publicInstance.issuer,
+        domain: "PUBLIC",
+      });
+      assert.equal((await rename(owner, member.userId)).status, 404);
+      assert.equal((await userRow(member.userId)).officialFirstName, null);
+      await assert.rejects(
+        db.user.update({
+          where: { id: member.userId },
+          data: { officialFirstName: "A", officialLastName: "B" },
+        }),
+        "PostgreSQL refuses it too",
+      );
+    });
+
+    it("Contributor details: visible with contributors.view only; what may be edited follows the caller", async () => {
+      const owner = await superAdmin();
+      const p = await pastor(["contributors.view"]);
+      const c = await contributor(["content.submit"]);
+      const path = `/contributors/${c.membershipId}`;
+      assert.equal((await call(c, "GET", path)).status, 403);
+      const seen = await call(p, "GET", path);
+      assert.equal(seen.status, 200);
+      const profile = seen.body["profile"] as Record<string, unknown>;
+      assert.deepEqual(
+        [
+          profile["id"],
+          profile["name"],
+          profile["signInName"],
+          profile["officialName"],
+          profile["email"],
+          profile["publishedSermons"],
+          profile["canEditName"],
+          seen.body["permissions"],
+          seen.body["isSelf"],
+        ],
+        [
+          c.userId,
+          "Contributor Account",
+          "Contributor Account",
+          null,
+          c.email,
+          0,
+          false,
+          ["content.submit"],
+          false,
+        ],
+      );
+      const byOwner = await call(owner, "GET", path);
+      assert.equal(
+        (byOwner.body["profile"] as Record<string, unknown>)["canEditName"],
+        true,
+      );
+      assert.equal(
+        (await call(owner, "GET", `/contributors/${c.userId}`)).status,
+        404,
+      );
+    });
+
+    it("everyone sees their own details, and only their own", async () => {
+      const p = await pastor();
+      const c = await contributor();
+      const own = async (who: TestAccount) =>
+        (await call(who, "GET", "/me/profile")).body as unknown as {
+          profile: { id: string; email: string; canEditName: boolean };
+          pastorSince: string | null;
+          contributorSince: string | null;
+        };
+      const pastorView = await own(p);
+      assert.deepEqual(
+        [pastorView.profile.id, pastorView.profile.canEditName],
+        [p.userId, false],
+      );
+      assert.ok(pastorView.pastorSince !== null);
+      assert.equal(pastorView.contributorSince, null);
+      const contributorView = await own(c);
+      assert.deepEqual(
+        [contributorView.profile.id, contributorView.profile.email],
+        [c.userId, c.email],
+      );
+      assert.ok(contributorView.contributorSince !== null);
+      const unknown = await call(newSubject(), "GET", "/me/profile");
+      assert.deepEqual(unknown.body, {
+        profile: null,
+        pastorSince: null,
+        contributorSince: null,
+      });
     });
   });
 

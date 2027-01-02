@@ -412,6 +412,7 @@ describe(
       const sent = await invitations.createInvitation({
         purpose: InvitationPurpose.CONTRIBUTOR,
         email: "invitee@example.com",
+        name: { firstName: "Given", lastName: "Name" },
         audit: staffAudit(owner),
       });
       assert.equal(sent.status, "pending");

@@ -48,6 +48,11 @@ export default async function UsersPage({
         <ul className="-my-2 divide-y text-sm">
           {list.data.users.map((u) => {
             const name = u.name ?? "(no name)";
+            const details = u.roles.includes("PASTOR")
+              ? "/pastor"
+              : u.contributorMembershipId === null
+                ? null
+                : `/contributors/${u.contributorMembershipId}`;
             const active = u.accountStatus === "ACTIVE";
             return (
               <li
@@ -60,7 +65,19 @@ export default async function UsersPage({
                   </AvatarFallback>
                 </Avatar>
                 <div className="min-w-0 flex-1 basis-56">
-                  <p className="font-medium">{name}</p>
+                  <p className="font-medium">
+                    {details === null ? (
+                      name
+                    ) : (
+                      <Link
+                        href={details}
+                        prefetch={false}
+                        className={linkClass}
+                      >
+                        {name}
+                      </Link>
+                    )}
+                  </p>
                   <p className="truncate text-muted-foreground">
                     {u.email ?? "no email"}
                   </p>
@@ -125,7 +142,7 @@ export default async function UsersPage({
         <SuspendedMembers list={suspended.data} action={setUserStatusAction} />
       )}
       <p className="text-sm text-muted-foreground">
-        What each Contributor may do is set under{" "}
+        Each Contributor’s name and permissions are set under{" "}
         <Link href="/contributors" className={linkClass}>
           Contributors
         </Link>

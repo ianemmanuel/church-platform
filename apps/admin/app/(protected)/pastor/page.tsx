@@ -3,7 +3,6 @@ import type {
   PastorOverviewResponse,
   PermissionCatalogueResponse,
 } from "@repo/types";
-import { Avatar, AvatarFallback } from "@repo/ui/components/avatar";
 import { Badge } from "@repo/ui/components/badge";
 import { Checkbox } from "@repo/ui/components/checkbox";
 import { Input } from "@repo/ui/components/input";
@@ -16,13 +15,21 @@ import { MailIcon, UserRoundIcon } from "lucide-react";
 import {
   Card,
   Feedback,
+  Notice,
   Page,
   PermissionChecklist,
   Unavailable,
 } from "@/components/admin-ui";
 import { ConfirmAction, SubmitButton } from "@/components/confirm-action";
+import {
+  InvitedPerson,
+  NameFields,
+  OfficialNameForm,
+  PersonHeading,
+  ProfileFacts,
+} from "@/components/staff-profile";
 import { loadAdmin } from "@/lib/admin-data";
-import { formatDay, INVITATION_STATUS, initials } from "@/lib/format";
+import { formatDay, INVITATION_STATUS } from "@/lib/format";
 import {
   appointPastorAction,
   endPastorAction,
@@ -51,7 +58,17 @@ export default async function PastorPage({
       </Page>
     );
   }
-  const { active, pendingInvitation, history, candidates } = overview.data;
+  const { active, activeProfile, pendingInvitation, history, candidates } =
+    overview.data;
+  const managesContributors =
+    active === null ||
+    (
+      [
+        "contributors.view",
+        "contributors.invite",
+        "contributors.manage",
+      ] as const
+    ).every((key) => active.permissions.includes(key));
 
   return (
     <Page
@@ -68,24 +85,13 @@ export default async function PastorPage({
             </EmptyState>
           ) : (
             <>
-              <div className="flex items-center gap-4">
-                <Avatar aria-hidden className="size-14">
-                  <AvatarFallback className="bg-primary text-lg font-semibold text-primary-foreground">
-                    {initials(active.user?.name ?? null)}
-                  </AvatarFallback>
-                </Avatar>
-                <div className="min-w-0 text-sm">
-                  <p className="text-lg font-semibold">
-                    {active.user?.name ?? "(no name)"}
-                  </p>
-                  <p className="truncate text-muted-foreground">
-                    {active.user?.email}
-                  </p>
-                  <p className="text-muted-foreground">
-                    Since {date(active.activatedAt)}
-                  </p>
-                </div>
-              </div>
+              <PersonHeading name={active.user?.name ?? null} />
+              {activeProfile !== null && (
+                <ProfileFacts
+                  profile={activeProfile}
+                  dates={[["Pastor since", active.activatedAt]]}
+                />
+              )}
               <div className="border-t pt-4">
                 <ConfirmAction
                   action={endPastorAction}
@@ -106,9 +112,7 @@ export default async function PastorPage({
           ) : (
             <div className="space-y-4 text-sm">
               <div className="flex flex-wrap items-center gap-3">
-                <span className="min-w-0 flex-1 font-medium break-all">
-                  {pendingInvitation.email}
-                </span>
+                <InvitedPerson invitation={pendingInvitation} />
                 <Badge variant="muted">
                   {INVITATION_STATUS[pendingInvitation.status]}
                 </Badge>
@@ -134,6 +138,21 @@ export default async function PastorPage({
         </Card>
       </div>
 
+      {activeProfile?.canEditName === true && (
+        <Card title="Official name">
+          <OfficialNameForm profile={activeProfile} />
+        </Card>
+      )}
+
+      {!managesContributors && (
+        <Notice tone="warning">
+          This Pastor cannot fully manage Contributors yet. Turn on “See
+          Contributors”, “Invite Contributors” and “Manage Contributors” below.
+          The Pastor can only give Contributors writing permissions that they
+          hold themselves.
+        </Notice>
+      )}
+
       {active !== null && catalogue.ok && (
         <Card title="What the Pastor can do">
           <form action={setPastorPermissionsAction} className="space-y-5">
@@ -150,6 +169,7 @@ export default async function PastorPage({
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <Card title="Invite a Pastor">
           <form action={invitePastorAction} className="space-y-4">
+            <NameFields />
             <label className="flex flex-col gap-2 text-sm font-medium">
               Email address
               <Input

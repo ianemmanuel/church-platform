@@ -14,6 +14,7 @@ export const AUDIT_ACTIONS: Record<AuditAction, string> = {
   "account.deleted": "Account deleted",
   "account.suspended": "Suspended an account",
   "account.reactivated": "Reactivated an account",
+  "account.name_changed": "Changed someone’s official name",
   "super_admin.granted": "Granted platform administrator",
   "super_admin.revoked": "Revoked platform administrator",
   "pastor.appointed": "Pastor appointed",

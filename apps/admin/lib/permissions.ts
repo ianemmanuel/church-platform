@@ -35,7 +35,8 @@ export const PERMISSION_TEXT: Record<
   },
   "contributors.manage": {
     label: "Manage Contributors",
-    detail: "Suspend, reactivate or remove them, and choose what they may do.",
+    detail:
+      "Set their names, suspend, reactivate or remove them, and choose what they may do.",
   },
   "plans.manage": {
     label: "Manage reading plans",
@@ -60,7 +61,8 @@ export const PERMISSION_TEXT: Record<
   },
   "pastor.appoint": {
     label: "Appoint the Pastor",
-    detail: "Invite, appoint or replace the Pastor, and end an appointment.",
+    detail:
+      "Invite, appoint, name or replace the Pastor, and end an appointment.",
   },
   "users.view": {
     label: "See accounts",

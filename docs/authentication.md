@@ -494,6 +494,11 @@ Clerk user (sub) ───┘        (webhook projection)                     (i
     webhooks.
   - **Display name:** `display_name` is application-owned and never written
     from Clerk.
+  - **Official name:** `official_first_name` and `official_last_name` (ADMIN
+    domain only, both or neither) are set by the church for the Pastor and
+    Contributors and never written from Clerk. An invitation carries them, and
+    accepting it copies them to the user. They are not sent to Clerk. See
+    `docs/authorization.md`, "Official names".
   - **Lifecycle:** `status` is ACTIVE or DEACTIVATED.
 - **Creation:** webhook sync creates a new user together with each new
   identity, in the same transaction. Users are never linked by email or

@@ -13,12 +13,13 @@
  *   - SUPER_ADMIN-pool permissions are never assigned (SUPER_ADMIN has all);
  *   - the Pastor appointment: PASTOR + CONTRIBUTOR pools (permissions.manage);
  *   - a Contributor membership: CONTRIBUTOR pool (contributors.manage);
- *   - nobody changes their own permissions, status or roles;
+ *   - nobody changes their own permissions, status, roles or official name;
  *   - a manager can newly grant only permissions they hold themselves.
  */
 import type { AdminAccess } from "@repo/types";
 import { adminAccess } from "./access.js";
 import { recordAudit, staffAudit } from "../audit/audit.js";
+import { validateOfficialName } from "@repo/content";
 import {
   ContributorStatus,
   ExternalIdentityStatus,
@@ -33,12 +34,15 @@ import {
 } from "@repo/db";
 import type {
   AppointmentSummary,
+  ContributorDetailResponse,
   ContributorsResponse,
   InvitationCreatedResponse,
   InvitationSummary,
+  OwnProfileResponse,
   PastorOverviewResponse,
   PermissionDefinition,
   RoleName,
+  StaffProfile,
   UserReference,
   UsersResponse,
   SuspendedMemberListResponse,
@@ -68,6 +72,7 @@ import {
   assertPermission,
   AuthorizationError,
   displayName,
+  fullName,
   hasPermission,
   type Principal,
 } from "./principal.js";
@@ -91,14 +96,28 @@ const OUTSTANDING_INVITATION = [
   InvitationStatus.PENDING,
 ];
 
+/** An official name as requested; the service validates it. */
+interface RequestedName {
+  firstName: string;
+  lastName: string;
+}
+
 export interface AdministrationService {
   permissionCatalogue(): readonly PermissionDefinition[];
   /** Whether the caller was provisioned for the administration app. */
   access(actor: Principal): Promise<AdminAccess>;
+  /** The caller's own details; needs no permission. */
+  ownProfile(actor: Principal): Promise<OwnProfileResponse>;
+  /** Names the active Pastor (pastor.appoint) or a Contributor (contributors.manage). */
+  setOfficialName(
+    actor: Principal,
+    userId: string,
+    name: RequestedName,
+  ): Promise<void>;
   pastorOverview(actor: Principal): Promise<PastorOverviewResponse>;
   invitePastor(
     actor: Principal,
-    params: { email: string; replaceActive: boolean },
+    params: RequestedName & { email: string; replaceActive: boolean },
   ): Promise<InvitationCreatedResponse>;
   appointExistingPastor(
     actor: Principal,
@@ -125,9 +144,13 @@ export interface AdministrationService {
     userId: string,
   ): Promise<{ result: "created" }>;
   listContributors(actor: Principal): Promise<ContributorsResponse>;
+  contributorDetail(
+    actor: Principal,
+    membershipId: string,
+  ): Promise<ContributorDetailResponse>;
   inviteContributor(
     actor: Principal,
-    params: { email: string },
+    params: RequestedName & { email: string },
   ): Promise<InvitationCreatedResponse>;
   revokeInvitation(
     actor: Principal,
@@ -165,9 +188,61 @@ const accountOf = (user: UserWithIdentity) =>
     ? "NOT_SYNCED"
     : accountStatusOf(user.externalIdentity, user);
 
+/** What decides who may name an account, loaded with it. */
+const profileInclude = {
+  externalIdentity: true,
+  superAdminGrant: true,
+  pastorAppointments: { where: { status: PastorAppointmentStatus.ACTIVE } },
+  contributorships: { where: { status: { not: ContributorStatus.REMOVED } } },
+} as const;
+type ProfileUser = Prisma.UserGetPayload<{ include: typeof profileInclude }>;
+
+/**
+ * The permission needed to set this person's official name, or null when they
+ * are neither the active Pastor nor a current Contributor. The Pastor's name
+ * is the administrator's to set, even if the Pastor is also a Contributor.
+ */
+const namePermission = (user: ProfileUser): PermissionKey | null =>
+  user.pastorAppointments.length > 0
+    ? "pastor.appoint"
+    : user.contributorships.length > 0
+      ? "contributors.manage"
+      : null;
+
+async function staffProfile(
+  db: DatabaseClient,
+  actor: Principal,
+  user: ProfileUser,
+): Promise<StaffProfile> {
+  const needed = namePermission(user);
+  return {
+    ...userRef(user),
+    officialName:
+      user.officialFirstName === null || user.officialLastName === null
+        ? null
+        : {
+            firstName: user.officialFirstName,
+            lastName: user.officialLastName,
+          },
+    signInName: fullName(user),
+    accountStatus: accountOf(user),
+    accountSince: user.createdAt.toISOString(),
+    publishedSermons: await db.message.count({
+      where: { authorId: user.id, liveRevisionId: { not: null } },
+    }),
+    canEditName:
+      needed !== null &&
+      hasPermission(actor, needed) &&
+      user.superAdminGrant === null &&
+      user.id !== actor.userId,
+  };
+}
+
 const invitationSummary = (row: {
   id: string;
   purpose: InvitationPurpose;
+  firstName: string | null;
+  lastName: string | null;
   email: string;
   status: InvitationStatus;
   createdAt: Date;
@@ -175,6 +250,7 @@ const invitationSummary = (row: {
 }): InvitationSummary => ({
   id: row.id,
   purpose: row.purpose,
+  name: fullName(row),
   email: row.email,
   status: row.status,
   createdAt: row.createdAt.toISOString(),
@@ -256,6 +332,7 @@ function fromInvitationError(error: unknown): never {
   if (error instanceof InvitationError) {
     const map: Record<string, [400 | 404 | 409 | 503, string]> = {
       INVALID_EMAIL: [400, "Enter a valid email address."],
+      INVALID_NAME: [400, "Enter a valid first and last name."],
       OUTSTANDING_INVITATION_EXISTS: [
         409,
         "An invitation for this person is already outstanding.",
@@ -342,6 +419,81 @@ export function createAdministrationService(
     permissionCatalogue: () => PERMISSION_CATALOGUE,
     access: (actor) => adminAccess(db, actor.userId),
 
+    async ownProfile(actor) {
+      const user =
+        actor.userId === null
+          ? null
+          : await db.user.findUnique({
+              where: { id: actor.userId },
+              include: profileInclude,
+            });
+      if (user === null) {
+        return { profile: null, pastorSince: null, contributorSince: null };
+      }
+      return {
+        profile: await staffProfile(db, actor, user),
+        pastorSince:
+          user.pastorAppointments[0]?.activatedAt?.toISOString() ?? null,
+        contributorSince:
+          user.contributorships[0]?.createdAt.toISOString() ?? null,
+      };
+    },
+
+    async setOfficialName(actor, userId, requested) {
+      // Refuse callers with neither permission before revealing anything.
+      if (!hasPermission(actor, "pastor.appoint")) {
+        assertPermission(actor, "contributors.manage");
+      }
+      refuseSelf(actor, userId);
+      const name = validateOfficialName(requested);
+      if (!name.ok) {
+        throw new AdministrationError(400, "INVALID_NAME", name.message);
+      }
+      await db.$transaction(async (tx) => {
+        // The office first (lock order), so the person cannot change role
+        // between the check and the write.
+        await lock(tx, LockKeys.pastorOffice);
+        await lock(tx, LockKeys.roles(userId));
+        const user = await tx.user.findUnique({
+          where: { id: userId },
+          include: profileInclude,
+        });
+        const needed = user === null ? null : namePermission(user);
+        if (user === null || needed === null) {
+          throw new AdministrationError(
+            404,
+            "NOT_FOUND",
+            "No current Pastor or Contributor has this account.",
+          );
+        }
+        assertPermission(actor, needed);
+        if (user.superAdminGrant !== null) {
+          throw new AdministrationError(
+            409,
+            "NAME_FROM_SIGN_IN",
+            "A platform administrator's name comes from their sign-in account.",
+          );
+        }
+        const { firstName, lastName } = name.value;
+        if (
+          user.officialFirstName === firstName &&
+          user.officialLastName === lastName
+        ) {
+          return;
+        }
+        await tx.user.update({
+          where: { id: userId },
+          data: { officialFirstName: firstName, officialLastName: lastName },
+        });
+        // That it changed, never the names themselves.
+        await recordAudit(tx, staffAudit(actor), {
+          action: "account.name_changed",
+          targetType: "user",
+          targetId: userId,
+        });
+      });
+    },
+
     async pastorOverview(actor) {
       assertPermission(actor, "pastor.appoint");
       const appointmentInclude = {
@@ -373,29 +525,42 @@ export function createAdministrationService(
           take: 20,
         }),
       ]);
-      const candidates = await db.user.findMany({
-        where: {
-          ...eligibleUserWhere,
-          ...(active?.userId == null ? {} : { id: { not: active.userId } }),
-        },
-        include: userInclude,
-        orderBy: { createdAt: "asc" },
-      });
+      const [candidates, activeUser] = await Promise.all([
+        db.user.findMany({
+          where: {
+            ...eligibleUserWhere,
+            ...(active?.userId == null ? {} : { id: { not: active.userId } }),
+          },
+          include: userInclude,
+          orderBy: { createdAt: "asc" },
+        }),
+        active?.userId == null
+          ? null
+          : db.user.findUnique({
+              where: { id: active.userId },
+              include: profileInclude,
+            }),
+      ]);
       return {
         active: active === null ? null : appointmentSummary(active),
+        activeProfile:
+          activeUser === null
+            ? null
+            : await staffProfile(db, actor, activeUser),
         pendingInvitation: pending === null ? null : invitationSummary(pending),
         history: history.map(appointmentSummary),
         candidates: candidates.map(userRef),
       };
     },
 
-    async invitePastor(actor, { email, replaceActive }) {
+    async invitePastor(actor, { firstName, lastName, email, replaceActive }) {
       assertPermission(actor, "pastor.appoint");
       const invitations = requireInvitations();
       try {
         const result = await invitations.createInvitation({
           purpose: InvitationPurpose.PASTOR,
           email,
+          name: { firstName, lastName },
           replaceActivePastor: replaceActive,
           audit: staffAudit(actor),
         });
@@ -495,6 +660,7 @@ export function createAdministrationService(
             accountStatus: accountOf(user),
             roles,
             contributorStatus: membership?.status ?? null,
+            contributorMembershipId: membership?.id ?? null,
           };
         }),
       };
@@ -620,6 +786,7 @@ export function createAdministrationService(
         contributors: memberships.map((m) => ({
           membershipId: m.id,
           user: userRef(m.user),
+          officialNameSet: m.user.officialFirstName !== null,
           status: m.status,
           accountStatus: accountOf(m.user),
           permissions: assignedKeys(m.permissions),
@@ -628,7 +795,31 @@ export function createAdministrationService(
       };
     },
 
-    async inviteContributor(actor, { email }) {
+    async contributorDetail(actor, membershipId) {
+      assertPermission(actor, "contributors.view");
+      const membership = await db.contributorMembership.findUnique({
+        where: { id: membershipId },
+        include: { user: { include: profileInclude }, permissions: true },
+      });
+      if (membership === null) {
+        throw new AdministrationError(
+          404,
+          "NOT_FOUND",
+          "Contributor not found.",
+        );
+      }
+      return {
+        membershipId: membership.id,
+        profile: await staffProfile(db, actor, membership.user),
+        status: membership.status,
+        contributorSince: membership.createdAt.toISOString(),
+        removedAt: membership.removedAt?.toISOString() ?? null,
+        permissions: assignedKeys(membership.permissions),
+        isSelf: membership.userId === actor.userId,
+      };
+    },
+
+    async inviteContributor(actor, { firstName, lastName, email }) {
       assertPermission(actor, "contributors.invite");
       const invitations = requireInvitations();
       try {
@@ -636,6 +827,7 @@ export function createAdministrationService(
           // Fixed by the backend: this route can only ever invite Contributors.
           purpose: InvitationPurpose.CONTRIBUTOR,
           email,
+          name: { firstName, lastName },
           audit: staffAudit(actor),
         });
         return { invitationId: result.invitationId, status: result.status };

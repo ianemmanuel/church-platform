@@ -25,7 +25,7 @@ vision.
 | UI foundation (shadcn, skills)              | COMPLETE: see "UI foundation"                          |
 | UI redesign and design completion           | COMPLETE: merged to `main`; church content open        |
 | 6. Contributor workflow, revisions, audit   | COMPLETE: see "Application completion, part 1"         |
-| 7. Deployment                               | IN PROGRESS: API live on Render, frontends not yet     |
+| 7. Deployment                               | DEVELOPMENT LIVE: hosted checks still open             |
 
 Phase 2 is not complete until every item of the manual checklist
 (`docs/authentication.md` §8, including webhook checks W1–W10) passes with the
@@ -35,6 +35,29 @@ real Clerk applications and real webhook deliveries from both.
 
 - `main` is the only active branch and holds Phases 1 to 5, the UI foundation and
   the finished design. Start new work on a new feature branch from `main`.
+
+## Official names and staff details (2027-01-02)
+
+Branch `feature/staff-official-names`. Rules: `docs/authorization.md`, "Official names".
+
+- **Names:** Pastor and Contributor invitations require first name, last name and
+  email; the name is edited afterwards by SUPER_ADMIN (both) or the Pastor
+  (Contributors). Clerk supplies only SUPER_ADMIN names and the fallback.
+- **Migration** `20270102100000_staff_official_names` (additive). Applied to the
+  development database (no drift, rows unchanged). Render applies it to the
+  hosted one during its build.
+- **Screens:** `/contributors/[id]` (details, name, permissions, status; the list
+  only links to it), details and name on `/pastor`, own details on `/account`.
+- **Decisions:** nobody sets their own official name, the Pastor included; no new
+  permission key; published sermons keep their stored author name.
+- **Verified:** API 372 tests (disposable PostgreSQL 18.7), admin 35, web 24,
+  content 33; check-types, lint, build; `migrate deploy` with no drift. Signed in
+  as SUPER_ADMIN on a temporary copy of the development database with sample
+  staff: both name forms, permissions, audit entries. Phone width with sample
+  data. **Not verified:** a real invitation and acceptance, a signed-in Pastor or
+  Contributor.
+- **Owner:** set official names for existing staff, and give
+  the Pastor the three Contributor permissions (the Pastor page warns).
 
 ## Application completion, part 1 (2026-12-25)
 
@@ -131,9 +154,13 @@ the Supabase upload path were not re-exercised.
 - **Region:** `frankfurt` in `render.yaml`, next to Neon (`aws-eu-central-1`).
 - **Blocking:** set the privileged Clerk application to Invite-only with MFA;
   then create the two Vercel projects.
-- **Live (2026-12-30):** `church-platform-api-dev.onrender.com`, on Neon. The
-  Vercel names are `the-fountain-dev` and `the-fountain-admin-dev`; the Render
-  origins and authorized parties must match them.
+- **Live (2026-12-30):** `church-platform-api-dev.onrender.com` on Neon,
+  `the-fountain-dev.vercel.app` and `the-fountain-admin-dev.vercel.app`. Bucket
+  `message-media-dev` created; the privileged webhook delivers; the bootstrap
+  SUPER_ADMIN is granted on the hosted database.
+- **Hosted checks still open:** a public webhook delivery, a cover upload, the
+  Pastor invitation, `TRUST_PROXY` (guide, step 9), and privileged Clerk
+  Invite-only with MFA (neither privileged account has MFA yet).
 - **After the first deploy:** settle `TRUST_PROXY` (guide, step 9).
 
 ## Neon project linked (2026-12-30)
@@ -713,7 +740,7 @@ delivery from Clerk has been received yet.
 - Owner: run the checks above; then push the branch and open a pull request
   (needs separate authorization).
 - Nothing schedules the two cleanup commands; on Render Free they are run by hand.
-- Next: `docs/deployment.md` from step 4 (bucket, Vercel, URLs, first admin).
+- Next: the open hosted checks above.
 
 ## Session handoff
 

@@ -159,6 +159,11 @@ model User {
   lastName            String?                 @map("last_name")
   /// Application-owned; never written from Clerk.
   displayName         String?                 @map("display_name")
+  /// The Pastor's or a Contributor's name as the church sets it: first on the
+  /// invitation, then edited by an administrator or the Pastor. Never written
+  /// from Clerk. Both or neither, ADMIN domain only (CHECK).
+  officialFirstName   String?                 @map("official_first_name")
+  officialLastName    String?                 @map("official_last_name")
   status              UserStatus              @default(ACTIVE)
   deactivatedAt       DateTime?               @map("deactivated_at") @db.Timestamptz(6)
   createdAt           DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -237,6 +242,10 @@ model Invitation {
   purpose           InvitationPurpose
   /// Normalised (trimmed, lower-case). Never used to link accounts.
   email             String
+  /// Becomes the accepting user's official name. Null only on invitations
+  /// sent before names were asked for.
+  firstName         String?                  @map("first_name")
+  lastName          String?                  @map("last_name")
   status            InvitationStatus         @default(SENDING)
   /// Set only while SENDING or PENDING ("PASTOR", or "CONTRIBUTOR:<email>");
   /// UNIQUE, so at most one outstanding invitation per key.

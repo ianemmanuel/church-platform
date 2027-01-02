@@ -1,30 +1,22 @@
 import { auth } from "@clerk/nextjs/server";
-import type {
-  ContributorsResponse,
-  MeResponse,
-  PermissionCatalogueResponse,
-} from "@repo/types";
+import type { ContributorsResponse, MeResponse } from "@repo/types";
+import { Avatar, AvatarFallback } from "@repo/ui/components/avatar";
 import { Badge } from "@repo/ui/components/badge";
+import { Button } from "@repo/ui/components/button";
 import { Input } from "@repo/ui/components/input";
 import { EmptyState } from "@repo/ui/components/empty-state";
-import { BanIcon, CircleCheckIcon, FeatherIcon, MailIcon } from "lucide-react";
-import {
-  Card,
-  Feedback,
-  Page,
-  PermissionChecklist,
-  PermissionList,
-  Unavailable,
-} from "@/components/admin-ui";
+import { FeatherIcon, MailIcon } from "lucide-react";
+import Link from "next/link";
+import { Card, Feedback, Page, Unavailable } from "@/components/admin-ui";
 import { ConfirmAction, SubmitButton } from "@/components/confirm-action";
-import { loadAdmin } from "@/lib/admin-data";
-import { ACCOUNT_STATUS, INVITATION_STATUS } from "@/lib/format";
 import {
-  inviteContributorAction,
-  revokeInvitationAction,
-  setContributorPermissionsAction,
-  setContributorStatusAction,
-} from "../actions";
+  ContributorBadges,
+  InvitedPerson,
+  NameFields,
+} from "@/components/staff-profile";
+import { loadAdmin } from "@/lib/admin-data";
+import { INVITATION_STATUS, initials } from "@/lib/format";
+import { inviteContributorAction, revokeInvitationAction } from "../actions";
 
 export default async function ContributorsPage({
   searchParams,
@@ -32,10 +24,9 @@ export default async function ContributorsPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   await auth.protect();
-  const [list, me, catalogue] = await Promise.all([
+  const [list, me] = await Promise.all([
     loadAdmin<ContributorsResponse>("/v1/admin/contributors"),
     loadAdmin<MeResponse>("/v1/admin/me"),
-    loadAdmin<PermissionCatalogueResponse>("/v1/admin/permissions"),
   ]);
   const params = await searchParams;
   if (!list.ok) {
@@ -61,6 +52,7 @@ export default async function ContributorsPage({
         {canInvite && (
           <Card title="Invite a Contributor">
             <form action={inviteContributorAction} className="space-y-4">
+              <NameFields />
               <label className="flex flex-col gap-2 text-sm font-medium">
                 Email address
                 <Input
@@ -92,9 +84,7 @@ export default async function ContributorsPage({
                   key={i.id}
                   className="flex flex-wrap items-center gap-3 py-3"
                 >
-                  <span className="min-w-0 flex-1 font-medium break-all">
-                    {i.email}
-                  </span>
+                  <InvitedPerson invitation={i} />
                   <Badge variant="muted">{INVITATION_STATUS[i.status]}</Badge>
                   {canInvite && (
                     <ConfirmAction
@@ -114,111 +104,54 @@ export default async function ContributorsPage({
         </Card>
       </div>
 
-      {list.data.contributors.length === 0 ? (
-        <Card title="Contributors">
+      <Card title="Contributors">
+        {list.data.contributors.length === 0 ? (
           <EmptyState icon={<FeatherIcon />} title="No Contributors yet">
             Invite someone who will write sermons for review.
           </EmptyState>
-        </Card>
-      ) : (
-        list.data.contributors.map((c) => {
-          const name = c.user.name ?? c.user.email ?? "Contributor";
-          const fields = (status: string) => ({
-            membershipId: c.membershipId,
-            status,
-          });
-          return (
-            <Card
-              key={c.membershipId}
-              title={name}
-              action={
-                <span className="flex flex-wrap gap-1.5">
-                  <Badge
-                    variant={c.status === "ACTIVE" ? "success" : "warning"}
+        ) : (
+          <ul className="-my-2 divide-y text-sm">
+            {list.data.contributors.map((c) => (
+              <li
+                key={c.membershipId}
+                className="flex flex-wrap items-center gap-x-4 gap-y-3 py-4"
+              >
+                <Avatar aria-hidden className="size-10">
+                  <AvatarFallback className="bg-muted font-semibold">
+                    {initials(c.user.name)}
+                  </AvatarFallback>
+                </Avatar>
+                <div className="min-w-0 flex-1 basis-56">
+                  <p className="font-medium break-words">
+                    {c.user.name ?? "(no name)"}
+                  </p>
+                  <p className="truncate text-muted-foreground">
+                    {c.user.email ?? "no email"}
+                  </p>
+                </div>
+                {!c.officialNameSet && (
+                  <Badge variant="muted">Official name not set</Badge>
+                )}
+                <ContributorBadges
+                  status={c.status}
+                  accountStatus={c.accountStatus}
+                />
+                <Button asChild variant="outline" size="sm">
+                  <Link
+                    href={`/contributors/${c.membershipId}`}
+                    prefetch={false}
                   >
-                    {c.status === "ACTIVE" ? (
-                      <CircleCheckIcon aria-hidden />
-                    ) : (
-                      <BanIcon aria-hidden />
-                    )}
-                    {c.status === "ACTIVE"
-                      ? "Active"
-                      : c.status === "SUSPENDED"
-                        ? "Suspended"
-                        : "Removed"}
-                  </Badge>
-                  {c.accountStatus !== "ACTIVE" && (
-                    <Badge variant="warning">
-                      <BanIcon aria-hidden />
-                      Account: {ACCOUNT_STATUS[c.accountStatus].toLowerCase()}
-                    </Badge>
-                  )}
-                </span>
-              }
-            >
-              <p className="-mt-3 text-sm text-muted-foreground">
-                {c.user.email}
-              </p>
-              {canManage && catalogue.ok ? (
-                <>
-                  <form
-                    action={setContributorPermissionsAction}
-                    className="space-y-4"
-                  >
-                    <input
-                      type="hidden"
-                      name="membershipId"
-                      value={c.membershipId}
-                    />
-                    <PermissionChecklist
-                      catalogue={catalogue.data.permissions}
-                      pools={["CONTRIBUTOR"]}
-                      assigned={c.permissions}
-                    />
-                    <SubmitButton>Save permissions</SubmitButton>
-                  </form>
-                  {c.status !== "REMOVED" && (
-                    <div className="flex flex-wrap gap-2 border-t pt-4">
-                      {c.status === "ACTIVE" ? (
-                        <ConfirmAction
-                          action={setContributorStatusAction}
-                          fields={fields("SUSPENDED")}
-                          trigger="Suspend"
-                          title={`Suspend ${name} as a Contributor?`}
-                          description="They cannot write or submit sermons until you make them active again. Their sermons stay."
-                          confirm="Suspend"
-                        />
-                      ) : (
-                        <form action={setContributorStatusAction}>
-                          <input
-                            type="hidden"
-                            name="membershipId"
-                            value={c.membershipId}
-                          />
-                          <input type="hidden" name="status" value="ACTIVE" />
-                          <SubmitButton variant="outline">
-                            Make active again
-                          </SubmitButton>
-                        </form>
-                      )}
-                      <ConfirmAction
-                        action={setContributorStatusAction}
-                        fields={fields("REMOVED")}
-                        trigger="Remove"
-                        title={`Remove ${name} as a Contributor?`}
-                        description="This is final for this membership. Their sermons stay, and their name stays on them."
-                        confirm="Remove Contributor"
-                      />
-                    </div>
-                  )}
-                </>
-              ) : (
-                <PermissionList permissions={c.permissions} />
-              )}
-            </Card>
-          );
-        })
-      )}
+                    {canManage ? "View and manage" : "View details"}
+                    <span className="sr-only">
+                      : {c.user.name ?? c.user.email}
+                    </span>
+                  </Link>
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
     </Page>
   );
 }
