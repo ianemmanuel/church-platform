@@ -58,7 +58,7 @@ const definitions = {
   "contributors.manage": {
     pool: "PASTOR",
     description:
-      "Suspend, reactivate or remove Contributors and assign their permissions (Contributor pool only, and only permissions the manager holds).",
+      "Set Contributors' official names, suspend, reactivate or remove them, and assign their permissions (Contributor pool only, and only permissions the manager holds).",
   },
   "plans.manage": {
     pool: "PASTOR",
@@ -83,7 +83,7 @@ const definitions = {
   "pastor.appoint": {
     pool: "SUPER_ADMIN",
     description:
-      "Invite, appoint, replace and end the Pastor; revoke Pastor invitations.",
+      "Invite, appoint, replace and end the Pastor; set the Pastor's official name; revoke Pastor invitations.",
   },
   "audit.view": {
     pool: "SUPER_ADMIN",

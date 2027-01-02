@@ -96,6 +96,11 @@ person may hold one account in each, and the two are never linked automatically
   tombstone, and banned is not deleted. Failures roll back and return a
   retryable 5xx. Never store raw payloads. Webhooks are eventually consistent:
   never assume a row exists at sign-in.
+- Official names (`docs/authorization.md`, "Official names"): the Pastor's and
+  Contributors' first and last names are typed on the invitation and edited by
+  staff, kept in `official_*` columns that Clerk sync never writes, and never
+  sent to Clerk. SUPER_ADMIN names come from Clerk. Nobody sets their own. Name
+  staff only through `displayName()` (`authorization/principal.ts`).
 - Internal identity: `users` is the internal principal. Each external
   identity owns exactly one user, created by webhook sync, never linked by
   email or across domains. Clerk profile fields sync into it; `display_name`

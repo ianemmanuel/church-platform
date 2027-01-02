@@ -60,6 +60,40 @@ export type ContributorStatus = "ACTIVE" | "SUSPENDED" | "REMOVED";
  */
 export type AdminAccess = "GRANTED" | "SETTING_UP" | "NONE";
 
+/** The Pastor's or a Contributor's name, as the church set it. */
+export interface StaffName {
+  firstName: string;
+  lastName: string;
+}
+
+/** One privileged account, as its details are shown to people. */
+export interface StaffProfile {
+  id: string;
+  /** The name in use: the official one, else the sign-in account's. */
+  name: string | null;
+  email: string | null;
+  /** Null until an administrator or the Pastor has set it. */
+  officialName: StaffName | null;
+  /** The name on the sign-in account. Platform administrators use this one. */
+  signInName: string | null;
+  accountStatus: AccountStatus;
+  accountSince: string;
+  /** Sermons by this person that are on the public site. */
+  publishedSermons: number;
+  /** Whether the caller may set the official name. */
+  canEditName: boolean;
+}
+
+/** `GET /v1/admin/me/profile`: the caller's own details, whatever their role. */
+export interface OwnProfileResponse {
+  /** Null until webhook sync has created the account. */
+  profile: StaffProfile | null;
+  /** When the current appointment began, for the Pastor. */
+  pastorSince: string | null;
+  /** When the current membership began, for a Contributor. */
+  contributorSince: string | null;
+}
+
 /** `GET /v1/admin/me`: the caller's effective authority. */
 export interface MeResponse {
   access: AdminAccess;
@@ -77,6 +111,8 @@ export interface MeResponse {
 export interface InvitationSummary {
   id: string;
   purpose: "PASTOR" | "CONTRIBUTOR";
+  /** Null only on invitations sent before names were asked for. */
+  name: string | null;
   email: string;
   status: "SENDING" | "PENDING" | "ACCEPTED" | "EXPIRED" | "REVOKED" | "FAILED";
   createdAt: string;
@@ -102,6 +138,8 @@ export interface AppointmentSummary {
 /** `GET /v1/admin/pastor` (pastor.appoint) */
 export interface PastorOverviewResponse {
   active: AppointmentSummary | null;
+  /** The active Pastor's details. */
+  activeProfile: StaffProfile | null;
   pendingInvitation: InvitationSummary | null;
   history: AppointmentSummary[];
   /** Active privileged accounts that could be appointed directly. */
@@ -111,6 +149,8 @@ export interface PastorOverviewResponse {
 export interface ContributorSummary {
   membershipId: string;
   user: UserReference;
+  /** False: the name shown still comes from the sign-in account. */
+  officialNameSet: boolean;
   status: ContributorStatus;
   accountStatus: AccountStatus;
   permissions: PermissionKey[];
@@ -122,10 +162,23 @@ export interface ContributorsResponse {
   pendingInvitations: InvitationSummary[];
 }
 
+/** `GET /v1/admin/contributors/:membershipId` (contributors.view) */
+export interface ContributorDetailResponse {
+  membershipId: string;
+  profile: StaffProfile;
+  status: ContributorStatus;
+  contributorSince: string;
+  removedAt: string | null;
+  permissions: PermissionKey[];
+  /** True when this is the caller: nobody manages their own membership. */
+  isSelf: boolean;
+}
+
 export interface PrivilegedUserSummary extends UserReference {
   accountStatus: AccountStatus;
   roles: RoleName[];
   contributorStatus: ContributorStatus | null;
+  contributorMembershipId: string | null;
 }
 
 /** `GET /v1/admin/users` (users.view) */
@@ -184,6 +237,7 @@ export type AuditAction =
   | "account.deleted"
   | "account.suspended"
   | "account.reactivated"
+  | "account.name_changed"
   | "super_admin.granted"
   | "super_admin.revoked"
   | "pastor.appointed"

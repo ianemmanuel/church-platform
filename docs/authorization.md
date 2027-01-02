@@ -44,12 +44,12 @@ permission belongs to exactly one pool.
 | `content.publish`      | PASTOR      | Publish approved content, or unpublish it                                                                                                  |
 | `contributors.view`    | PASTOR      | See Contributors, their status and permissions, and pending Contributor invitations                                                        |
 | `contributors.invite`  | PASTOR      | Invite Contributors; revoke pending Contributor invitations                                                                                |
-| `contributors.manage`  | PASTOR      | Suspend, reactivate or remove Contributors; assign their permissions                                                                       |
+| `contributors.manage`  | PASTOR      | Name, suspend, reactivate or remove Contributors; assign their permissions                                                                 |
 | `plans.manage`         | PASTOR      | Create, edit, publish and archive reading plans                                                                                            |
 | `announcements.manage` | PASTOR      | Create, edit, publish and archive announcements                                                                                            |
 | `comments.moderate`    | PASTOR      | Moderate comments; stop or allow a member commenting                                                                                       |
 | `analytics.view`       | PASTOR      | See anonymous, aggregate engagement                                                                                                        |
-| `pastor.appoint`       | SUPER_ADMIN | Invite, appoint, replace and end the Pastor; revoke Pastor invitations                                                                     |
+| `pastor.appoint`       | SUPER_ADMIN | Invite, appoint, name, replace and end the Pastor; revoke Pastor invitations                                                               |
 | `audit.view`           | SUPER_ADMIN | Read the audit log                                                                                                                         |
 | `users.view`           | SUPER_ADMIN | See all privileged accounts, their status and roles                                                                                        |
 | `users.manage`         | SUPER_ADMIN | Suspend or reactivate privileged accounts and public members; make an existing privileged account a Contributor. Never creates SUPER_ADMIN |
@@ -101,7 +101,7 @@ Rules, enforced by the administration service on every write:
 UNKNOWN_PERMISSION`, and a key outside the grant's pools is `400
 PERMISSION_OUTSIDE_POOL`.
 - **Nobody changes their own grants.** That covers permissions, status,
-  appointment and account status (`403`).
+  appointment, account status and official name (`403`).
 - **No delegation beyond your own authority.** A manager can newly grant
   only permissions they hold themselves. A Pastor without
   `content.edit_own` cannot give it to a Contributor. Keeping or
@@ -181,6 +181,7 @@ them.
 | Method and path                     | Permission                                                                             |
 | ----------------------------------- | -------------------------------------------------------------------------------------- |
 | `GET /me`                           | any (reports the caller's own authority)                                               |
+| `GET /me/profile`                   | any (the caller's own details)                                                         |
 | `GET /permissions`                  | any (the catalogue)                                                                    |
 | `GET /pastor`                       | `pastor.appoint`                                                                       |
 | `POST /pastor/invitations`          | `pastor.appoint`                                                                       |
@@ -191,6 +192,8 @@ them.
 | `GET /users/suspended-members`      | `users.manage`                                                                         |
 | `POST /users/:id/status`            | `users.manage`                                                                         |
 | `POST /users/:id/contributor`       | `users.manage`                                                                         |
+| `PUT /users/:id/name`               | `pastor.appoint` (the active Pastor) or `contributors.manage` (a current Contributor)  |
+| `GET /contributors/:id`             | `contributors.view`                                                                    |
 | `GET /contributors`                 | `contributors.view`                                                                    |
 | `POST /contributors/invitations`    | `contributors.invite`                                                                  |
 | `POST /contributors/:id/status`     | `contributors.manage`                                                                  |
@@ -280,7 +283,7 @@ Exit codes: `0` revoked or not a SUPER_ADMIN, `2` refused, `1` error.
 ### Contributor invitation and management
 
 - **Invite.** The active Pastor with `contributors.invite`, or a
-  SUPER_ADMIN, invites by email. The backend fixes the purpose as
+  SUPER_ADMIN, invites by first name, last name and email. The backend fixes the purpose as
   CONTRIBUTOR.
 - **Acceptance.** Verified acceptance creates an ACTIVE membership **with
   no permissions**, so acceptance can never escalate. It never reactivates
@@ -293,6 +296,29 @@ Exit codes: `0` revoked or not a SUPER_ADMIN, `2` refused, `1` error.
   _Make Contributor_ on the Accounts page.
 - **Contributors** cannot invite, manage or appoint anyone.
 
+- **A new Pastor cannot manage Contributors** until a SUPER_ADMIN assigns
+  `contributors.view`, `contributors.invite` and `contributors.manage` on the
+  Pastor page, which warns while any of them is missing.
+
+### Official names
+
+A person may use any name on their own sign-in account, so the Pastor and
+Contributors are shown under a name the church sets.
+
+- **Set on the invitation.** First and last name are required with the email.
+  They become the account's official name when the invitation is accepted, and
+  are never sent to Clerk.
+- **Edited** with `PUT /users/:id/name`: the active Pastor's by
+  `pastor.appoint`, a current Contributor's by `contributors.manage`. If the
+  Pastor is also a Contributor, `pastor.appoint` is needed. Nobody sets their own.
+- **SUPER_ADMIN** names come from Clerk (`409 NAME_FROM_SIGN_IN`).
+- **Fallback.** An account without an official name (appointed or added
+  directly, or accepted before this existed) shows its Clerk name, and the
+  admin app says that no official name is set.
+- **Published sermons** keep the author name stored in their revision; a new
+  name appears there when the sermon is next published.
+- **Recorded** as `account.name_changed`, without the names.
+
 ### Account status (SUPER_ADMIN, `users.manage`)
 
 `SUSPENDED` removes every permission until the account is reactivated. A
@@ -303,12 +329,14 @@ their authority.
 
 ## 7. Admin UI (`apps/admin`)
 
-| Page            | Shown when          | Offers                                                                                                                       |
-| --------------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `/` Overview    | always              | Account status, roles, effective permissions with descriptions; the Contributor boundary for future content work             |
-| `/pastor`       | `pastor.appoint`    | Current Pastor, permissions, pending invitation (revoke), invite (with explicit replacement), appoint existing, end, history |
-| `/contributors` | `contributors.view` | Contributors with status and permissions; invite, revoke, status and permissions when held                                   |
-| `/users`        | `users.view`        | Privileged accounts, status and roles; suspend or reactivate, make Contributor. No SUPER_ADMIN action                        |
+| Page                | Shown when          | Offers                                                                                                                                                      |
+| ------------------- | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/` Overview        | always              | Account status, roles, effective permissions with descriptions; the Contributor boundary for future content work                                            |
+| `/pastor`           | `pastor.appoint`    | Current Pastor with details and official name, permissions, pending invitation (revoke), invite (with explicit replacement), appoint existing, end, history |
+| `/contributors`     | `contributors.view` | Contributors with status; invite and revoke when held                                                                                                       |
+| `/contributors/:id` | `contributors.view` | One Contributor's details; official name, status and permissions when held                                                                                  |
+| `/account`          | always              | The caller's own details, role and permissions                                                                                                              |
+| `/users`            | `users.view`        | Privileged accounts, status and roles; suspend or reactivate, make Contributor. No SUPER_ADMIN action                                                       |
 
 How the UI relates to the API:
 
@@ -357,7 +385,7 @@ target type and id, metadata, request id.
 | Area        | Actions                                                                                                                                                               |
 | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Invitations | `invitation.created / accepted / revoked / expired / failed`, `root_invitation.requested`                                                                             |
-| Accounts    | `account.created` (staff) `/ banned / unbanned / deleted / suspended / reactivated`                                                                                   |
+| Accounts    | `account.created` (staff) `/ banned / unbanned / deleted / suspended / reactivated / name_changed`                                                                    |
 | Roles       | `super_admin.granted / revoked`, `pastor.appointed / removed / appointment_cancelled`, `contributor.added / suspended / reactivated / removed`, `permissions.changed` |
 | Sermons     | `sermon.submitted / withdrawn / changes_requested / approved / approval_discarded / published / unpublished / archived / restored`                                    |
 | Plans, news | `plan.published / unpublished / archived / updated`, `announcement.published / archived / updated`                                                                    |

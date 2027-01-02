@@ -65,13 +65,30 @@ export const hasPermission = (
 
 type Db = DatabaseClient | Prisma.TransactionClient;
 
+export const fullName = (user: {
+  firstName: string | null;
+  lastName: string | null;
+}): string | null =>
+  [user.firstName, user.lastName].filter(Boolean).join(" ") || null;
+
+/**
+ * How a privileged account is named everywhere, including as the author of
+ * published sermons: the official name the church set, else the name from the
+ * sign-in account (always the case for platform administrators).
+ */
 export const displayName = (user: {
+  officialFirstName: string | null;
+  officialLastName: string | null;
   displayName: string | null;
   firstName: string | null;
   lastName: string | null;
 }): string | null =>
+  fullName({
+    firstName: user.officialFirstName,
+    lastName: user.officialLastName,
+  }) ??
   user.displayName ??
-  ([user.firstName, user.lastName].filter(Boolean).join(" ") || null);
+  fullName(user);
 
 export function accountStatusOf(
   identity: { status: ExternalIdentityStatus },

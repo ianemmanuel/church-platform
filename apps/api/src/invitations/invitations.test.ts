@@ -182,12 +182,15 @@ const identity = (issuer: string, subject: string) =>
     include: { user: true },
   });
 
+const NAME = { firstName: "Given", lastName: "Name" };
+
 async function invitePastor(
   email = "pastor@example.com",
   replaceActivePastor = false,
 ) {
   const result = await service.createInvitation({
     audit: webhookAudit,
+    name: NAME,
     purpose: InvitationPurpose.PASTOR,
     email,
     replaceActivePastor,
@@ -351,6 +354,7 @@ describe(
           ].map((email) =>
             service.createInvitation({
               audit: webhookAudit,
+              name: NAME,
               purpose: InvitationPurpose.PASTOR,
               email,
             }),
@@ -381,6 +385,7 @@ describe(
         await rejectsWith(
           service.createInvitation({
             audit: webhookAudit,
+            name: NAME,
             purpose: InvitationPurpose.PASTOR,
             email: "next@example.com",
           }),
@@ -399,6 +404,7 @@ describe(
         for (const email of ["one@example.com", "two@example.com"]) {
           const r = await service.createInvitation({
             audit: webhookAudit,
+            name: NAME,
             purpose: InvitationPurpose.CONTRIBUTOR,
             email,
           });
@@ -407,6 +413,7 @@ describe(
         await rejectsWith(
           service.createInvitation({
             audit: webhookAudit,
+            name: NAME,
             purpose: InvitationPurpose.CONTRIBUTOR,
             email: "ONE@example.com",
           }),
@@ -423,6 +430,7 @@ describe(
         await rejectsWith(
           service.createInvitation({
             audit: webhookAudit,
+            name: NAME,
             purpose: InvitationPurpose.CONTRIBUTOR,
             email: "nope",
           }),
@@ -438,6 +446,7 @@ describe(
         await rejectsWith(
           unconfigured.createInvitation({
             audit: webhookAudit,
+            name: NAME,
             purpose: InvitationPurpose.CONTRIBUTOR,
             email: "x@example.com",
           }),
@@ -450,6 +459,7 @@ describe(
         clerk.userEmails.add("existing@example.com");
         const result = await service.createInvitation({
           audit: webhookAudit,
+          name: NAME,
           purpose: InvitationPurpose.PASTOR,
           email: "existing@example.com",
         });
@@ -471,6 +481,7 @@ describe(
         clerk.failures.create = clerkApiError(422, "form_identifier_exists");
         const refused = await service.createInvitation({
           audit: webhookAudit,
+          name: NAME,
           purpose: InvitationPurpose.PASTOR,
           email: "p@example.com",
         });
@@ -487,6 +498,7 @@ describe(
         clerk.failures.countUsers = new TypeError("fetch failed");
         const down = await service.createInvitation({
           audit: webhookAudit,
+          name: NAME,
           purpose: InvitationPurpose.CONTRIBUTOR,
           email: "c@example.com",
         });
@@ -501,6 +513,7 @@ describe(
         clerk.failures.create = new TypeError("fetch failed");
         const r = await service.createInvitation({
           audit: webhookAudit,
+          name: NAME,
           purpose: InvitationPurpose.PASTOR,
           email: "p@example.com",
         });
@@ -530,6 +543,7 @@ describe(
         clerk.setFailAfterCreate(new TypeError("socket hang up"));
         const r = await service.createInvitation({
           audit: webhookAudit,
+          name: NAME,
           purpose: InvitationPurpose.CONTRIBUTOR,
           email: "c@example.com",
         });
@@ -666,6 +680,7 @@ describe(
       it("contributor acceptance links the account and touches no appointment", async () => {
         const r = await service.createInvitation({
           audit: webhookAudit,
+          name: NAME,
           purpose: InvitationPurpose.CONTRIBUTOR,
           email: "writer@example.com",
         });

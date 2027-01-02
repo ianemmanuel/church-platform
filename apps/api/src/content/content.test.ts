@@ -335,9 +335,14 @@ describe(
       it("runs draft → submitted → approved → published and records the review", async () => {
         const author = await contributor("Ann");
         const reviewer = await pastor();
+        await db.user.update({
+          where: { id: author.userId },
+          data: { officialFirstName: "Ann", officialLastName: "Mwangi" },
+        });
         const m = await draft(author);
         assert.equal(m.status, "DRAFT");
         assert.deepEqual(m.actions, ["submit"]);
+        assert.equal(m.author.name, "Ann Mwangi");
         const published = await publish(author, reviewer, m);
         assert.equal(published.status, "PUBLISHED");
         assert.equal(published.liveRevisionNumber, 1);
@@ -347,7 +352,7 @@ describe(
         const live = await pub<PublicMessage>(`/messages/${m.slug}`);
         assert.equal(live.status, 200);
         assert.equal(live.body.title, "Walking in Grace");
-        assert.equal(live.body.authorName, "Ann Account");
+        assert.equal(live.body.authorName, "Ann Mwangi", "the official name");
         assert.ok(
           !("authorId" in live.body),
           "no internal ids on the public API",

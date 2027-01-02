@@ -28,7 +28,8 @@
  *   4. the row still PENDING (not revoked, expired, failed or consumed).
  * Only then does the row become ACCEPTED, and, in the same transaction, a
  * Pastor appointment ACTIVE or a Contributor membership created (with NO
- * permissions: those are assigned afterwards by someone authorized). The
+ * permissions: those are assigned afterwards by someone authorized), and the
+ * name on the invitation becomes the account's official name. The
  * invitation's purpose, fixed by the backend when it was created, is the
  * only thing that decides which role acceptance confers.
  *
@@ -37,6 +38,7 @@
  */
 import { recordAudit, type AuditContext } from "../audit/audit.js";
 import { isClerkAPIResponseError } from "@clerk/backend/errors";
+import { validateOfficialName } from "@repo/content";
 import {
   IdentityDomain,
   InvitationFailureReason,
@@ -77,6 +79,7 @@ const DEFAULT_SENDING_GRACE_MS = 2 * 60_000;
 
 export type InvitationErrorCode =
   | "INVALID_EMAIL"
+  | "INVALID_NAME"
   | "OUTSTANDING_INVITATION_EXISTS"
   | "ACTIVE_PASTOR_EXISTS"
   | "PENDING_APPOINTMENT_EXISTS"
@@ -237,6 +240,8 @@ export interface InvitationService {
   createInvitation(params: {
     purpose: InvitationPurpose;
     email: string;
+    /** The invitee's official name; kept here, never sent to Clerk. */
+    name: { firstName: unknown; lastName: unknown };
     audit: AuditContext;
     /** Pastor only: replace the currently active Pastor on acceptance. */
     replaceActivePastor?: boolean;
@@ -306,11 +311,14 @@ export function createInvitationService(
     async createInvitation({
       purpose,
       email: rawEmail,
+      name: rawName,
       replaceActivePastor = false,
       audit,
     }) {
       const email = normalizeEmail(rawEmail);
       if (email === undefined) throw new InvitationError("INVALID_EMAIL");
+      const name = validateOfficialName(rawName);
+      if (!name.ok) throw new InvitationError("INVALID_NAME");
       const clerk = requireClerk();
 
       // 1. Local record first (and the PENDING appointment for a Pastor).
@@ -321,6 +329,7 @@ export function createInvitationService(
             data: {
               purpose,
               email,
+              ...name.value,
               status: InvitationStatus.SENDING,
               outstandingKey: outstandingKeyFor(purpose, email),
             },
@@ -582,6 +591,19 @@ export function createInvitationService(
                 invitationId: current.id,
                 audit,
               });
+          if (
+            (appointment === "activated" || contributor === "created") &&
+            current.firstName !== null &&
+            current.lastName !== null
+          ) {
+            await tx.user.update({
+              where: { id: identity.userId },
+              data: {
+                officialFirstName: current.firstName,
+                officialLastName: current.lastName,
+              },
+            });
+          }
           return { status: "accepted", appointment, contributor };
         },
       );

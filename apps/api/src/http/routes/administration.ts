@@ -58,8 +58,18 @@ const memberPageQuery = z.object({
   page: z.coerce.number().int().min(1).max(10_000).default(1),
   pageSize: z.coerce.number().int().min(1).max(50).default(20),
 });
-const emailBody = z.strictObject({ email: z.string().max(320) });
+// Loose bounds only: the service applies the name rules.
+const nameFields = {
+  firstName: z.string().max(200),
+  lastName: z.string().max(200),
+};
+const nameBody = z.strictObject(nameFields);
+const contributorInviteBody = z.strictObject({
+  ...nameFields,
+  email: z.string().max(320),
+});
 const pastorInviteBody = z.strictObject({
+  ...nameFields,
   email: z.string().max(320),
   replaceActive: z.boolean().default(false),
 });
@@ -168,6 +178,10 @@ export function createAdministrationRouter({
     }),
   );
   router.get(
+    "/me/profile",
+    handle((req) => admin.ownProfile(getPrincipal(req))),
+  );
+  router.get(
     "/permissions",
     handle(() => {
       const body: PermissionCatalogueResponse = {
@@ -261,7 +275,17 @@ export function createAdministrationRouter({
     "/contributors/invitations",
     requirePermission("contributors.invite"),
     handle((req) =>
-      admin.inviteContributor(getPrincipal(req), parse(emailBody, req.body)),
+      admin.inviteContributor(
+        getPrincipal(req),
+        parse(contributorInviteBody, req.body),
+      ),
+    ),
+  );
+  router.get(
+    "/contributors/:membershipId",
+    requirePermission("contributors.view"),
+    handle((req) =>
+      admin.contributorDetail(getPrincipal(req), param(req, "membershipId")),
     ),
   );
   router.post(
@@ -285,6 +309,18 @@ export function createAdministrationRouter({
         parse(permissionsBody, req.body).permissions,
       ),
     ),
+  );
+
+  // ---- Official names (permission depends on the person's role) -----------
+  router.put(
+    "/users/:userId/name",
+    handle(async (req) => {
+      await admin.setOfficialName(
+        getPrincipal(req),
+        param(req, "userId"),
+        parse(nameBody, req.body),
+      );
+    }),
   );
 
   // ---- Invitations (permission depends on the invitation's purpose) -------

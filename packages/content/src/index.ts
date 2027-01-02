@@ -36,6 +36,12 @@ export {
 } from "./reference-parser.js";
 export { cleanLine, cleanText, type TextResult } from "./fields.js";
 export {
+  OFFICIAL_NAME_MAX,
+  validateOfficialName,
+  type OfficialName,
+  type OfficialNameResult,
+} from "./official-name.js";
+export {
   isPlanAction,
   nextPlanDay,
   PLAN_LIMITS,
