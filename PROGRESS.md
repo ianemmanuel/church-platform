@@ -51,9 +51,11 @@ Branch `feature/staff-official-names`. Rules: `docs/authorization.md`, "Official
 - **Decisions:** nobody sets their own official name, the Pastor included; no new
   permission key; published sermons keep their stored author name.
 - **Verified:** API 372 tests (disposable PostgreSQL 18.7), admin 35, web 24,
-  content 33; check-types, lint, build; `migrate deploy` with no drift. Screens
-  seen at 1100 px with sample data only. **Not verified:** a signed-in session, a
-  real invitation, phone width.
+  content 33; check-types, lint, build; `migrate deploy` with no drift. Signed in
+  as SUPER_ADMIN on a temporary copy of the development database with sample
+  staff: both name forms, permissions, audit entries. Phone width with sample
+  data. **Not verified:** a real invitation and acceptance, a signed-in Pastor or
+  Contributor.
 - **Owner:** set official names for existing staff, and give
   the Pastor the three Contributor permissions (the Pastor page warns).
 

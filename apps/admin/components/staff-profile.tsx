@@ -122,7 +122,8 @@ export function ProfileFacts({
   return (
     <dl className="grid gap-x-6 gap-y-4 border-t pt-4 text-sm sm:grid-cols-2">
       {facts.map(([label, value]) => (
-        <div key={label} className="min-w-0">
+        // The first fact is the email address: long, so it gets a whole row.
+        <div key={label} className="min-w-0 first:col-span-full">
           <dt className="text-muted-foreground">{label}</dt>
           <dd className="mt-0.5 font-medium break-words">{value}</dd>
         </div>
@@ -137,7 +138,7 @@ export function InvitedPerson({
   invitation: InvitationSummary;
 }) {
   return (
-    <span className="min-w-0 flex-1">
+    <span className="min-w-0 flex-1 basis-48">
       {name !== null && (
         <span className="block font-medium break-words">{name}</span>
       )}
