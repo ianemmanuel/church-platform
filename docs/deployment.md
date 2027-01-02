@@ -4,7 +4,7 @@ How to put the platform online as a **development** environment. Production is
 separate and not covered (section 9). Commands are run from the repository root.
 
 **Status:** the configuration is prepared and was rehearsed locally on Linux. The
-API is live on Render with Neon; the two Vercel projects are not created yet.
+API (Render, Neon) and both Vercel apps are live; open checks are in `PROGRESS.md`.
 
 ## 1. Who hosts what
 
