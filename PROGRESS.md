@@ -44,8 +44,7 @@ Branch `feature/staff-official-names`. Rules: `docs/authorization.md`, "Official
   email; the name is edited afterwards by SUPER_ADMIN (both) or the Pastor
   (Contributors). Clerk supplies only SUPER_ADMIN names and the fallback.
 - **Migration** `20270102100000_staff_official_names` (additive). Applied to the
-  development database (no drift, rows unchanged). Render applies it to the
-  hosted one during its build.
+  development and hosted databases, no drift.
 - **Screens:** `/contributors/[id]` (details, name, permissions, status; the list
   only links to it), details and name on `/pastor`, own details on `/account`.
 - **Decisions:** nobody sets their own official name, the Pastor included; no new
@@ -152,16 +151,16 @@ the Supabase upload path were not re-exercised.
   and the git-ignored `apps/api/.env.hosted`. The container rehearsal above used
   the earlier paid layout (pre-deploy and cron).
 - **Region:** `frankfurt` in `render.yaml`, next to Neon (`aws-eu-central-1`).
-- **Blocking:** set the privileged Clerk application to Invite-only with MFA;
-  then create the two Vercel projects.
 - **Live (2026-12-30):** `church-platform-api-dev.onrender.com` on Neon,
   `the-fountain-dev.vercel.app` and `the-fountain-admin-dev.vercel.app`. Bucket
   `message-media-dev` created; the privileged webhook delivers; the bootstrap
   SUPER_ADMIN is granted on the hosted database.
-- **Hosted checks still open:** a public webhook delivery, a cover upload, the
-  Pastor invitation, `TRUST_PROXY` (guide, step 9), and privileged Clerk
-  Invite-only with MFA (neither privileged account has MFA yet).
-- **After the first deploy:** settle `TRUST_PROXY` (guide, step 9).
+- **Hosted checks done (2027-01-02):** both webhooks have delivered; a Pastor
+  invitation was accepted, and the Pastor has an official name and all PASTOR and
+  CONTRIBUTOR permissions; the privileged Clerk application is Invite-only.
+  `TRUST_PROXY` raised from 1 to 2 (guide, step 9).
+- **Hosted checks still open:** a cover upload, a Contributor invitation, and MFA
+  in the privileged Clerk application (no second factor is enabled there).
 
 ## Neon project linked (2026-12-30)
 
@@ -737,15 +736,13 @@ delivery from Clerk has been received yet.
 
 ## Next actions
 
-- Owner: run the checks above; then push the branch and open a pull request
-  (needs separate authorization).
+- Owner: run the checks above.
 - Nothing schedules the two cleanup commands; on Render Free they are run by hand.
 - Next: the open hosted checks above.
 
 ## Session handoff
 
-- **State:** everything through application completion part 1 is on `main`
-  (commit locally; push needs authorization).
+- **State:** everything is on `main`; a push to `main` deploys all three hosts.
 - **Roles:** SUPER_ADMIN, PASTOR and CONTRIBUTOR; 16-key permission catalogue
   in `apps/api/src/authorization/permissions.ts`.
 - **Development database:** at the latest migration; holds one intentional
